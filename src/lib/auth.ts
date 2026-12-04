@@ -50,14 +50,14 @@ export const getCurrentStaff = cache(async (): Promise<SessionStaff | null> => {
 export async function requireStaff(roles?: Role[]): Promise<SessionStaff> {
   const staff = await getCurrentStaff();
   if (!staff) {
-    const path = (await headers()).get("x-pathname") ?? "/dashboard";
-    redirect(`/login?next=${encodeURIComponent(path)}`);
+    const path = (await headers()).get("x-pathname") ?? "/admin/dashboard";
+    redirect(`/admin/login?next=${encodeURIComponent(path)}`);
   }
   if (staff.mustChangePassword) {
     const path = (await headers()).get("x-pathname");
-    if (path !== "/password") redirect("/password");
+    if (path !== "/admin/password") redirect("/admin/password");
   }
-  if (roles && !roles.includes(staff.role)) redirect("/forbidden");
+  if (roles && !roles.includes(staff.role)) redirect("/admin/forbidden");
   return staff;
 }
 

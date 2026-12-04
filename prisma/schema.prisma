@@ -48,7 +48,26 @@ enum PaymentMethod {
   CASH
   CARD
   TRANSFER
+  ONLINE
   OTHER
+}
+
+enum PayStatus {
+  NONE
+  UNPAID
+  PAID
+  REFUND_PENDING
+}
+
+enum TokenKind {
+  VERIFY
+  RESET
+  LINE_LINK
+}
+
+enum Channel {
+  EMAIL
+  LINE
 }
 
 model Staff {
@@ -115,8 +134,61 @@ model Member {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  reservations Reservation[]
-  payments     Payment[]
+  // 会員サイト
+  passwordHash       String?
+  emailVerifiedAt    DateTime?
+  lastLoginAt        DateTime?
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+  notifyEmail        Boolean   @default(true)
+  notifyLine         Boolean   @default(true)
+  lineUserId         String?   @unique
+  // Stripe
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  subscriptionStatus   String?
+  currentPeriodEnd     DateTime?
+
+  reservations  Reservation[]
+  payments      Payment[]
+  sessions      MemberSession[]
+  tokens        MemberToken[]
+  notifications NotificationLog[]
+}
+
+model MemberSession {
+  id        String   @id // sha256 of cookie token
+  memberId  String
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([memberId])
+}
+
+model MemberToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  kind      TokenKind
+  memberId  String
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model NotificationLog {
+  id        String   @id @default(cuid())
+  memberId  String?
+  member    Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  channel   Channel
+  to        String
+  subject   String
+  status    String // SENT | FAILED | SKIPPED
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model Plan {
@@ -127,6 +199,7 @@ model Plan {
   ticketCount Int?
   description String?
   active      Boolean  @default(true)
+  public      Boolean  @default(true) // 会員サイトでオンライン購入可
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
 
@@ -194,6 +267,10 @@ model Reservation {
   member      Member            @relation(fields: [memberId], references: [id], onDelete: Cascade)
   status      ReservationStatus @default(RESERVED)
   ticketsUsed Int               @default(0)
+  payStatus   PayStatus         @default(NONE)
+  amountDue   Int               @default(0)
+  remindedAt  DateTime?
+  source      String            @default("STAFF") // STAFF | MEMBER
   canceledAt  DateTime?
   createdAt   DateTime          @default(now())
 
@@ -213,6 +290,7 @@ model Payment {
   paidAt      DateTime      @default(now())
   staffId     String?
   staff       Staff?        @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  externalId  String?       @unique // Stripe checkout session / invoice id
   createdAt   DateTime      @default(now())
 
   @@index([paidAt])
@@ -239,4 +317,10 @@ model Setting {
   cancelDeadlineHours Int     @default(24)
   sessionHours        Int     @default(12)
   contactEmail        String?
+  operatorName        String?
+  tagline             String?
+  address             String?
+  phone               String?
+  accessInfo          String?
+  bookingDaysAhead    Int     @default(30)
 }

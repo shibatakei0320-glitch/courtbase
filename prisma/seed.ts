@@ -8,7 +8,7 @@ const dayKey = (offset: number) => new Date(Date.now() + 9 * 3600_000 + offset *
 async function main() {
   const email = process.env.SEED_OWNER_EMAIL ?? "owner@example.com";
   const password = process.env.SEED_OWNER_PASSWORD ?? "ChangeMe123";
-  await db.setting.upsert({ where: { id: 1 }, update: {}, create: { id: 1, facilityName: "CourtBase ピックルボール" } });
+  await db.setting.upsert({ where: { id: 1 }, update: {}, create: { id: 1, facilityName: "PICKLELAND", operatorName: process.env.SEED_DEMO ? "TNC テレビ西日本" : null, address: process.env.SEED_DEMO ? "福岡県福岡市（デモ住所）" : null } });
   const owner = await db.staff.upsert({
     where: { email },
     update: {},
@@ -33,7 +33,7 @@ async function main() {
   for (const [i, [ln, fn, lk, fk]] of names.entries()) {
     const plan = i % 2 === 0 ? monthly : ticket;
     members.push(await db.member.create({
-      data: { lastName: ln, firstName: fn, lastKana: lk, firstKana: fk, email: `member${i + 1}@example.com`, phone: `090-0000-00${10 + i}`, planId: plan.id, tickets: plan.kind === "TICKET" ? 10 : 0 },
+      data: { lastName: ln, firstName: fn, lastKana: lk, firstKana: fk, email: `member${i + 1}@example.com`, passwordHash: i === 0 ? await bcrypt.hash("Member1234", 12) : null, emailVerifiedAt: i === 0 ? new Date() : null, phone: `090-0000-00${10 + i}`, planId: plan.id, tickets: plan.kind === "TICKET" ? 10 : 0 },
     }));
     await db.payment.create({ data: { memberId: members[i].id, planId: plan.id, amount: plan.price, description: plan.name, method: i % 3 === 0 ? "CARD" : "CASH", staffId: owner.id } });
   }

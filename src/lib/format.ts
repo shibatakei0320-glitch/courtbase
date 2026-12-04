@@ -29,4 +29,5 @@ export const MEMBER_STATUS = { ACTIVE: "有効", SUSPENDED: "休会", WITHDRAWN:
 export const PLAN_KIND = { MONTHLY: "月額", TICKET: "回数券", DROP_IN: "都度払い" } as const;
 export const SLOT_KIND = { LESSON: "レッスン", RENTAL: "コート貸切", EVENT: "イベント" } as const;
 export const RES_STATUS = { RESERVED: "予約中", ATTENDED: "出席", NO_SHOW: "無断欠席", CANCELED: "キャンセル" } as const;
-export const PAY_METHOD = { CASH: "現金", CARD: "カード", TRANSFER: "振込", OTHER: "その他" } as const;
+export const PAY_METHOD = { CASH: "現金", CARD: "カード", TRANSFER: "振込", ONLINE: "オンライン", OTHER: "その他" } as const;
+export const PAY_STATUS = { NONE: "-", UNPAID: "未払い", PAID: "支払済", REFUND_PENDING: "要返金" } as const;

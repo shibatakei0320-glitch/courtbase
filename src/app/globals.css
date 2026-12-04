@@ -17,3 +17,9 @@
   .table tbody tr { @apply border-t border-slate-100 hover:bg-slate-50; }
   .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
 }
+
+@layer components {
+  .btn-ball { @apply btn rounded-full bg-ball-400 font-bold text-brand-950 hover:bg-ball-300; }
+  .btn-navy { @apply btn rounded-full bg-brand-900 font-bold text-white hover:bg-brand-800; }
+  .btn-ghost { @apply btn rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+}
