@@ -38,6 +38,7 @@ export default async function TuitionPage({ searchParams }: { searchParams: Prom
         title="月謝"
         actions={
           <div className="flex items-center gap-2">
+            <Link className="btn-secondary btn-sm" href="/tuition/unpaid">未納の一覧</Link>
             <Link className="btn-secondary btn-sm" href={`/tuition?month=${shiftMonth(month, -1)}`}>←</Link>
             <form className="flex gap-2"><input className="input py-1.5" type="month" name="month" defaultValue={month} /><button className="btn-secondary btn-sm">表示</button></form>
             <Link className="btn-secondary btn-sm" href={`/tuition?month=${shiftMonth(month, 1)}`}>→</Link>
@@ -89,11 +90,16 @@ export default async function TuitionPage({ searchParams }: { searchParams: Prom
                               </ActionForm>
                             )}
                           </div>
-                        ) : manage && (
+                        ) : (
+                          <div className="flex items-center gap-1">
+                          {i.status === "PAID" && <Link className="btn-secondary btn-sm whitespace-nowrap" href={`/tuition/receipt/${i.id}`}>領収書</Link>}
+                          {manage && (
                           <ActionForm action={undoPaid} confirm={i.status === "PAID" ? "未入金に戻しますか？（売上の記録も削除されます）" : "未入金に戻しますか？"}>
                             <input type="hidden" name="id" value={i.id} />
                             <Submit className="btn-secondary btn-sm whitespace-nowrap">未入金に戻す</Submit>
                           </ActionForm>
+                          )}
+                          </div>
                         )}
                       </td>
                     </tr>

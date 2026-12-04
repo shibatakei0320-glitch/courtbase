@@ -28,7 +28,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
       orderBy: { slot: { startsAt: "asc" } },
     }),
     db.makeupCredit.findMany({ where: { memberId: who.id, status: "AVAILABLE", expiresAt: { gt: now } }, orderBy: { expiresAt: "asc" } }),
-    db.invoice.findMany({ where: { memberId: who.id, status: { not: "VOID" } }, orderBy: { month: "desc" }, take: 3 }),
+    db.invoice.findMany({ where: { memberId: who.id, status: { not: "VOID" } }, orderBy: { month: "desc" }, take: 6 }),
     db.leave.findMany({ where: { memberId: who.id, toMonth: { gte: jstDateKey(now).slice(0, 7) } }, orderBy: { fromMonth: "asc" } }),
   ]);
   const current = enrollments.filter((e) => enrollmentCovers(e, now) || e.startDate > now);
@@ -181,7 +181,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
                   <span className="text-base">{Number(i.month.slice(5))}月分</span>
                   <span className="flex items-center gap-3">
                     <span className="text-lg font-bold">{yen(i.amount)}</span>
-                    {i.status === "PAID" ? <Chip tone="ok">お支払い済み</Chip> : <Chip tone="warn">未払い</Chip>}
+                    {i.status === "PAID" ? <><Chip tone="ok">お支払い済み</Chip><Link href={`/my/school/receipt/${i.id}`} className={`text-sm ${ui.link}`}>領収書</Link></> : <Chip tone="warn">未払い</Chip>}
                   </span>
                 </li>
               ))}

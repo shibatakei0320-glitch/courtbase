@@ -9,6 +9,7 @@ import { cancelDeadline } from "@/lib/booking";
 import { fmtDateTime } from "@/lib/format";
 import { Court, Fill, hm, jst } from "../../ui";
 import { Tournament } from "./Tournament";
+import { payOnSite } from "@/lib/event-pay";
 
 export const metadata = { title: "予約" };
 const KIND_LABEL = { RENTAL: "コート利用", LESSON: "レッスン", EVENT: "大会・イベント" } as const;
@@ -19,6 +20,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const slot = await db.slot.findUnique({ where: { id }, include: { court: true, program: true, categories: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } } });
   if (!slot) notFound();
   if (slot.categories.length > 0) return <Tournament slot={slot} cats={slot.categories} me={me} flash={await searchParams} />;
+  const onSite = await payOnSite();
   const [taken, mine] = await Promise.all([
     db.reservation.count({ where: { slotId: id, status: { in: ["RESERVED", "ATTENDED"] } } }),
     db.reservation.findFirst({ where: { slotId: id, memberId: me.id, status: { in: ["RESERVED", "ATTENDED"] } } }),
@@ -109,7 +111,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             <ActionForm action={applyEvent}>
               <input type="hidden" name="slotId" value={slot.id} />
               <Submit className="flex w-full items-center justify-between rounded-xl bg-[#0B6B4F] px-6 py-4 text-sm font-bold text-white transition hover:bg-[#08553F] active:scale-[0.99] disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6B4F]">
-                <span>{slot.price > 0 ? "カードで払って予約する" : "予約する"}</span>
+                <span>{slot.price > 0 ? (onSite ? "申し込む（参加費は当日受付で）" : "カードで払って予約する") : "予約する"}</span>
                 {slot.price > 0 && <span className="font-display text-lg font-medium text-[#E3F04B]">{yen(slot.price)}</span>}
               </Submit>
             </ActionForm>

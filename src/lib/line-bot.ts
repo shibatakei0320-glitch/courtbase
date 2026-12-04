@@ -214,6 +214,12 @@ export async function handleEvent(ev: Event) {
     if (m.type === "text") {
       const t = (m.text ?? "").trim();
       const key = KEYWORDS[t.replace(/\s/g, "")];
+      if (/^体験(レッスン)?(の?申し?込み?)?$/.test(t.replace(/\s/g, ""))) {
+        // 体験の申込み（会員でなくても）：申込みフォームを返す。スタッフも受信箱で見られるように要対応にする
+        await recordLine(userId, { direction: "IN", type: "text", text: t, needsReply: true, lineMessageId: m.id });
+        await reply([text(`体験レッスンのお申込みは、こちらのフォームからお願いします。\n${appUrl()}/my/trial\n\nこのトークで「お名前・ご希望の曜日」を送っていただいても大丈夫です。スタッフがお返事します。`, [])]);
+        return;
+      }
       if (key) {
         await recordLine(userId, { direction: "IN", type: "text", text: t, auto: true, lineMessageId: m.id });
         await reply(await botAction(userId, new URLSearchParams({ a: key })));

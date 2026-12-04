@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { EventCategory, Member, Slot, Court, Program } from "@prisma/client";
 import { db } from "@/lib/db";
 import { ActionForm, Submit } from "@/components/ActionForm";
+import { payOnSite } from "@/lib/event-pay";
 import { cancelDeadline } from "@/lib/booking";
 import { FORMAT_LABEL, categoryLabel, currentPrice, entryName, entrySize, isEarly } from "@/lib/entry";
 import { fmtDate, fmtDateTime, yen } from "@/lib/format";
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export async function Tournament({ slot, cats, me, flash }: Props) {
+  const onSite = await payOnSite();
   const res = await db.reservation.findMany({
     where: { slotId: slot.id, status: { in: ["RESERVED", "ATTENDED"] } },
     orderBy: { createdAt: "asc" },
@@ -134,7 +136,7 @@ export async function Tournament({ slot, cats, me, flash }: Props) {
                       {c.format === "TEAM" && Array.from({ length: entrySize(c) - 1 }, (_, i) => (
                         <label key={i} className="block text-xs text-[#1A2420]/60">メンバー{i + 2}の名前<input className={field} name={`player${i + 2}`} required maxLength={30} /></label>
                       ))}
-                      <Submit className={btn}>{currentPrice(c) > 0 ? `カードで払ってエントリー（${yen(currentPrice(c))}）` : "エントリーする"}</Submit>
+                      <Submit className={btn}>{currentPrice(c) > 0 ? (onSite ? `エントリー（参加費${yen(currentPrice(c))}は当日受付で）` : `カードで払ってエントリー（${yen(currentPrice(c))}）`) : "エントリーする"}</Submit>
                     </ActionForm>
                   </details>
                 )}

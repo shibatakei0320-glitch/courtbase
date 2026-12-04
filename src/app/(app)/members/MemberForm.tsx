@@ -56,11 +56,12 @@ export function MemberForm({ action, member, plans, guardian }: { action: (p: Ac
       <Section title="大会・協会" />
       <label className="block"><span className="label">登録団体</span><input className="input" name="associationName" defaultValue={m?.associationName ?? ""} placeholder="山口県テニス協会" /></label>
       <label className="block"><span className="label">登録番号</span><input className="input" name="associationNo" defaultValue={m?.associationNo ?? ""} /></label>
+      <label className="block"><span className="label">協会の登録年度</span><input className="input" name="associationYear" inputMode="numeric" defaultValue={m?.associationYear ?? ""} placeholder="2026" /></label>
       <Section title="緊急連絡先・健康・保険" />
       <label className="block"><span className="label">緊急連絡先（氏名・続柄）</span><span className="flex gap-2"><input className="input" name="emergencyName" defaultValue={m?.emergencyName ?? ""} /><input className="input w-24" name="emergencyRelation" defaultValue={m?.emergencyRelation ?? ""} placeholder="母" /></span></label>
       <label className="block"><span className="label">緊急連絡先（電話）</span><input className="input" type="tel" name="emergencyPhone" defaultValue={m?.emergencyPhone ?? ""} /></label>
       <label className="block sm:col-span-2"><span className="label">配慮すること（持病・アレルギー・けがなど）</span><textarea className="input" name="medicalNote" rows={2} defaultValue={m?.medicalNote ?? ""} /></label>
-      <label className="block"><span className="label">スポーツ安全保険の加入年度</span><input className="input" name="insuranceYear" inputMode="numeric" defaultValue={m?.insuranceYear ?? ""} placeholder="2026" /></label>
+      <label className="block"><span className="label">スポーツ安全保険の加入年度（4月〜翌3月）</span><input className="input" name="insuranceYear" inputMode="numeric" defaultValue={m?.insuranceYear ?? ""} placeholder="2026" /></label>
       <label className="block"><span className="label">学校名（ジュニア）</span><input className="input" name="schoolName" defaultValue={m?.schoolName ?? ""} /></label>
       <label className="block sm:col-span-2"><span className="label">メモ</span><textarea className="input" name="note" rows={3} defaultValue={m?.note ?? ""} /></label>
       <div className="sm:col-span-2"><Submit>{m ? "更新する" : "登録する"}</Submit></div>

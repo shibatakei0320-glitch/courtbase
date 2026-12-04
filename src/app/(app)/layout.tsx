@@ -9,7 +9,12 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireStaff();
-  const [setting, open] = await Promise.all([db.setting.findUnique({ where: { id: 1 } }), db.lineContact.count({ where: { needsReply: true } })]);
+  const [setting, open, trials, waits] = await Promise.all([
+    db.setting.findUnique({ where: { id: 1 } }),
+    db.lineContact.count({ where: { needsReply: true } }),
+    SCHOOL ? db.trial.count({ where: { status: "REQUESTED" } }) : 0,
+    SCHOOL ? db.classWaitlist.count() : 0,
+  ]);
   const items: NavItem[] = [
     { href: "/dashboard", label: "ダッシュボード" },
     ...(SCHOOL ? [{ href: "/inbox", label: open > 0 ? `LINE受信箱（${open}）` : "LINE受信箱" }] : []),
@@ -19,14 +24,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/members", label: "会員" },
     ...(SCHOOL
       ? [
-          { href: "/attendance", label: "出欠", section: "スクール" },
+          { href: "/attendance", label: "出欠・雨天中止", section: "スクール" },
           { href: "/classes", label: "クラス", section: "スクール" },
           { href: "/enrollments", label: "在籍台帳", section: "スクール" },
           { href: "/makeups", label: "振替", section: "スクール" },
-          { href: "/tournaments", label: "協会・外部の大会", section: "スクール" },
+          { href: "/trials", label: trials > 0 ? `体験レッスン（新${trials}）` : "体験レッスン", section: "スクール" },
+          { href: "/waitlist", label: waits > 0 ? `キャンセル待ち（${waits}）` : "キャンセル待ち", section: "スクール" },
+          { href: "/renewals", label: "保険・協会の更新", section: "スクール" },
           { href: "/strings", label: "ガット張替", section: "スクール" },
+          { href: "/events", label: "48Kのイベント", section: "大会・イベント" },
+          { href: "/tournaments", label: "協会・外部の大会", section: "大会・イベント" },
           { href: "/tuition", label: "月謝", section: "お金" },
+          { href: "/tuition/unpaid", label: "未納の一覧", section: "お金" },
           { href: "/payments", label: "売上", section: "お金" },
+          ...(canManage(me.role) ? [{ href: "/reports", label: "経営の数字", section: "お金" }] : []),
         ]
       : [{ href: "/payments", label: "売上" }]),
   ];

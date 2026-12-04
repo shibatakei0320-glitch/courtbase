@@ -144,6 +144,7 @@ model Member {
   // 大会・協会
   associationName String? // 登録団体（例：山口県テニス協会）
   associationNo   String? // 登録番号
+  associationYear Int? // 協会の登録年度（更新のお知らせに使う）
 
   // 緊急連絡先・健康・保険
   emergencyName     String?
@@ -170,6 +171,8 @@ model Member {
   guardianId   String? // 保護者（ジュニア会員の場合。保護者のLINE・会員ページで手続きする）
   guardian     Member?         @relation("Family", fields: [guardianId], references: [id], onDelete: SetNull)
   children     Member[]        @relation("Family")
+  trials       Trial[]
+  classWaits   ClassWaitlist[]
 }
 
 model MemberSession {
@@ -353,6 +356,7 @@ model Setting {
   debitAccountNo       String? // 委託者の口座番号
   debitDay             Int     @default(27) // 引落日（毎月）
   stringNotify         Boolean @default(true) // ガットの仕上がりをLINEで連絡
+  eventPayOnSite       Boolean @default(true) // 有料イベントは当日受付で現金払い（オンライン決済がないとき）
   facilityMode         Boolean @default(false) // 施設の予約・入退場（QR）を使う
   // 特定商取引法に基づく表記
   legalSeller          String?
@@ -499,6 +503,8 @@ model SchoolClass {
 
   enrollments Enrollment[]
   slots       Slot[]
+  trials      Trial[]
+  waitlist    ClassWaitlist[]
 }
 
 /// クラスへの在籍。startDate〜endDate（含む、JSTの日付の0時）の回に自動で出席予定が入る
@@ -610,6 +616,7 @@ model Invoice {
   paymentId   String?       @unique
   note        String?
   debitSentAt DateTime? // 口座振替の依頼データに入れた日時
+  remindedAt  DateTime? // 未納のお知らせを送った日時
   debitResult String? // 振替結果コード（0=振替済 1=資金不足 2=取引なし 3=預金者都合 4=依頼書なし 8=委託者都合 9=その他）
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
@@ -688,4 +695,56 @@ model TournamentEntry {
   createdAt    DateTime    @default(now())
 
   @@unique([tournamentId, memberId, category])
+}
+
+enum TrialStatus {
+  REQUESTED // 申込み（日程調整中）
+  SCHEDULED // 日程決定
+  DONE // 体験済み（入会の返事待ち）
+  JOINED // 入会
+  DECLINED // 入会しない
+  CANCELED // 取り消し・来なかった
+}
+
+/// 体験レッスンの申込み（LINE・ホームページ・電話）。入会したら会員につなぐ
+model Trial {
+  id           String       @id @default(cuid())
+  lastName     String
+  firstName    String
+  lastKana     String?
+  firstKana    String?
+  birthDate    DateTime?
+  target       ClassTarget  @default(ADULT)
+  guardianName String? // ジュニアの保護者のお名前
+  phone        String?
+  email        String?
+  lineUserId   String?
+  experience   String? // テニスの経験
+  wish         String? // 希望の曜日・時間など
+  source       String? // 知ったきっかけ
+  status       TrialStatus  @default(REQUESTED)
+  classId      String? // 体験するクラス
+  schoolClass  SchoolClass? @relation(fields: [classId], references: [id], onDelete: SetNull)
+  scheduledAt  DateTime? // 体験の日時
+  memberId     String? // 入会した会員
+  member       Member?      @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  note         String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([status, createdAt])
+}
+
+/// 満員のクラスのキャンセル待ち（申し込んだ順）
+model ClassWaitlist {
+  id          String      @id @default(cuid())
+  classId     String
+  schoolClass SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  memberId    String
+  member      Member      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  note        String?
+  notifiedAt  DateTime? // 空きをお知らせした日時
+  createdAt   DateTime    @default(now())
+
+  @@unique([classId, memberId])
 }

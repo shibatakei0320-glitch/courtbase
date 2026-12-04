@@ -8,6 +8,10 @@ import { str, type ActionState } from "@/lib/action";
 import { generateInvoices, isMonth, monthLabel } from "@/lib/tuition";
 import { RESULT_LABEL, parseCustomerNo, parseResult } from "@/lib/zengin";
 import { notifyDebitFailed } from "@/lib/notify";
+import { BRAND } from "@/lib/brand";
+import { lineTo } from "@/lib/family";
+import { yen } from "@/lib/format";
+import { pushLine } from "@/lib/line-message";
 
 const METHODS: PaymentMethod[] = ["CASH", "CARD", "TRANSFER", "DEBIT", "OTHER"];
 
@@ -121,4 +125,39 @@ export async function importDebitResult(_: ActionState, fd: FormData): Promise<A
   revalidatePath("/tuition");
   const msg = `振替済 ${paid}件を入金済みにしました。振替不能 ${failed}件${already ? `、すでに入金済み ${already}件` : ""}。`;
   return unknown.length ? { error: `${msg}\n照合できなかった行が${unknown.length}件あります：${unknown.slice(0, 10).join("、")}` } : { ok: msg };
+}
+
+/** 未納のお知らせ：選んだ会員（保護者ごと）にLINEで未納の月と金額を送る */
+export async function remindUnpaid(_: ActionState, fd: FormData): Promise<ActionState> {
+  const me = await requireStaff();
+  const ids = fd.getAll("invoiceId").flatMap((v) => String(v).split(",")).filter(Boolean);
+  if (!ids.length) return { error: "お知らせする人を選んでください" };
+  const head = str(fd, "message").slice(0, 600) || "月謝のお支払いが確認できていない月があります。";
+  const list = await db.invoice.findMany({ where: { id: { in: ids }, status: "UNPAID" }, include: { member: { include: { guardian: true } } }, orderBy: { month: "asc" } });
+  const groups = new Map<string, typeof list>();
+  for (const i of list) {
+    const to = lineTo(i.member);
+    if (!to) continue;
+    groups.set(to, [...(groups.get(to) ?? []), i]);
+  }
+  const s = await db.setting.findUnique({ where: { id: 1 } });
+  let sent = 0;
+  for (const [to, invs] of groups) {
+    const multi = new Set(invs.map((i) => i.memberId)).size > 1 || invs.some((i) => i.member.guardianId);
+    const lines = invs.map((i) => `・${Number(i.month.slice(0, 4))}年${Number(i.month.slice(5))}月分${multi ? `（${i.member.firstName}さん）` : ""}　${yen(i.amount)}`);
+    const total = invs.reduce((a, i) => a + i.amount, 0);
+    const ok = await pushLine(
+      to,
+      `【${s?.facilityName ?? BRAND}】${head}\n\n${lines.join("\n")}\n合計 ${yen(total)}\n\nお手数ですが、次回のレッスンの際に受付でお支払いください。すでにお支払いいただいている場合は、行き違いですのでご容赦ください。`,
+      { staffId: me.id },
+    );
+    if (ok) {
+      sent++;
+      await db.invoice.updateMany({ where: { id: { in: invs.map((i) => i.id) } }, data: { remindedAt: new Date() } });
+    }
+  }
+  const noLine = list.filter((i) => !lineTo(i.member)).map((i) => `${i.member.lastName} ${i.member.firstName}`);
+  await audit(me.id, "tuition.remind", undefined, `${sent}件`);
+  revalidatePath("/tuition/unpaid");
+  return { ok: `${sent}件のLINEを送りました${noLine.length ? `。LINEがつながっていない方（${[...new Set(noLine)].join("、")}）には直接ご連絡ください` : ""}` };
 }

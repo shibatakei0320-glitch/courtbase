@@ -13,6 +13,7 @@ import { ADVANCE_DAYS, MAX_MIN, STEP_MIN, clearExpiredHolds, courtPrice, overlap
 import { fmtDateTime, fromJst, jstDateKey } from "@/lib/format";
 import { createMemberSession, destroyMemberSession, getLinePending, LINE_PENDING_COOKIE, requireMember } from "@/lib/member-auth";
 import { stripe, stripeConfigured } from "@/lib/stripe";
+import { payOnSite } from "@/lib/event-pay";
 import { appUrl } from "@/lib/url";
 import { familyMember, familyOf } from "@/lib/family";
 import { bookFree, bookMakeup, cancelMakeup, memberReportAbsence, undoAbsence } from "@/lib/school";
@@ -102,6 +103,17 @@ export async function applyEvent(_: ActionState, fd: FormData): Promise<ActionSt
       }
       redirect(`/my/events/${slotId}?entered=1`);
     }
+    if (await payOnSite()) {
+      try {
+        const r = await bookEntry(slotId, cat.id, me.id, entry);
+        await db.waitlist.deleteMany({ where: { categoryId: cat.id, memberId: me.id } });
+        await notifyBooked(r.id);
+      } catch (e) {
+        if (e instanceof BookingError) return { error: e.message };
+        throw e;
+      }
+      redirect(`/my/events/${slotId}?entered=1`);
+    }
     if (!stripeConfigured()) return { error: "オンライン決済の準備中です。スタッフにお問い合わせください" };
     const meta = { slotId, memberId: me.id, categoryId: cat.id, teamName: entry.teamName ?? "", players: JSON.stringify(entry.players).slice(0, 490) };
     const session = await stripe().checkout.sessions.create({
@@ -136,6 +148,16 @@ export async function applyEvent(_: ActionState, fd: FormData): Promise<ActionSt
     redirect("/my?applied=1");
   }
 
+  if (await payOnSite()) {
+    try {
+      const r = await book(slotId, me.id);
+      await notifyBooked(r.id);
+    } catch (e) {
+      if (e instanceof BookingError) return { error: e.message };
+      throw e;
+    }
+    redirect("/my?applied=1");
+  }
   if (!stripeConfigured()) return { error: "オンライン決済の準備中です。スタッフにお問い合わせください" };
   const session = await stripe().checkout.sessions.create({
     mode: "payment",

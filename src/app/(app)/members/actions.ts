@@ -34,7 +34,7 @@ const year = (fd: FormData, k: string) => (/^\d{4}$/.test(str(fd, k)) ? Number(s
 /** 大会・緊急連絡先・健康・保険、月謝の払い方と口座（フォームにある項目だけ更新する） */
 function profileData(fd: FormData) {
   const d: Record<string, unknown> = {};
-  if (fd.has("associationNo")) Object.assign(d, { associationName: optStr(fd, "associationName"), associationNo: optStr(fd, "associationNo") });
+  if (fd.has("associationNo")) Object.assign(d, { associationName: optStr(fd, "associationName"), associationNo: optStr(fd, "associationNo"), associationYear: year(fd, "associationYear") });
   if (fd.has("emergencyName"))
     Object.assign(d, {
       emergencyName: optStr(fd, "emergencyName"),
@@ -57,7 +57,7 @@ function profileData(fd: FormData) {
       accountHolder: kana(fd, "accountHolder"),
     });
   }
-  return d as Partial<{ tuitionMethod: PaymentMethod; bankCode: string | null; bankName: string | null; branchCode: string | null; branchName: string | null; accountType: number | null; accountNo: string | null; accountHolder: string | null; associationName: string | null; associationNo: string | null; emergencyName: string | null; emergencyRelation: string | null; emergencyPhone: string | null; medicalNote: string | null; insuranceYear: number | null; schoolName: string | null }>;
+  return d as Partial<{ tuitionMethod: PaymentMethod; bankCode: string | null; bankName: string | null; branchCode: string | null; branchName: string | null; accountType: number | null; accountNo: string | null; accountHolder: string | null; associationName: string | null; associationNo: string | null; associationYear: number | null; emergencyName: string | null; emergencyRelation: string | null; emergencyPhone: string | null; medicalNote: string | null; insuranceYear: number | null; schoolName: string | null }>;
 }
 
 function check(d: ReturnType<typeof memberData>): string | null {

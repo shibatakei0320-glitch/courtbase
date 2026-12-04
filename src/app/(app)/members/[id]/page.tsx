@@ -8,6 +8,7 @@ import { MemberForm } from "../MemberForm";
 import { EnrollmentPanel } from "./EnrollmentPanel";
 import { FamilyPanel } from "./FamilyPanel";
 import { ExtrasPanel } from "./ExtrasPanel";
+import { fiscalYear } from "@/lib/renewal";
 import { SCHOOL } from "@/lib/brand";
 import { gradeLabel } from "@/lib/school";
 import { updateMember } from "../actions";
@@ -47,7 +48,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
         <div className="card mb-4 border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {member.medicalNote && <p><b>配慮すること：</b>{member.medicalNote}</p>}
           {member.emergencyPhone && <p><b>緊急連絡先：</b>{member.emergencyName ?? ""}{member.emergencyRelation ? `（${member.emergencyRelation}）` : ""} {member.emergencyPhone}</p>}
-          {SCHOOL && member.insuranceYear !== null && member.insuranceYear < new Date().getFullYear() && <p><b>スポーツ安全保険：</b>{member.insuranceYear}年度まで（今年度は未加入）</p>}
+          {SCHOOL && member.insuranceYear !== null && member.insuranceYear < fiscalYear() && <p><b>スポーツ安全保険：</b>{member.insuranceYear}年度まで（今年度は未加入）</p>}
         </div>
       )}
       <div className={SCHOOL ? "grid gap-4 lg:grid-cols-3" : ""}>
