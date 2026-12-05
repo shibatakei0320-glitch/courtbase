@@ -50,8 +50,45 @@ async function checkLine(): Promise<{ ok: boolean; text: string }> {
     const test = await fetch("https://api.line.me/v2/bot/channel/webhook/test", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ endpoint }) });
     const t = test.ok ? ((await test.json()) as { success?: boolean; statusCode?: number; reason?: string }) : null;
     if (!t?.success) return { ok: false, text: `「${bot.displayName}」につながり、受け取り先も登録しましたが、テストの受信に失敗しました（${t?.statusCode ?? ""} ${t?.reason ?? ""}）。チャネルシークレットが Messaging API チャネルのものか確かめてください` };
-    return { ok: true, text: `公式アカウント「${bot.displayName}」とつながりました。受け取り先も登録済みです。LINE Developers で「Webhookの利用」がオンになっているか確認してください` };
+    const menu = await setupRichMenu(k.token);
+    return { ok: true, text: `公式アカウント「${bot.displayName}」とつながりました。${menu}` };
   } catch {
     return { ok: false, text: "LINEに接続できませんでした。少し時間をおいて「接続テスト」を押してください" };
+  }
+}
+
+const MENU_NAME = "48Kスクールメニュー v1";
+
+/** トーク画面の下のボタン（欠席連絡・振替予約・予定確認・体験申込）を作って、全員に表示する。作成済みなら何もしない */
+async function setupRichMenu(token: string): Promise<string> {
+  const auth = { Authorization: `Bearer ${token}` };
+  try {
+    const list = await fetch("https://api.line.me/v2/bot/richmenu/list", { headers: auth });
+    const menus = list.ok ? ((await list.json()) as { richmenus: { richMenuId: string; name: string }[] }).richmenus : [];
+    const def = await fetch("https://api.line.me/v2/bot/user/all/richmenu", { headers: auth });
+    const defId = def.ok ? ((await def.json()) as { richMenuId?: string }).richMenuId : undefined;
+    const mine = menus.find((m) => m.name === MENU_NAME);
+    if (mine && defId === mine.richMenuId) return "トーク画面の下のボタンも表示済みです。";
+    if (defId && !mine) return "（トーク画面の下のボタンは、すでにLINE側で別のものが設定されているので、そのままにしました）";
+    let id = mine?.richMenuId;
+    if (!id) {
+      const W = 2500, H = 843, w = W / 4;
+      const area = (i: number, text: string) => ({ bounds: { x: Math.round(i * w), y: 0, width: Math.round(w), height: H }, action: { type: "message", text } });
+      const created = await fetch("https://api.line.me/v2/bot/richmenu", {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ size: { width: W, height: H }, selected: true, name: MENU_NAME, chatBarText: "メニュー", areas: [area(0, "欠席連絡"), area(1, "振替予約"), area(2, "予定確認"), area(3, "体験")] }),
+      });
+      if (!created.ok) return "（トーク画面の下のボタンは作れませんでした）";
+      id = ((await created.json()) as { richMenuId: string }).richMenuId;
+      const img = await fetch(`${appUrl()}/line/richmenu.png`);
+      if (!img.ok) return "（ボタンの画像を読み込めませんでした）";
+      const up = await fetch(`https://api-data.line.me/v2/bot/richmenu/${id}/content`, { method: "POST", headers: { ...auth, "Content-Type": "image/png" }, body: await img.arrayBuffer() });
+      if (!up.ok) return "（ボタンの画像を登録できませんでした）";
+    }
+    const set = await fetch(`https://api.line.me/v2/bot/user/all/richmenu/${id}`, { method: "POST", headers: auth });
+    return set.ok ? "トーク画面の下に「欠席連絡・振替予約・予定確認・体験申込」のボタンも出しました。" : "（ボタンを表示できませんでした）";
+  } catch {
+    return "（トーク画面の下のボタンは作れませんでした）";
   }
 }
