@@ -4,6 +4,8 @@ import { PageHeader } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { saveSettings } from "./actions";
+import { saveLine, testLine } from "./line-actions";
+import { appUrl } from "@/lib/url";
 import { defaultPrivacy, defaultTerms } from "@/lib/legal";
 import { LEVEL_RULE } from "@/lib/school";
 
@@ -16,6 +18,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="施設設定" />
+      {SCHOOL && <LinePanel s={found} />}
       <div className="card max-w-2xl p-6">
         <ActionForm action={saveSettings} className="grid gap-4 sm:grid-cols-2">
           <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
@@ -91,5 +94,50 @@ export default async function SettingsPage() {
         </ActionForm>
       </div>
     </>
+  );
+}
+
+type LineFields = { lineMessagingToken: string | null; lineMessagingSecret: string | null; lineLoginChannelId: string | null; lineLoginSecret: string | null } | null;
+
+/** LINE連携（公式アカウントの合鍵）。値そのものは表示せず、入っているかどうかと末尾だけ見せる */
+function LinePanel({ s }: { s: LineFields }) {
+  const env = { token: !!process.env.LINE_MESSAGING_TOKEN, secret: !!process.env.LINE_MESSAGING_SECRET, loginId: !!process.env.LINE_CHANNEL_ID, loginSecret: !!process.env.LINE_CHANNEL_SECRET };
+  const mark = (v: string | null | undefined, fromEnv: boolean) => (v ? `入力済み（…${v.slice(-4)}）` : fromEnv ? "Vercelの設定を使用中" : "未入力");
+  const url = appUrl();
+  const fields = [
+    { name: "token", label: "チャネルアクセストークン（長期）", where: "Messaging API チャネル →「Messaging API設定」の一番下", v: s?.lineMessagingToken, env: env.token },
+    { name: "secret", label: "チャネルシークレット", where: "Messaging API チャネル →「チャネル基本設定」", v: s?.lineMessagingSecret, env: env.secret },
+    { name: "loginId", label: "LINEログインのチャネルID（任意）", where: "LINEログイン チャネル →「チャネル基本設定」", v: s?.lineLoginChannelId, env: env.loginId },
+    { name: "loginSecret", label: "LINEログインのチャネルシークレット（任意）", where: "LINEログイン チャネル →「チャネル基本設定」", v: s?.lineLoginSecret, env: env.loginSecret },
+  ];
+  return (
+    <div className="card mb-6 max-w-2xl border-emerald-300 p-6">
+      <h2 className="text-lg font-semibold">LINE連携（公式LINE）</h2>
+      <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+        <li>パソコンで <b>developers.line.biz</b> を開き、公式LINEのアカウントでログイン →「プロバイダー」→ 公式アカウントの <b>Messaging API</b> チャネルを開きます（ない場合は LINE Official Account Manager の「設定 → Messaging API」で「利用する」を押すとできます）。</li>
+        <li>下の欄に、チャネルアクセストークン（「発行」を押すと出ます）とチャネルシークレットをコピーして貼り、「保存してつなぐ」を押します。受け取り先の登録とテストは自動で行います。</li>
+        <li>同じ「Messaging API設定」で <b>Webhookの利用</b> をオンにし、LINE Official Account Manager の「応答設定」で <b>Webhook をオン・応答メッセージをオフ</b> にします。</li>
+      </ol>
+      <ActionForm action={saveLine} className="mt-4 space-y-3">
+        {fields.map((f) => (
+          <label key={f.name} className="block">
+            <span className="label">{f.label}<span className="ml-2 text-xs font-normal text-slate-500">{mark(f.v, f.env)}</span></span>
+            <input className="input font-mono text-xs" name={f.name} type="password" autoComplete="off" placeholder={f.v ? "変えるときだけ入力" : "ここに貼り付け"} />
+            <span className="mt-0.5 flex items-center justify-between text-xs text-slate-500">
+              <span>{f.where}</span>
+              {f.v && <span className="flex items-center gap-1"><input type="checkbox" name={`clear_${f.name}`} />消す</span>}
+            </span>
+          </label>
+        ))}
+        <p className="rounded bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Webhook URL（自動で登録します）：<span className="font-mono">{url}/api/line/webhook</span><br />
+          LINEログインのコールバックURL：<span className="font-mono">{url}/api/line/callback</span>
+        </p>
+        <Submit>保存してつなぐ</Submit>
+      </ActionForm>
+      <ActionForm action={testLine} className="mt-3">
+        <Submit className="btn-secondary btn-sm">接続テスト</Submit>
+      </ActionForm>
+    </div>
   );
 }

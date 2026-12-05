@@ -145,7 +145,7 @@ export default async function SlotPage({ params, searchParams }: { params: Promi
               <h2 className="mb-1 font-semibold">参加者へ連絡（LINE）</h2>
               <p className="mb-3 text-xs text-slate-500">
                 エントリーした代表者のLINEに届きます。{noLine > 0 && `LINE未連携の${noLine}名には届きません。`}
-                {!lineMessagingConfigured() && <b className="text-amber-700"> LINE公式アカウントの設定がまだのため、今は送信できません。</b>}
+                {!(await lineMessagingConfigured()) && <b className="text-amber-700"> LINE公式アカウントの設定がまだのため、今は送信できません。</b>}
               </p>
               <ActionForm action={sendEventMessage} confirm="この内容をLINEで送信しますか？（送信後は取り消せません）" className="space-y-3" resetOnSuccess>
                 <input type="hidden" name="slotId" value={slot.id} />

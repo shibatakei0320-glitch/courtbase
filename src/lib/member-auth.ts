@@ -47,8 +47,8 @@ export async function requireMember() {
 
 // ---- 署名付き値（LINE未登録ユーザーの一時保持用） ----
 function key() {
-  const k = process.env.LINE_CHANNEL_SECRET;
-  if (!k) throw new Error("LINE_CHANNEL_SECRET が未設定です");
+  const k = process.env.LINE_CHANNEL_SECRET || process.env.QR_SECRET || process.env.DATABASE_URL;
+  if (!k) throw new Error("署名用の秘密鍵が未設定です");
   return k;
 }
 export function sign(payload: object): string {

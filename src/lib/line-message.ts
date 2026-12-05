@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
+import { lineKeys } from "./line-config";
 
 /*
  * LINE公式アカウント（Messaging API）
@@ -8,14 +9,17 @@ import { db } from "./db";
  * - LINE_MESSAGING_TOKEN（チャネルアクセストークン）未設定なら送信しない
  * - LINE_MESSAGING_SECRET（チャネルシークレット）は Webhook の署名検証に使う
  */
-export const lineMessagingConfigured = () => Boolean(process.env.LINE_MESSAGING_TOKEN);
-export const lineWebhookConfigured = () => Boolean(process.env.LINE_MESSAGING_TOKEN && process.env.LINE_MESSAGING_SECRET);
+export const lineMessagingConfigured = async () => Boolean((await lineKeys()).token);
+export const lineWebhookConfigured = async () => {
+  const k = await lineKeys();
+  return Boolean(k.token && k.secret);
+};
 
 export type LineMsg = Record<string, unknown> & { type: string };
 
 /** Webhook の X-Line-Signature を検証 */
-export function verifyLineSignature(body: string, signature: string | null): boolean {
-  const secret = process.env.LINE_MESSAGING_SECRET;
+export async function verifyLineSignature(body: string, signature: string | null): Promise<boolean> {
+  const { secret } = await lineKeys();
   if (!secret || !signature) return false;
   const mac = createHmac("sha256", secret).update(body).digest();
   const sig = Buffer.from(signature, "base64");
@@ -25,10 +29,11 @@ export function verifyLineSignature(body: string, signature: string | null): boo
 /** 相手（友だち）の取得・作成。初回はプロフィール（表示名・アイコン）を取りに行く */
 export async function upsertContact(lineUserId: string) {
   const c = await db.lineContact.upsert({ where: { lineUserId }, create: { lineUserId }, update: {} });
-  if (!c.displayName && process.env.LINE_MESSAGING_TOKEN) {
+  const { token } = await lineKeys();
+  if (!c.displayName && token) {
     try {
       const res = await fetch(`https://api.line.me/v2/bot/profile/${encodeURIComponent(lineUserId)}`, {
-        headers: { Authorization: `Bearer ${process.env.LINE_MESSAGING_TOKEN}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const p = (await res.json()) as { displayName?: string; pictureUrl?: string };
@@ -76,7 +81,7 @@ export function summarize(messages: LineMsg[]): string {
 }
 
 async function callLine(path: string, payload: object): Promise<boolean> {
-  const token = process.env.LINE_MESSAGING_TOKEN;
+  const { token } = await lineKeys();
   if (!token) return false;
   try {
     const res = await fetch(`https://api.line.me/v2/bot/message/${path}`, {

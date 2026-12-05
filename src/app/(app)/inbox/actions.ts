@@ -20,7 +20,7 @@ export async function sendReply(_: ActionState, fd: FormData): Promise<ActionSta
   const body = str(fd, "body");
   if (!body) return { error: "メッセージを入力してください" };
   if (body.length > 4900) return { error: "メッセージが長すぎます" };
-  if (!lineMessagingConfigured()) return { error: "LINE_MESSAGING_TOKEN が未設定のため送信できません" };
+  if (!(await lineMessagingConfigured())) return { error: "LINE_MESSAGING_TOKEN が未設定のため送信できません" };
   const c = await contactOf(str(fd, "contactId"));
   if (!c.followed) return { error: "この相手はブロック・友だち解除しているため送信できません" };
   const ok = await pushLine(c.lineUserId, body, { staffId: me.id });

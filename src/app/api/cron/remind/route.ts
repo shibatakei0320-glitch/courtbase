@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** 毎日1回（Vercel Cron）: 翌日の予約をLINEでリマインド。送信済みは remindedAt で二重送信しない */
 export async function GET() {
   await clearExpiredHolds();
-  if (!lineMessagingConfigured()) return NextResponse.json({ skipped: "LINE_MESSAGING_TOKEN not set" });
+  if (!(await lineMessagingConfigured())) return NextResponse.json({ skipped: "LINE_MESSAGING_TOKEN not set" });
   const tomorrow = addDays(jstDateKey(new Date()), 1);
   const list = await db.reservation.findMany({
     where: {

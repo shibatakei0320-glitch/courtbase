@@ -264,7 +264,7 @@ export async function sendEventMessage(_: ActionState, fd: FormData): Promise<Ac
   const body = str(fd, "body");
   if (!body) return { error: "本文を入力してください" };
   if (body.length > 2000) return { error: "本文は2000文字以内にしてください" };
-  if (!lineMessagingConfigured()) return { error: "LINE公式アカウントの設定がまだのため送信できません" };
+  if (!(await lineMessagingConfigured())) return { error: "LINE公式アカウントの設定がまだのため送信できません" };
   const [slot, setting] = await Promise.all([db.slot.findUnique({ where: { id: slotId } }), db.setting.findUnique({ where: { id: 1 } })]);
   if (!slot) return { error: "大会が見つかりません" };
   const res = await db.reservation.findMany({
@@ -289,7 +289,7 @@ export async function sendEntryMessage(_: ActionState, fd: FormData): Promise<Ac
   const id = str(fd, "reservationId");
   const body = str(fd, "body");
   if (!body) return { error: "本文を入力してください" };
-  if (!lineMessagingConfigured()) return { error: "LINE公式アカウントの設定がまだのため送信できません" };
+  if (!(await lineMessagingConfigured())) return { error: "LINE公式アカウントの設定がまだのため送信できません" };
   const r = await db.reservation.findUnique({ where: { id }, include: { member: true, slot: true } });
   if (!r) return { error: "エントリーが見つかりません" };
   if (!r.member.lineUserId) return { error: "この会員はLINE未連携のため送信できません" };
