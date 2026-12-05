@@ -113,10 +113,11 @@ function LinePanel({ s }: { s: LineFields }) {
   return (
     <div className="card mb-6 max-w-2xl border-emerald-300 p-6">
       <h2 className="text-lg font-semibold">LINE連携（公式LINE）</h2>
-      <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
-        <li>パソコンで <b>developers.line.biz</b> を開き、公式LINEのアカウントでログイン →「プロバイダー」→ 公式アカウントの <b>Messaging API</b> チャネルを開きます（ない場合は LINE Official Account Manager の「設定 → Messaging API」で「利用する」を押すとできます）。</li>
-        <li>下の欄に、チャネルアクセストークン（「発行」を押すと出ます）とチャネルシークレットをコピーして貼り、「保存してつなぐ」を押します。受け取り先の登録とテストは自動で行います。</li>
-        <li>同じ「Messaging API設定」で <b>Webhookの利用</b> をオンにし、LINE Official Account Manager の「応答設定」で <b>Webhook をオン・応答メッセージをオフ</b> にします。</li>
+      <p className="mt-1 text-sm text-slate-600">公式LINEとこのシステムをつなぐための「合鍵」を2つ入れる場所です。入れて「保存してつなぐ」を押すと、あとは自動でつながり、トーク画面の下に「欠席連絡・振替予約・予定確認・体験申込」のボタンも出ます。</p>
+      <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+        <li>パソコンで <b>developers.line.biz</b> を開き、公式LINEの管理に使っているアカウントでログイン → 公式アカウントの名前（Messaging API）を開く</li>
+        <li>「チャネル基本設定」の <b>チャネルシークレット</b>、「Messaging API設定」の一番下の <b>チャネルアクセストークン</b>（なければ「発行」）をコピーして、下に貼る</li>
+        <li>同じ「Messaging API設定」の <b>Webhookの利用</b> をオンにする（これだけは LINE 側で押す必要があります）</li>
       </ol>
       <ActionForm action={saveLine} className="mt-4 space-y-3">
         {fields.map((f) => (
