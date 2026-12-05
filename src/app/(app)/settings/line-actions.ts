@@ -49,8 +49,12 @@ async function checkLine(): Promise<{ ok: boolean; text: string }> {
     if (!k.secret) return { ok: false, text: `「${bot.displayName}」につながりました。あとはチャネルシークレットを入れてください（入れるまで、LINEからのメッセージを受け取れません）` };
     const test = await fetch("https://api.line.me/v2/bot/channel/webhook/test", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ endpoint }) });
     const t = test.ok ? ((await test.json()) as { success?: boolean; statusCode?: number; reason?: string }) : null;
-    if (!t?.success) return { ok: false, text: `「${bot.displayName}」につながり、受け取り先も登録しましたが、テストの受信に失敗しました（${t?.statusCode ?? ""} ${t?.reason ?? ""}）。チャネルシークレットが Messaging API チャネルのものか確かめてください` };
+    // ボタンはテストの成否に関係なく作る（テストはサーバーの起動待ちで時間切れになることがある）
     const menu = await setupRichMenu(k.token);
+    if (!t?.success) {
+      const why = t?.reason === "REQUEST_TIMEOUT" ? "時間切れになりました。起動直後はよく起きるので、少しおいて「接続テスト」をもう一度押してください" : `失敗しました（${t?.statusCode ?? ""} ${t?.reason ?? ""}）。チャネルシークレットが Messaging API チャネルのものか確かめてください`;
+      return { ok: false, text: `「${bot.displayName}」につながり、受け取り先も登録しましたが、テストの受信が${why}。${menu}` };
+    }
     return { ok: true, text: `公式アカウント「${bot.displayName}」とつながりました。${menu}` };
   } catch {
     return { ok: false, text: "LINEに接続できませんでした。少し時間をおいて「接続テスト」を押してください" };
