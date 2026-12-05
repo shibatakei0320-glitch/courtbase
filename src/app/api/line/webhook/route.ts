@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 /** LINE公式アカウント（Messaging API）の Webhook。LINE Developers の Webhook URL に設定する */
 export async function POST(req: Request) {
   const body = await req.text();
-  if (!verifyLineSignature(body, req.headers.get("x-line-signature"))) {
+  if (!(await verifyLineSignature(body, req.headers.get("x-line-signature")))) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
   const { events = [] } = JSON.parse(body) as { events?: Parameters<typeof handleEvent>[0][] };

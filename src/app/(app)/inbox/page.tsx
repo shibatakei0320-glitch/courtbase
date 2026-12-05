@@ -15,7 +15,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title="LINE受信箱" />
       <AutoRefresh />
-      {!lineWebhookConfigured() && <Setup />}
+      {!(await lineWebhookConfigured()) && <Setup />}
       <div className="grid gap-6 lg:grid-cols-3">
         <ContactList f={f} q={sp.q} />
         <div className="card hidden p-8 text-sm leading-relaxed text-slate-500 lg:col-span-2 lg:block">
@@ -35,12 +35,8 @@ function Setup() {
   return (
     <div className="card mb-6 border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-900">
       <p className="font-semibold">LINE公式アカウントとの連携が未設定です</p>
-      <ol className="mt-2 list-decimal space-y-1 pl-5">
-        <li>LINE Developers で公式アカウントの Messaging API チャネルを開き、チャネルアクセストークン（長期）を <code>LINE_MESSAGING_TOKEN</code>、チャネルシークレットを <code>LINE_MESSAGING_SECRET</code> に設定</li>
-        <li>Webhook URL に <code className="break-all">{appUrl()}/api/line/webhook</code> を設定し、「Webhookの利用」をオン</li>
-        <li>LINE Official Account Manager のリッチメニューで、ボタンのアクションを「テキスト」にし「欠席連絡」「振替予約」「予定確認」「メニュー」を送るように設定</li>
-        <li>会員ログイン用の LINE ログインチャネルは、公式アカウントと同じプロバイダーに作成（同じ人のLINEユーザーIDが一致するため）</li>
-      </ol>
+      <p className="mt-1">オーナーのアカウントで <a className="font-semibold underline" href="/settings">施設設定 → LINE連携</a> を開き、公式LINEの「チャネルアクセストークン」と「チャネルシークレット」を貼って「保存してつなぐ」を押してください。受け取り先（Webhook URL：<code className="break-all">{appUrl()}/api/line/webhook</code>）は自動で登録します。</p>
+      <p className="mt-1">そのあと、LINE Official Account Manager のリッチメニューで、ボタンのアクションを「テキスト」にして「欠席連絡」「振替予約」「予定確認」「体験」を送るように設定すると、会員がボタンから手続きできます。</p>
     </div>
   );
 }

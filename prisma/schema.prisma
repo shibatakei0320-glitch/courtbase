@@ -357,6 +357,11 @@ model Setting {
   debitDay             Int     @default(27) // 引落日（毎月）
   stringNotify         Boolean @default(true) // ガットの仕上がりをLINEで連絡
   eventPayOnSite       Boolean @default(true) // 有料イベントは当日受付で現金払い（オンライン決済がないとき）
+  // LINE（管理画面の「LINE連携」で入力。空なら環境変数を使う）
+  lineMessagingToken   String? // Messaging API チャネルアクセストークン（長期）
+  lineMessagingSecret  String? // Messaging API チャネルシークレット
+  lineLoginChannelId   String? // LINEログイン チャネルID
+  lineLoginSecret      String? // LINEログイン チャネルシークレット
   facilityMode         Boolean @default(false) // 施設の予約・入退場（QR）を使う
   // 特定商取引法に基づく表記
   legalSeller          String?

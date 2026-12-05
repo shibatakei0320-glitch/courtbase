@@ -6,10 +6,10 @@ import { appUrl } from "@/lib/url";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  if (!lineConfigured()) return NextResponse.redirect(`${appUrl()}/my/login?error=config`);
+  if (!(await lineConfigured())) return NextResponse.redirect(`${appUrl()}/my/login?error=config`);
   const state = newToken();
   const nonce = newToken();
-  const res = NextResponse.redirect(lineAuthorizeUrl(state, nonce));
+  const res = NextResponse.redirect(await lineAuthorizeUrl(state, nonce));
   res.cookies.set("pl_line_state", `${state}.${nonce}`, {
     httpOnly: true,
     sameSite: "lax",
