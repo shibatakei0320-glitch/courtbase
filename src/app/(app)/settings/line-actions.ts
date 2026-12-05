@@ -70,8 +70,10 @@ async function setupRichMenu(token: string): Promise<string> {
     const mine = menus.find((m) => m.name === MENU_NAME);
     if (mine && defId === mine.richMenuId) return "トーク画面の下のボタンも表示済みです。";
     if (defId && !mine) return "（トーク画面の下のボタンは、すでにLINE側で別のものが設定されているので、そのままにしました）";
-    let id = mine?.richMenuId;
-    if (!id) {
+    // 前回、画像の登録に失敗して残ったメニューは消して作り直す
+    if (mine) await fetch(`https://api.line.me/v2/bot/richmenu/${mine.richMenuId}`, { method: "DELETE", headers: auth });
+    let id: string | undefined;
+    {
       const W = 2500, H = 843, w = W / 4;
       const area = (i: number, text: string) => ({ bounds: { x: Math.round(i * w), y: 0, width: Math.round(w), height: H }, action: { type: "message", text } });
       const created = await fetch("https://api.line.me/v2/bot/richmenu", {
@@ -81,10 +83,17 @@ async function setupRichMenu(token: string): Promise<string> {
       });
       if (!created.ok) return "（トーク画面の下のボタンは作れませんでした）";
       id = ((await created.json()) as { richMenuId: string }).richMenuId;
-      const img = await fetch(`${appUrl()}/line/richmenu.png`);
-      if (!img.ok) return "（ボタンの画像を読み込めませんでした）";
+      const drop = () => fetch(`https://api.line.me/v2/bot/richmenu/${id}`, { method: "DELETE", headers: auth });
+      const img = await fetch(`${appUrl()}/line/richmenu.png`, { redirect: "manual" });
+      if (!img.ok || !(img.headers.get("content-type") ?? "").startsWith("image/png")) {
+        await drop();
+        return "（ボタンの画像を読み込めませんでした）";
+      }
       const up = await fetch(`https://api-data.line.me/v2/bot/richmenu/${id}/content`, { method: "POST", headers: { ...auth, "Content-Type": "image/png" }, body: await img.arrayBuffer() });
-      if (!up.ok) return "（ボタンの画像を登録できませんでした）";
+      if (!up.ok) {
+        await drop();
+        return "（ボタンの画像を登録できませんでした）";
+      }
     }
     const set = await fetch(`https://api.line.me/v2/bot/user/all/richmenu/${id}`, { method: "POST", headers: auth });
     return set.ok ? "トーク画面の下に「欠席連絡・振替予約・予定確認・体験申込」のボタンも出しました。" : "（ボタンを表示できませんでした）";
