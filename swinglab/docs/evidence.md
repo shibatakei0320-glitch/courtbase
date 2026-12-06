@@ -1,13 +1,13 @@
 # SwingLab 判定の根拠（evidence.md）
 
-研究・分析部 作成 / 2026-12-06 / 対応する判定ルール: `app/src/analysis/rules.json`（version 1.0.0）
+研究・分析部 作成 / 2026-12-06（v1.1.0 で改訂：開発部の申し送りへの対応 → 10章）/ 対応する判定ルール: `app/src/analysis/rules.json`（version 1.1.0）
 
 ## 0. この文書の読み方と約束
 
 - **【論文】** と書いた行は論文が示した事実で、数値は論文（または抄録）のまま書く。
 - **【アプリ目安】** と書いた行は、SwingLab が 2D スマホ動画の姿勢推定用に置いた値で、論文の数値ではない。両者を混ぜて使わないこと。
 - アプリが伝えるのは「怪我につながりやすいと報告されている動きの傾向」までで、診断ではない。痛みがある場合は医療機関への相談をすすめる。
-- 目安値はすべて **暫定値（v1.0.0）**。コーチがラベルを付けた実動画で検証して見直す前提で置いている（→ 9章）。
+- 目安値はすべて **暫定値（v1.1.0）**。コーチがラベルを付けた実動画で検証して見直す前提で置いている（→ 9章）。
 
 ### 0.1 引用の確認方法について（重要）
 
@@ -21,7 +21,7 @@
 
 ## 1. 確認した文献の一覧
 
-`rules.json` の `references` に入れたのは、下表で「DOI確認」が ○ のものだけ（`verified: true`）。
+`rules.json` の `references` に入れたのは、下表で rules.json 欄が ○ のものだけ（`verified: true`）。CEO決定により、`verified: true` の条件は「DOI または PMID で実在を確認したこと」。DOI のない文献は `pmid`・`pmcid` で参照する（v1.1.0 から既存の文献にも確認済みの PMID / PMCID を併記した）。
 
 | id | 文献 | DOI | 確認した方法 | rules.json |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@
 | fleisig2003 | Fleisig G, Nicholls R, Elliott B, Escamilla R. Kinematics used by world class tennis players to produce high-velocity serves. *Sports Biomech* 2003;2(1):51-64 | 10.1080/14763140308522807 | 書誌: UWA リポジトリ・ResearchGate の索引（DOI は ResearchGate の抜粋）。内容: 抄録の目的と結論のみ。**角度・角速度の数値は確認できず** | ○（数値は使わない） |
 | elliott1995 | Elliott B, Marshall RN, Noffal GJ. Contributions of upper limb segment rotations during the power serve in tennis. *J Appl Biomech* 1995;11(4):433-442 | 10.1123/jab.11.4.433 | 書誌: BISp-SURF の索引。内容: 「上腕内旋がラケット前方速度の約54%」は**後続論文による引用（二次資料）**で確認 | ○ |
 | marshall2000 | Marshall RN, Elliott BC. Long-axis rotation: the missing link in proximal-to-distal segmental sequencing. *J Sports Sci* 2000;18(4):247-254 | 10.1080/026404100364983 | 書誌: PRIME PubMed（PMID 10824641）・ResearchGate の索引。内容: 抄録 | ○ |
-| reid2008 | Reid M, Elliott B, Alderson J. Lower-limb coordination and shoulder joint mechanics in the tennis serve. *Med Sci Sports Exerc* 2008;40(2):308-315 | 未確認 | 書誌: 文献データベース（lida.sport-iat.de）と他論文の文献リスト。内容: 抄録。**DOI を検索結果で確認できなかった** | ×（本文のみ） |
+| reid2008 | Reid M, Elliott B, Alderson J. Lower-limb coordination and shoulder joint mechanics in the tennis serve. *Med Sci Sports Exerc* 2008;40(2):308-315 | 未確認 | 書誌: 文献データベース（lida.sport-iat.de）と他論文の文献リスト。内容: 抄録。**DOI を検索結果で確認できなかった**。v1.1.0 で再検索：DOI の候補 10.1249/mss.0b013e31815c6d61 が検索要約に出たが、その DOI の文字列で検索しても該当ページが出ず、PMID も出なかったため確定できない | ×（本文のみ） |
 | martin2013 | Martin C, et al. Professional tennis players' serve: correlation between segmental angular momentums and ball velocity. *Sports Biomech* 2013;12(1) | 10.1080/14763141.2012.734321 | 書誌: 出版社（Taylor & Francis）ページの索引・PubMed 23724603 の検索結果。**著者全員とページは確認できず**。内容: 抄録の要約 | ○ |
 | martin2014sjmss | Martin C, Bideau B, Ropars M, Delamarche P, Kulpa R. Upper limb joint kinetic analysis during tennis serve: assessment of competitive level on efficiency and injury risks. *Scand J Med Sci Sports* 2014;24 | 10.1111/sms.12043 | 書誌: HAL 由来の図書館目録・zendy の索引。**候補にあった「2013 Sports Biomech」ではなく、この誌の 2014 年（オンライン 2013 年）だった**。ページは確認できず。内容: 抄録 | ○ |
 | martin2014ajsm | Martin C, Bideau B, Bideau N, Nicolas G, Delamarche P, Kulpa R. Energy flow analysis during the tennis serve: comparison between injured and noninjured tennis players. *Am J Sports Med* 2014;42(11):2751-2760 | 10.1177/0363546514547173 | 書誌: HAL・British Library・QxMD（PMID 25167995）の索引。内容: 抄録 | ○ |
@@ -38,11 +38,11 @@
 | campbell2013 | Campbell A, Straker L, O'Sullivan P, Elliott B, Reid M. Lumbar loading in the elite adolescent tennis serve: link to low back pain. *Med Sci Sports Exerc* 2013;45(8):1562-1568 | 10.1249/MSS.0b013e31828bea5e | 書誌: Curtin 大学リポジトリの索引。内容: 抄録の抜粋 | ○ |
 | chow2009 | Chow JW, Park SA, Tillman MD. Lower trunk kinematics and muscle activity during different types of tennis serves. *Sports Med Arthrosc Rehabil Ther Technol* 2009;1:24 | 10.1186/1758-2555-1-24 | 書誌: PMC2770553・BMC の索引。内容: 抄録と表2の抜粋 | ○ |
 | connolly2021 | Connolly M, et al. Effects of lumbar spine abnormality and serve types on lumbar kinematics in elite adolescent tennis players. *Sports Med Open* 2021 | 10.1186/s40798-020-00295-2 | 書誌: Springer・PMC7801574 の索引（巻・論文番号は確認できず）。内容: 抄録 | ○ |
-| kibler1995 | Kibler WB. Biomechanical analysis of the shoulder during tennis activities. *Clin Sports Med* 1995;14(1):79-85 | 未確認 | 書誌: 他論文の文献リスト（PMID 7712559）のみ。内容: 「脚・股関節・体幹で運動エネルギーの51%、力の54%」は**二次資料（総説）による引用**でしか確認できず | ×（本文のみ） |
+| kibler1995 | Kibler WB. Biomechanical analysis of the shoulder during tennis activities. *Clin Sports Med* 1995;14(1):79-85 | 未確認 | 書誌: 他論文の文献リスト（PMID 7712559）のみ。内容: 「脚・股関節・体幹で運動エネルギーの51%、力の54%」は**二次資料（総説）による引用**でしか確認できず | ×（本文のみ）。v1.1.0 で再検索：PMID 7712559 は他論文の文献リストに誌・巻・ページと並んで出るだけで、題名・著者と PMID を結びつける記録（PubMed 本体）を確認できなかった |
 | kibler2004 | Kibler WB, Sciascia A. Kinetic chain contributions to elbow function and dysfunction in sports. *Clin Sports Med* 2004;23(4):545-552 | 10.1016/j.csm.2004.04.010 | 書誌: EM-Consulte（出版社系）・QxMD の索引。内容: 抄録 | ○ |
 | kibler2006 | Kibler WB, Press J, Sciascia A. The role of core stability in athletic function. *Sports Med* 2006;36(3):189-198 | 10.2165/00007256-200636030-00001 | 書誌: PubMed 16526831・Springer の索引。内容: 抄録 | ○ |
-| putnam1993 | Putnam CA. Sequential motions of body segments in striking and throwing skills: descriptions and explanations. *J Biomech* 1993;26 Suppl 1:125-135 | 未確認 | 書誌: PubMed 8505347・Thieme の文献リスト。内容: 抄録。**DOI は検索結果で確認できなかった** | ×（本文のみ） |
-| landlinger2010 | Landlinger J, Lindinger S, Stöggl T, Wagner H, Müller E. Key factors and timing patterns in the tennis forehand of different skill levels. *J Sports Sci Med* 2010;9(4):643-651 | なし（PMC3761808 / PMID 24149792） | 書誌: PMC・JSSM の索引。内容: 抄録と PMC の表2の抜粋 | ×（DOIがない誌のため本文のみ） |
+| putnam1993 | Putnam CA. Sequential motions of body segments in striking and throwing skills: descriptions and explanations. *J Biomech* 1993;26 Suppl 1:125-135 | 未確認（PMID 8505347） | 書誌: PubMed 8505347 の記録（検索結果に出た PubMed ページの抄録と一致）・Thieme の文献リスト。内容: 抄録。DOI は確認できず | ○（v1.1.0、PMID で参照） |
+| landlinger2010 | Landlinger J, Lindinger S, Stöggl T, Wagner H, Müller E. Key factors and timing patterns in the tennis forehand of different skill levels. *J Sports Sci Med* 2010;9(4):643-651 | なし（PMC3761808 / PMID 24149792） | 書誌: PMC・JSSM・BISp-SURF の索引（v1.1.0 で再確認：PMID 24149792 / PMC3761808、9(4):643-651）。内容: 抄録と PMC の表2の抜粋 | ○（v1.1.0、PMID / PMCID で参照） |
 | bahamonde2003 | Bahamonde RE, Knudson D. Kinetics of the upper extremity in the open and square stance tennis forehand. *J Sci Med Sport* 2003;6(1):88-101 | 10.1016/s1440-2440(03)80012-9 | 書誌: PubMed 12801214 の索引。内容: 抄録 | ○ |
 | knudson2000 | Knudson D, Blackwell J. Trunk muscle activation in open stance and square stance tennis forehands. *Int J Sports Med* 2000;21(5):321-324 | 10.1055/s-2000-3776 | 書誌: Thieme・Texas State 大学リポジトリの索引。内容: 抄録 | ○ |
 | blackwell1994 | Blackwell JR, Cole KJ. Wrist kinematics differ in expert and novice tennis players performing the backhand stroke: implications for tennis elbow. *J Biomech* 1994;27(5):509-516 | 10.1016/0021-9290(94)90062-0 | 書誌: QxMD（PMID 8027087）・文献データベースの索引。内容: 抄録 | ○ |
@@ -60,10 +60,10 @@
 |---|---|
 | Martin et al. 2013 Sports Biomech | 2つの論文が混ざっていた可能性。① Sports Biomech 2013;12(1)「segmental angular momentums」は実在を確認して採用（martin2013）。② 「効率と怪我リスク」の論文は Scand J Med Sci Sports 2014（martin2014sjmss）だった。 |
 | Martin et al. 2014 AJSM | 実在。題名は「Energy flow analysis during the tennis serve: comparison between injured and noninjured tennis players」。 |
-| Reid, Elliott, Alderson 2008 | 実在・抄録確認済み。DOI を確認できなかったため `rules.json` には入れず、本文の説明にだけ使う。 |
-| Kibler 1995 | 書誌（誌・巻・ページ・PMID）は文献リストで確認できたが、題名と DOI・本文を直接確認できなかった。よく引かれる「51% / 54%」は二次資料経由でしか確認できないため、**参考情報**としてのみ記載し、判定ルールの根拠にはしない。 |
-| Putnam 1993 | 実在・抄録確認済み。DOI 未確認のため本文のみ。 |
-| Landlinger et al. 2010 | 実在・表の数値まで確認。掲載誌に DOI がないため `rules.json` に入れられない（契約は DOI 付きのみ）。→ 9章で CEO に扱いを相談。 |
+| Reid, Elliott, Alderson 2008 | 実在・抄録確認済み。v1.1.0 でも DOI・PMID を確定できなかったため `rules.json` には入れず、本文の説明にだけ使う（同じ著者の 2007 年 BJSM 論文の PMID 17513331 は別論文なので使わない）。 |
+| Kibler 1995 | 書誌（誌・巻・ページ・PMID）は文献リストで確認できたが、題名と DOI・本文を直接確認できなかった（v1.1.0 の再検索でも同じ）。よく引かれる「51% / 54%」は二次資料経由でしか確認できないため、**参考情報**としてのみ記載し、判定ルールの根拠にはしない。 |
+| Putnam 1993 | 実在・抄録確認済み。v1.1.0 で PMID 8505347 により `rules.json` に追加（serve_sequence_order・groundstroke_sequence_order の根拠）。 |
+| Landlinger et al. 2010 | 実在・表の数値まで確認。CEO 決定（PMID / PMCID での参照可）を受け、v1.1.0 で `rules.json` に追加（groundstroke_sequence_order の根拠）。 |
 | Washabaugh et al. 2022 Gait Posture（2D 姿勢推定の精度） | 書誌（10.1016/j.gaitpost.2022.08.008）は確認したが、MediaPipe を含むか・結果の数値を確認できなかったため**使わない**。 |
 | 「BlazePose の 2D 角度は IMU と 10% 以内」（Pau et al. 2021 とされるもの） | 二次資料の記述のみで原典を確認できず、**使わない**。 |
 
@@ -89,7 +89,7 @@
 
 ### アプリでの判定
 - `sequence_order_score`（0〜1）で順序の正しさを、`speed_gain_ratio` で近位→遠位の速度の受け渡しを、`arm_dominance_index` で腕打ちの度合いを見る。
-- 【アプリ目安】順序スコア caution < 0.8 / alert < 0.6、速度ゲイン caution < 1.1 / alert < 0.9、腕打ち caution > 0.6 / alert > 0.75。いずれも論文に数値の基準はなく、「正しい順序なら5部位の並びが崩れない（1.0）、1か所入れ替わる程度は許容、2か所以上は要確認」という考え方で置いた。**順序が崩れた＝怪我をする、ではなく「効率が落ち、肩・肘が負担を受け持ちやすい傾向」**として伝える（martin2014ajsm は相関の研究で、因果は示していない）。
+- 【アプリ目安】順序スコア caution < 0.8 / alert < 0.6、速度ゲイン caution < 1.1 / alert < 0.9（4段の比のうち最小＝悪い段で判定）、腕打ち caution ≥ 0.55 / alert ≥ 0.7（v1.1.0 で 0.6 / 0.75 から変更。10章）。いずれも論文に数値の基準はなく、「正しい順序なら5部位の並びが崩れない（1.0）、1か所入れ替わる程度は許容、2か所以上は要確認」という考え方で置いた。**順序が崩れた＝怪我をする、ではなく「効率が落ち、肩・肘が負担を受け持ちやすい傾向」**として伝える（martin2014ajsm は相関の研究で、因果は示していない）。
 
 ---
 
@@ -118,9 +118,9 @@
 - 【論文】成人男子（上級 11 名・中上級 8 名）の腰部（中位〜下位体幹間）の角度では、上級群のほうが伸展（反り）が小さく（フラット：約 19.3° 対 27.5°）、左への横曲げが大きかった（chow2009, 抄録と表2）。反りの繰り返しは脊椎分離症の素因と一般に考えられている、と同論文は述べる。
 - 【論文】エリート思春期選手で、腰椎の異常がある選手とない選手の骨盤・体幹の動きの大きさに差はなく、違いはタイミングにあった（connolly2021, 抄録）。→ **角度の大きさだけで腰の怪我を予測することはできない**。
 
-2D での測定：体幹の反り（side view）と横への傾き（back/front view）は、両肩中点−両腰中点の線で測れる。ただしこれは**体幹全体の鉛直からの傾き**で、論文の「腰部の関節角度」（下位体幹どうしの相対角）とは別物。サーブではボールを前に打つために体全体が前・横に傾くので、傾きのすべてが腰の曲げではない。
+2D での測定（v1.1.0 で見直し → 10章）：体幹の反り（side view）と横への傾き（back/front view）は、両肩中点−両腰中点の線で測れる——と v1.0.0 では考えたが、サーブでは体が約90°回るため、画像の面に乗る量が時点で入れ替わり、縮んで写る。v1.1.0 から 2D の値は判定に使わず、ワールド座標で体の向きを基準にした指標に切り替える（実装までは判定停止）。ただしこれは**体幹全体の鉛直からの傾き**で、論文の「腰部の関節角度」（下位体幹どうしの相対角）とは別物。サーブではボールを前に打つために体全体が前・横に傾くので、傾きのすべてが腰の曲げではない。
 
-【アプリ目安】`trunk_extension_max` caution > 25° / alert > 35°、`trunk_lateral_tilt_max` caution > 35° / alert > 45°。chow2009 の値は測り方が違うので直接は使えない。体幹全体の傾きには体ごとの傾きが含まれる分、論文の腰部角度より大きく出ると考えて置いた**暫定値**で、ジュニア（成長期）の場合は「痛みがあれば医療機関へ」の案内を必ず添える。
+【アプリ目安】反り caution ≥ 25° / alert ≥ 35°、横への傾き caution ≥ 35° / alert ≥ 45°（v1.1.0 からは提案指標 `trunk_extension_world_max`・`trunk_lateral_tilt_world_max` に同じ値を使う予定）。chow2009 の値は測り方が違うので直接は使えない。体幹全体の傾きには体ごとの傾きが含まれる分、論文の腰部角度より大きく出ると考えて置いた**暫定値**で、ジュニア（成長期）の場合は「痛みがあれば医療機関へ」の案内を必ず添える。
 
 ---
 
@@ -146,8 +146,8 @@
 - 両手バックハンド：今回、両手バックハンドの怪我との関連を数値で示した論文は確認できなかった。体幹主導の連鎖という一般原則（kibler2004, kibler2006）を当てはめ、**効率の判定のみ**とする。
 
 2D での測定：
-- 「肘から出る」（手首が肘より遅れて前に出る）量 `wrist_lead_at_impact` は、背面または側面から肘と手首の前後関係として見える。
-- 手首の屈曲／伸展は、MediaPipe の手首・人差し指付け根・小指付け根の3点で前腕と手の甲の角度を出すしかなく、打球時はラケットと手が高速で動いてブレ・欠損が多い。さらに片手バックの打球時の手首の曲げの面は水平に近く、真横・真後ろのどちらからも斜めに写る。**最も信頼性の低い指標**で、信頼度の条件を最も厳しくする。
+- 「肘から出る」（手首が肘より遅れて前に出る）量 `wrist_lead_at_impact` は、側面から肘と手首の前後関係として見える。背面からはスイング方向が奥行きになり推定3Dに頼るため、v1.1.0 から判定は side のみ。
+- 手首の屈曲／伸展は、MediaPipe の手首・人差し指付け根・小指付け根の3点で前腕と手の甲の角度を出すしかなく、打球時はラケットと手が高速で動いてブレ・欠損が多い。手首の曲げはスイング方向に沿って起きるので、スイング方向が画像の面に乗る真横（side）でしか見えない。v1.1.0 から判定は side のみ（真後ろ・正面では奥行きに隠れる）。**最も信頼性の低い指標**で、エンジンが信頼度に係数（画像の面に乗るとき約0.81、乗らないとき約0.41）を掛けるため、minConfidence 0.7（可視度 平均約0.86 以上に相当）とした。符号（手のひら側＝屈曲）は「片手バックの打球時は手の甲がスイング方向を向く」ことから決めている（33点の手の点では親指から手のひらの向きを決めにくいため。開発部の実装に合わせた）。
 
 【アプリ目安】`wrist_lead_at_impact` caution > 0.15 / alert > 0.30（前腕長比。論文値なし。肘が手首より前腕長の15%以上先行していれば「肘から出ている」とみなす）。手首屈曲（提案指標 `wrist_flexion_at_impact`）caution > 0° / alert > 10°（論文：熟練者 約23°伸展、初心者 約13°屈曲。2D 誤差が10°前後ありうるため、中間位より屈曲側を注意、10°超の屈曲を要確認とした）。
 
@@ -188,7 +188,8 @@
 5. **ラケット**：MediaPipe はラケットを推定しないため、ラケット速度・打点は直接測れない。打球の瞬間は手首速度の最大付近で推定し、ユーザーが手で直せる（contracts.md 4章）。
 
 アプリでの扱い：
-- 全ルールに `minConfidence` を付け、`pose_confidence` が下回れば `unknown`（測れない）。下肢・体幹 0.6、上肢の位置 0.65〜0.7、回転（推定3D）0.7、手首 0.8。
+- 全ルールに `minConfidence` を付け、その指標の信頼度が下回れば `unknown`（測れない）。下肢 0.6、上肢の位置 0.65〜0.7、回転・体幹（推定3D）0.7、手首 0.7（エンジン側の係数込みで実質最も厳しい）。
+- **撮影方向で縮む量に注意**：体の向きに対して決まる角度（反り・横曲げ・肘の先行・手首の曲げ）は、その動きの面がカメラの奥行きに回ると 2D では小さく写る。縮みは「傾きを小さく見せる」側にしか働かないため、above 型（大きいと注意）のルールでは「問題なし」と誤って出る。これを防ぐため、該当するルールは撮影方向を絞るか、ワールド座標版に切り替える（10章）。
 - 結果は「論文の数値」と比べず、「同じ人の前回」「アプリの目安」と比べる相対的な表示にする。
 
 ---
@@ -202,3 +203,37 @@
 3. **品質・検証部**：今回はネットワーク制限で DOI リンク先・全文を開けていない。特に次の数値は原典での照合をお願いしたい：elliott2003 のトルク値、elliott1995 の 54%（二次資料経由）、chow2009 の表の値、campbell2013 の腰痛群の横曲げの力（二次資料経由）、martin2013 / martin2014sjmss / connolly2021 の巻・ページ・著者。
 4. **ライティング部**：「目安値は論文の数値ではない」「動画からの推定で、撮影方向に影響される」「下肢の捻挫など急性の怪我は対象外」「痛みがあれば医療機関へ」を結果画面に入れること。腰（ジュニア）のルールは特に慎重な言い方に。
 5. **目安値の見直し**：すべて暫定。コーチがラベル付けした動画（各ストローク 30 本以上を目安）で、アプリの判定とコーチの判定の一致率を見て調整する。
+
+---
+
+## 10. v1.1.0 の改訂（開発部からの申し送りへの対応）
+
+### 10.1 サーブで体が横を向くことによる 2D の縮み
+- 開発部の指摘：トロフィー付近で体が横を向くため、真横からの膝の曲げ・体幹の反り、真後ろからの左右の傾きが、時点によってカメラに対して縮んで写る（合成で反り 20° が約 5°）。
+- 幾何の整理（研究部）：鉛直から θ 傾いた線を、傾きの面がカメラの面から φ 回った向きで見ると、画像上の傾きは atan(tan θ · cos φ) で、**必ず θ 以下**になる。トロフィーでは体の前後（反り）の面が真横のカメラの奥行きに、体の左右（横曲げ）の面が真後ろのカメラの奥行きに回り、打球に向けて体が正面を向くにつれて入れ替わる。
+  - 真横の反り（`serve_trunk_extension`）：縮んで「問題なし」と誤る側。**判定を止めた**（views を空にし、`suspended` に理由と予定を記載）。
+  - 真後ろ・正面の左右の傾き（`serve_trunk_lateral_tilt`）：トロフィーでは反りを横曲げとして写し、横曲げは隠れる。誤りが両方向に出るため**判定を止めた**。
+  - 代わりに、ワールド座標で体の向き（両肩の線）を基準にした提案指標を `rules.json` の `metrics` に `status: "proposed"` で追加した：`trunk_extension_world_max`・`trunk_lateral_tilt_world_max`（計算方法は rules.json に記載。後者はエンジンが `details.worldLateralTiltMax` に出している値と同じ定義）。実装されたら 2 つのルールの metric をこれに替え、views を side/back/front、minConfidence を 0.7 にする（各ルールの `suspended.planned*`）。目安値は据え置き（推定3Dの奥行き誤差があるため暫定）。
+  - 膝（`serve_low_knee_flexion` ほか、side のみ）：膝の曲げの面が斜めになると 2D の屈曲は小さく写るので、誤りは「曲げが足りない」と警告する側に寄り、「問題なし」の誤りにはなりにくい。ワールド座標の膝角度は奥行きの誤差で曲げを大きくも小さくも見せうるため、back/front には広げず **side のまま**とした。
+  - トロフィーの肘の下がり（back/front）：肘と肩の高さの差（鉛直方向）は体の向きで縮まないので据え置き。打球時の肩外転（back/front）：打球時は体が正面を向き外転の面が画像の面に近い。縮むと値が小さくなり「注意」側に出るので据え置き。
+  - 運動連鎖・腕打ち・捻り（ワールド座標）：撮影方向によらないので据え置き。
+- 片手バックの肘の先行（`bh1_elbow_leading`）：スイング方向に沿った量で、真後ろからは奥行き（推定3D）になるため **side のみ**にした。
+
+### 10.2 手首の屈曲（`bh1_wrist_flexed_at_impact`）
+- views を back/front から **side のみ**に変更。minConfidence を 0.8 → 0.7（エンジンの係数 約0.81 込みで、v1.0.0 の 0.8 は可視度ほぼ 1.0 が必要で実質判定できなかったため）。符号の決め方（手の甲がスイング方向を向く）は Blackwell & Cole 1994 の片手バックの記述（熟練者は伸展位、初心者は屈曲位で打球）と矛盾しない。極端なグリップでは符号が狂いうるので、コーチ向けの根拠欄にその旨を書いた。
+
+### 10.3 腕打ちの指数（`arm_dominance_index`）
+- 定義：1 − （体幹の回転だけで手首が出せる速さの最大 / 実際の手首速度の最大）。開発部の合成サーブで理想 約0.44、腕打ち 約0.65。
+- 【アプリ目安】caution 0.6 / alert 0.75 → **caution 0.55 / alert 0.7**（4ルールとも）。中間の 0.55 を注意、腕打ちの合成値に誤差の余裕を足した 0.7 を要確認。合成データは実際の選手の値ではなく、論文の基準でもない。実動画（48K 会員β）で最優先に見直す。注意：実際のサーブでは上腕の内旋が手首の速さの大きな部分を生む（elliott1995, marshall2000）ので、上手な選手でも指数が高めに出る可能性がある。
+
+### 10.4 配列の指標の集約
+- `speed_gain_ratio` は 4 段の比の最小（悪い段）で判定する。エンジンの既定と同じだが、ルールに `"aggregate": "min"` を明記した。
+
+### 10.5 文献
+- CEO 決定（DOI または PMID で実在確認なら `verified: true`、DOI のない文献は `pmid`・`pmcid` で参照）を受け、landlinger2010（PMID 24149792 / PMC3761808）と putnam1993（PMID 8505347）を `references` に追加。既存の文献にも、v1.0.0 で確認済みの PMID / PMCID を併記した。
+- reid2008（MSSE）と kibler1995 は、今回も PMID / DOI を確定できなかったため追加しない（1章）。PubMed・Crossref・Europe PMC への直接アクセスは今回もネットワーク設定で遮断されていた（Web 検索の結果のみで確認）。
+
+### 10.6 他部署への申し送り（v1.1.0）
+1. **開発部**：`trunk_extension_world_max`・`trunk_lateral_tilt_world_max` の実装をお願いしたい。実装後に研究部が 2 つのルールの metric・views・minConfidence を切り替える（ルール id は変えない）。判定停止中のルールは views が空なので reason が `view_not_supported` になる。「この撮影方向では測れない」と表示されると誤解を招くため、ルールに `suspended` があるときは `not_implemented` として扱うことを検討してほしい（エンジン側の判断）。
+2. **ライティング部**：ルール id は変えていない。新しいルールはない。`serve_trunk_extension`・`serve_trunk_lateral_tilt` は当面「まだ測れない」表示になる。
+3. **品質・検証部**：腕打ちの目安値（0.55 / 0.7）は合成データからの置き方なので、実動画での一致率の確認を優先してほしい。

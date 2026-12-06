@@ -1,0 +1,41 @@
+import { db } from "@/lib/db";
+import { familyOf } from "@/lib/family";
+import { fromJst, jstDateKey } from "@/lib/format";
+import { handle, json, requireAppUser } from "@/lib/swinglab/http";
+import { fullName } from "@/lib/swinglab/shares";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/swinglab/me
+ * 会員: { user, children: [{id,name}], coaches: [{id,name,inCharge}] }（在籍クラスの担当コーチが先頭）
+ * スタッフ: { user: { kind:"staff", id, name, role } }
+ */
+export const GET = handle(async (req: Request) => {
+  const u = await requireAppUser(req);
+  if (u.kind === "staff") return json({ user: { kind: "staff", id: u.staff.id, name: u.staff.name, role: u.staff.role } });
+
+  const [self, ...children] = await familyOf(u.member);
+  const today = fromJst(jstDateKey(new Date()));
+  const [staff, classes] = await Promise.all([
+    db.staff.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } }),
+    db.schoolClass.findMany({
+      where: {
+        active: true,
+        enrollments: {
+          some: { memberId: { in: [self.id, ...children.map((c) => c.id)] }, startDate: { lte: today }, OR: [{ endDate: null }, { endDate: { gte: today } }] },
+        },
+      },
+      select: { coachId: true },
+    }),
+  ]);
+  const inCharge = new Set(classes.map((c) => c.coachId).filter(Boolean));
+  const coaches = staff
+    .map((s) => ({ id: s.id, name: s.name, inCharge: inCharge.has(s.id) }))
+    .sort((a, b) => Number(b.inCharge) - Number(a.inCharge));
+  return json({
+    user: { kind: "member", id: self.id, name: fullName(self) },
+    children: children.map((c) => ({ id: c.id, name: fullName(c) })),
+    coaches,
+  });
+});

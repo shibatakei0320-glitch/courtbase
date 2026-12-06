@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "note": "caution/alert はアプリの目安値（2D姿勢推定用の暫定値）であり、論文の数値ではない。論文の数値は literatureFinding に、目安値の理由は appThresholdRationale に分けて書く。根拠の詳細は swinglab/docs/evidence.md。",
+  "version": "1.1.0",
+  "note": "caution/alert はアプリの目安値（2D姿勢推定用の暫定値）であり、論文の数値ではない。論文の数値は literatureFinding に、目安値の理由は appThresholdRationale に分けて書く。根拠の詳細は swinglab/docs/evidence.md。v1.1.0: サーブの体幹の反り・横への傾きの2つのルールは、体の向きが変わるため2D画像の角度が縮んで写り『問題なし』と誤って出るおそれがあるので、ワールド座標版の指標（metrics の status: proposed）が実装されるまで views を空にして判定を止めている（各ルールの suspended を参照）。",
   "metrics": [
     { "id": "front_knee_flexion_max", "status": "catalog", "computation": "contracts.md 3章のとおり" },
     { "id": "knee_extension_range", "status": "catalog", "computation": "contracts.md 3章のとおり" },
@@ -11,16 +11,36 @@
     { "id": "wrist_lead_at_impact", "status": "catalog", "computation": "contracts.md 3章のとおり" },
     { "id": "hip_shoulder_separation_max", "status": "catalog", "computation": "contracts.md 3章のとおり" },
     { "id": "sequence_order_score", "status": "catalog", "computation": "contracts.md 3章のとおり" },
-    { "id": "speed_gain_ratio", "status": "catalog", "computation": "contracts.md 3章のとおり。判定には各段の比のうち最小値を使う" },
+    { "id": "speed_gain_ratio", "status": "catalog", "computation": "contracts.md 3章のとおり。判定には各段（骨盤→体幹→上腕→前腕→手）の比のうち最小値を使う（ルールに aggregate: \"min\" を明記。エンジンの既定＝悪い側と同じ）" },
     { "id": "arm_dominance_index", "status": "catalog", "computation": "contracts.md 3章のとおり" },
     { "id": "pose_confidence", "status": "catalog", "computation": "contracts.md 3章のとおり。各ルールの minConfidence 未満なら unknown" },
     {
       "id": "wrist_flexion_at_impact",
       "status": "proposed",
       "unit": "deg",
-      "computation": "打球コマ（±1コマの中央値）で、前腕ベクトル u = 手首(15/16) − 肘(13/14) と、手ベクトル v = 人差し指付け根(19/20)と小指付け根(17/18)の中点 − 手首 のなす角を画像座標で求める。符号は手の甲側に反れば伸展（負）、手のひら側に曲がれば屈曲（正）。手のひらの向きは 親指(21/22) と小指付け根の左右関係と利き手から決める。手首・指3点の visibility がいずれも 0.6 未満、または前後3コマで手首位置が前腕長の50%以上飛ぶコマは欠損扱い。打球コマが欠損なら値を出さない。",
+      "computation": "打球コマ（±1コマの中央値）で、前腕ベクトル u = 手首(15/16) − 肘(13/14) と、手ベクトル v = 人差し指付け根(19/20)と小指付け根(17/18)の中点 − 手首 のなす角を画像座標で求める。符号は手の甲側に反れば伸展（負）、手のひら側に曲がれば屈曲（正）。v1.1.0: 33点の手の点は粗いため、手のひらの向きは親指からではなく『片手バックの打球時は手の甲がスイング方向を向く』ことから決める（開発部の実装に合わせた。スイング方向と反対側へ手が折れていれば屈曲）。スイング方向が画像の面に乗らない（真後ろ・正面、または真横でも斜めのスイング）ときは信頼度を下げ、ルールは side のみで使う。手首・指3点の visibility がいずれも 0.6 未満、または前後3コマで手首位置が前腕長の50%以上飛ぶコマは欠損扱い。打球コマが欠損なら値を出さない。",
       "scenes": ["impact"],
       "strokes": ["backhand_one"]
+    },
+    {
+      "id": "trunk_extension_world_max",
+      "status": "proposed",
+      "unit": "deg",
+      "replaces": "trunk_extension_max（サーブの判定）",
+      "views": ["side", "back", "front"],
+      "computation": "ワールド座標（m、y は下向き）で、loading の始まり〜打球の各コマ i について: s = 正規化(両肩中点 − 両腰中点)、l = 右肩(12) − 左肩(11) の水平成分（y=0 にして正規化）、up = (0, −1, 0)、体の前 f = 正規化(up × l)（右手系で up × 右 = 前。MediaPipe ではカメラを向いた人の前が −z になることを確認済み）。反り ext_i = atan2(−(s·f), s·up)（deg、肩が腰より体の後ろ側にあれば正）。値 = 最大の ext_i、frame = そのコマ。details に トロフィー（loadingEndFrame）での値 と 打球での値。l の水平成分が短い（肩幅の30%未満）コマ、肩・腰4点のどれかが欠損のコマは除く。体の向き（両肩の線）を基準にするため、カメラの向きと体の回転で縮まない。体全体の後傾も含む（2D版と同じ考え方で、腰部の関節角ではない）。",
+      "scenes": ["loading", "acceleration", "impact"],
+      "strokes": ["serve"]
+    },
+    {
+      "id": "trunk_lateral_tilt_world_max",
+      "status": "proposed",
+      "unit": "deg",
+      "replaces": "trunk_lateral_tilt_max（サーブの判定）",
+      "views": ["side", "back", "front"],
+      "computation": "trunk_extension_world_max と同じ s・l・up を使い、横への傾き lat_i = atan2(s·l, s·up)（deg、右肩の側へ傾けば正）。値 = 区間内の |lat_i| の最大、frame = そのコマ。details に その向き（利き手側 / 非利き手側）を入れる（腰痛の既往と非利き手側への横曲げの力の関連が二次資料で報告されているため、将来の検証用）。エンジンが trunk_lateral_tilt_max の details.worldLateralTiltMax に出している値と同じ定義なので、これを独立した指標にすればよい。除外条件は trunk_extension_world_max と同じ。",
+      "scenes": ["loading", "acceleration", "impact"],
+      "strokes": ["serve"]
     },
     {
       "id": "trunk_peak_to_impact_ms",
@@ -45,7 +65,7 @@
       "minConfidence": 0.6,
       "evidence": ["elliott2003", "elliott2006"],
       "literatureFinding": "前膝を10°を超えて曲げた群は、曲げが小さい群より肩の内旋トルクのピークが小さかった（4.3%・55.6 Nm 対 5.6%・63.9 Nm）。著者はバックスイング中に膝を曲げることをすすめている（Elliott et al. 2003）。",
-      "appThresholdRationale": "論文の群分けの区切り10°を alert に使い、真横からの2D膝角度の誤差（概ね5°前後）を見込んで caution を15°にした。トロフィー付近は膝がカメラに対し斜めになるため side view のみで判定する。",
+      "appThresholdRationale": "論文の群分けの区切り10°を alert に使い、真横からの2D膝角度の誤差（概ね5°前後）を見込んで caution を15°にした。トロフィー付近は膝がカメラに対し斜めになるため side view のみで判定する。斜めに写ると2Dの膝角度は実際より小さく出る（縮む）ので、誤りは『曲げが足りない』と出す側に寄り、『問題なし』と誤って出る側には寄りにくい。ワールド座標の膝角度は奥行きの誤差で曲げを小さくも大きくも見せうるため、back/front には広げない（v1.1.0 で確認）。",
       "coachingCue": "トロフィーの姿勢で前の膝をもう少し曲げて、脚から力を使う。"
     },
     {
@@ -76,14 +96,20 @@
       "alert": 8,
       "minConfidence": 0.6,
       "evidence": ["elliott2006", "kibler2004", "kovacs2011"],
-      "literatureFinding": "サーブは連鎖全体の部位の回転の連続であり（Kovacs & Ellenbecker 2011）、離れた部位（下肢・体幹）の力の発揮の変化は肘など上肢の機能不全と関連する（Kibler & Sciascia 2004）。脚の使い方の違いを分けたのは膝の伸展範囲だった（Reid et al. 2008、DOI未確認のため evidence.md 本文のみ）。",
+      "literatureFinding": "サーブは連鎖全体の部位の回転の連続であり（Kovacs & Ellenbecker 2011）、離れた部位（下肢・体幹）の力の発揮の変化は肘など上肢の機能不全と関連する（Kibler & Sciascia 2004）。脚の使い方の違いを分けたのは膝の伸展範囲だった（Reid et al. 2008、DOI・PMIDとも検索結果で確定できず evidence.md 本文のみ）。",
       "appThresholdRationale": "論文に数値の基準はない。曲げた膝をほとんど伸ばさずに打っている場合だけを拾うよう、2D誤差を超える 8°未満を alert、15°未満を caution にした。",
       "coachingCue": "曲げた膝を打つ前にしっかり伸ばして、下から上へ力をつなぐ。"
     },
     {
       "id": "serve_trunk_extension",
       "strokes": ["serve"],
-      "views": ["side"],
+      "views": [],
+      "suspended": {
+        "reason": "トロフィー付近では体が横を向き、反りの面がカメラの奥行き方向に回るため、真横の2D角度が縮んで写る（開発部の合成で反り20°が約5°）。縮みは値を小さくする側にしか働かず『問題なし』と誤って出るため、ワールド座標版が実装されるまで判定を止める。",
+        "plannedMetric": "trunk_extension_world_max",
+        "plannedViews": ["side", "back", "front"],
+        "plannedMinConfidence": 0.7
+      },
       "category": "injury",
       "bodyRegion": "lower_back",
       "metric": "trunk_extension_max",
@@ -93,13 +119,19 @@
       "minConfidence": 0.6,
       "evidence": ["campbell2013", "chow2009", "connolly2021"],
       "literatureFinding": "エリート思春期男子のサーブでは腰部が大きな負荷を受ける（横曲げ方向の力はランニングの約8倍）（Campbell et al. 2013）。成人男子の腰部の反りは上級群のほうが小さかった（フラットで約19.3° 対 27.5°）。反りの繰り返しは分離症の素因と考えられている（Chow et al. 2009）。一方、腰椎異常の有無で動きの大きさに差はなかった（Connolly et al. 2021）。",
-      "appThresholdRationale": "アプリの値は体幹全体（両肩中点−両腰中点）の鉛直からの反りで、論文の腰部の関節角とは測り方が違い、体ごとの傾きも含むため論文値より大きく出ると考えた。暫定値。角度だけで怪我は予測できないため alert でも『要確認』に留め、ジュニアには痛みがあれば医療機関へ、を必ず添える。",
+      "appThresholdRationale": "アプリの値は体幹全体（両肩中点−両腰中点）の鉛直からの反りで、論文の腰部の関節角とは測り方が違い、体ごとの傾きも含むため論文値より大きく出ると考えた。暫定値。v1.1.0 から、2D画像の角度は体の向きで縮むため使わず、体の向きを基準にしたワールド座標の反り（trunk_extension_world_max）で同じ目安値を使う予定（実装まで判定停止）。推定3Dの奥行き誤差を見込んで minConfidence は0.7にする。角度だけで怪我は予測できないため alert でも『要確認』に留め、ジュニアには痛みがあれば医療機関へ、を必ず添える。",
       "coachingCue": "腰だけを反らせず、膝の曲げ伸ばしと体全体で上に伸びる。"
     },
     {
       "id": "serve_trunk_lateral_tilt",
       "strokes": ["serve"],
-      "views": ["back", "front"],
+      "views": [],
+      "suspended": {
+        "reason": "サーブでは体が約90°回るため、真後ろ・正面の2D画像の左右の傾きは、トロフィー付近では横曲げではなく反りを写し、横曲げは奥行き方向に隠れる（縮んで『問題なし』になる場合と、反りを横曲げと取り違える場合の両方がある）。ワールド座標版が実装されるまで判定を止める。エンジンが details.worldLateralTiltMax に出している値と同じ定義。",
+        "plannedMetric": "trunk_lateral_tilt_world_max",
+        "plannedViews": ["side", "back", "front"],
+        "plannedMinConfidence": 0.7
+      },
       "category": "injury",
       "bodyRegion": "lower_back",
       "metric": "trunk_lateral_tilt_max",
@@ -109,7 +141,7 @@
       "minConfidence": 0.6,
       "evidence": ["campbell2013", "chow2009"],
       "literatureFinding": "思春期のサーブで腰部の横曲げ方向の力はランニングの約8倍（Campbell et al. 2013）。腰痛の既往がある選手で非利き手側への横曲げの力が大きかった（後続論文による引用）。成人では上級群のほうが左への横曲げ角が大きかった（Chow et al. 2009）。",
-      "appThresholdRationale": "論文に角度の基準はなく、上級者ほど横曲げが大きい報告もあるため、目安を高めに置いて極端な傾きだけを拾う。体幹全体の傾きには打点に向けた体ごとの傾きが含まれる。暫定値で、コーチのラベル付き動画で見直す。",
+      "appThresholdRationale": "論文に角度の基準はなく、上級者ほど横曲げが大きい報告もあるため、目安を高めに置いて極端な傾きだけを拾う。体幹全体の傾きには打点に向けた体ごとの傾きが含まれる。暫定値で、コーチのラベル付き動画で見直す。v1.1.0 から、体の向き（両肩の線）を基準にしたワールド座標の横への傾き（trunk_lateral_tilt_world_max）で同じ目安値を使う予定（実装まで判定停止、minConfidence は0.7にする）。",
       "coachingCue": "横に倒れ込みすぎず、体の軸を保ったまま打点に向かう。"
     },
     {
@@ -155,7 +187,7 @@
       "caution": 0.8,
       "alert": 0.6,
       "minConfidence": 0.7,
-      "evidence": ["martin2013", "marshall2000", "martin2014ajsm"],
+      "evidence": ["martin2013", "marshall2000", "martin2014ajsm", "putnam1993"],
       "literatureFinding": "プロのサーブで体幹から上腕への角運動量の受け渡しが近位→遠位の順に見られ、球速と関連した（Martin et al. 2013）。ただし上腕内旋・前腕回内のピークは遅く、単純な近位→遠位の順序だけではサーブを説明できない（Marshall & Elliott 2000）。",
       "appThresholdRationale": "論文に順序スコアの基準はない。5部位の並びが正しければ1.0、1か所の入れ替わりまでを許容、2か所以上で要確認とした。上腕内旋・回内は2Dで測れないため、順序は『見える回転・移動』の順序に限る。",
       "coachingCue": "脚→腰→胸→腕の順で動き出し、腕は最後に振る。"
@@ -168,12 +200,12 @@
       "bodyRegion": "shoulder",
       "metric": "arm_dominance_index",
       "direction": "above",
-      "caution": 0.6,
-      "alert": 0.75,
+      "caution": 0.55,
+      "alert": 0.7,
       "minConfidence": 0.7,
       "evidence": ["martin2014ajsm", "martin2014sjmss", "kibler2004", "kibler2006"],
       "literatureFinding": "怪我をした選手は上肢の連鎖のエネルギーの流れの質が低く、肩と肘で吸収するエネルギーの割合が高かった（Martin et al. 2014 AJSM）。プロは上級者より小さい関節負荷で高い球速を出していた（Martin et al. 2014 SJMSS）。体幹は四肢の働きの土台（Kibler et al. 2006）。",
-      "appThresholdRationale": "論文の指標（エネルギーの流れ）は3D逆動力学でしか求められず、アプリの腕打ち指数は代わりの目安。数値の対応はないため、0〜1の上位側（腕の寄与が大きい）を暫定的に注意・要確認とした。相関の研究なので『負担が増えやすい傾向』として伝える。",
+      "appThresholdRationale": "論文の指標（エネルギーの流れ）は3D逆動力学でしか求められず、アプリの腕打ち指数（1 − 体幹の回転だけで手首が出せる速さ / 実際の手首速度の最大）は代わりの目安で、数値の対応はない。開発部の合成データで理想的なサーブが約0.44、腕だけのサーブが約0.65だったため、その中間の0.55を注意、腕だけの合成値に誤差の余裕を足した0.7を要確認とした（v1.1.0、合成データは実際の選手の値ではない）。相関の研究なので『負担が増えやすい傾向』として伝える。",
       "coachingCue": "腕の力だけで振らず、体の回転と脚の伸びでラケットを加速させる。"
     },
     {
@@ -183,6 +215,7 @@
       "category": "efficiency",
       "bodyRegion": "whole_chain",
       "metric": "speed_gain_ratio",
+      "aggregate": "min",
       "direction": "below",
       "caution": 1.1,
       "alert": 0.9,
@@ -219,8 +252,8 @@
       "caution": 0.8,
       "alert": 0.6,
       "minConfidence": 0.7,
-      "evidence": ["kibler2004", "kibler2006", "elliott2006"],
-      "literatureFinding": "連鎖の離れた部位の機能の変化は上肢の機能不全と関連する（Kibler & Sciascia 2004）。フォアハンドでエリートと上級者を分けたのは骨盤・体幹の角速度ピークのタイミングだった（Landlinger et al. 2010、DOIがない誌のため evidence.md 本文のみ）。",
+      "evidence": ["kibler2004", "kibler2006", "elliott2006", "landlinger2010", "putnam1993"],
+      "literatureFinding": "打つ・投げる動作では部位の動きは一般に近位から遠位へ順に起こる（Putnam 1993）。連鎖の離れた部位の機能の変化は上肢の機能不全と関連する（Kibler & Sciascia 2004）。フォアハンドでエリートと上級者を分けたのは骨盤・体幹の角速度ピークのタイミングで、エリートのほうがピークが打球に近かった（体幹: −0.057 s 対 −0.075 s）（Landlinger et al. 2010）。",
       "appThresholdRationale": "サーブと同じ考え方の暫定値。論文の群差（数十ms）は30fpsのコマ間隔（33ms）と同程度で区別できないため、ms単位ではなく順序だけを見る。",
       "coachingCue": "腰→胸→腕の順に回し、腕は最後についてくるように振る。"
     },
@@ -231,6 +264,7 @@
       "category": "efficiency",
       "bodyRegion": "whole_chain",
       "metric": "speed_gain_ratio",
+      "aggregate": "min",
       "direction": "below",
       "caution": 1.1,
       "alert": 0.9,
@@ -248,12 +282,12 @@
       "bodyRegion": "shoulder",
       "metric": "arm_dominance_index",
       "direction": "above",
-      "caution": 0.6,
-      "alert": 0.75,
+      "caution": 0.55,
+      "alert": 0.7,
       "minConfidence": 0.7,
       "evidence": ["bahamonde2003", "kibler2004"],
       "literatureFinding": "フォアハンドの上肢の関節トルクは野球の投球で報告された値と同程度で、筋力の不均衡や使いすぎの怪我に関係しうる。スタンス（オープン／スクエア）で上肢の負担が大きく増えるとは言えなかった（Bahamonde & Knudson 2003）。",
-      "appThresholdRationale": "論文に腕打ち指数の基準はない。サーブと同じ暫定値。スタンス自体は判定しない。フォアの手首の使いすぎを直接示す論文は確認できなかったため、手首は単独ルールにせずこの指数に含めて扱う。",
+      "appThresholdRationale": "論文に腕打ち指数の基準はない。サーブと同じ暫定値（0.55 / 0.7、合成サーブの理想と腕打ちの値から置いた。ストロークの合成値は未確認なので、実動画で見直す）。スタンス自体は判定しない。フォアの手首の使いすぎを直接示す論文は確認できなかったため、手首は単独ルールにせずこの指数に含めて扱う。",
       "coachingCue": "腕や手首だけで振らず、体の回転でラケットを運ぶ。"
     },
     {
@@ -275,7 +309,7 @@
     {
       "id": "bh1_elbow_leading",
       "strokes": ["backhand_one"],
-      "views": ["back", "side"],
+      "views": ["side"],
       "category": "injury",
       "bodyRegion": "elbow",
       "metric": "wrist_lead_at_impact",
@@ -285,23 +319,23 @@
       "minConfidence": 0.7,
       "evidence": ["blackwell1994", "riek1999", "abrams2012"],
       "literatureFinding": "初心者は片手バックハンドで手首が屈曲した状態で打球し、手首伸筋がエキセントリック収縮していた。これがテニス肘に関係しうる（Blackwell & Cole 1994）。初心者の打ち方では短橈側手根伸筋に大きなエキセントリック収縮が生じる（Riek et al. 1999、シミュレーション）。外側上顆炎はレクリエーション選手の上肢に多い（Abrams et al. 2012）。",
-      "appThresholdRationale": "論文は『肘から出る』量を測っていない。肘先行のフォームは手首が遅れて屈曲位で当たりやすいとの考えから、前腕長の15%以上の肘先行を注意、30%以上を要確認とした。暫定値。",
+      "appThresholdRationale": "論文は『肘から出る』量を測っていない。肘先行のフォームは手首が遅れて屈曲位で当たりやすいとの考えから、前腕長の15%以上の肘先行を注意、30%以上を要確認とした。暫定値。肘と手首の前後関係はスイング方向（打つ方向）に沿った量で、真後ろからは奥行き方向になり、推定3Dの奥行きは縮みやすく『問題なし』と誤って出るおそれがあるため、v1.1.0 から side のみで判定する。",
       "coachingCue": "肘から先に出さず、肩を支点に腕とラケットを一緒に前へ振る。"
     },
     {
       "id": "bh1_wrist_flexed_at_impact",
       "strokes": ["backhand_one"],
-      "views": ["back", "front"],
+      "views": ["side"],
       "category": "injury",
       "bodyRegion": "wrist",
       "metric": "wrist_flexion_at_impact",
       "direction": "above",
       "caution": 0,
       "alert": 10,
-      "minConfidence": 0.8,
+      "minConfidence": 0.7,
       "evidence": ["blackwell1994", "riek1999"],
       "literatureFinding": "熟練者は手首を伸展位（中間位から約23°、0.41 rad）で打球し、初心者は屈曲位（約13°、0.22 rad）で、さらに屈曲へ動きながら打球した（Blackwell & Cole 1994）。",
-      "appThresholdRationale": "2Dの手首角度は誤差が10°前後ありうるため、中間位より屈曲側を注意、10°を超える屈曲を要確認とした。打球時はブレと欠損が多く、手首の曲げの面が真横・真後ろのどちらからも斜めに写るため、最も信頼度の低い指標として minConfidence を0.8にし、値が出ない場合は unknown にする。",
+      "appThresholdRationale": "2Dの手首角度は誤差が10°前後ありうるため、中間位より屈曲側を注意、10°を超える屈曲を要確認とした。打球時はブレと欠損が多い。手首の曲げはスイング方向に沿って起きるため、スイング方向が画像の面に乗る真横（side）だけで判定し、真後ろ・正面では奥行きに隠れるので判定しない（v1.1.0）。エンジンはこの指標の信頼度に係数（画像の面に乗るとき約0.81、乗らないとき約0.41）を掛けているため、minConfidence 0.7 は『真横で、手首・指の可視度が平均約0.86以上』に相当し、画像の面に乗らないスイングは自動的に unknown になる（v1.0.0 の0.8は可視度ほぼ1.0が必要で実質判定できなかった）。手のひら側・甲側の向きは『片手バックの打球時は手の甲がスイング方向を向く』前提で決めており、グリップが極端な場合は符号が狂いうる。",
       "coachingCue": "当たる瞬間に手首を手のひら側に折らず、少し甲側に起こした形で固める。"
     },
     {
@@ -312,12 +346,12 @@
       "bodyRegion": "elbow",
       "metric": "arm_dominance_index",
       "direction": "above",
-      "caution": 0.6,
-      "alert": 0.75,
+      "caution": 0.55,
+      "alert": 0.7,
       "minConfidence": 0.7,
       "evidence": ["kibler2004", "riek1999"],
       "literatureFinding": "肘の機能不全は、連鎖の離れた部位の力の発揮の変化と関連することが多い（Kibler & Sciascia 2004）。初心者の打ち方で前腕伸筋のエキセントリック収縮が大きい（Riek et al. 1999）。",
-      "appThresholdRationale": "論文に腕打ち指数の基準はない。サーブ・フォアと同じ暫定値。",
+      "appThresholdRationale": "論文に腕打ち指数の基準はない。サーブ・フォアと同じ暫定値（0.55 / 0.7）。",
       "coachingCue": "肩を回して体の向きの変化でラケットを運び、前腕で振り回さない。"
     },
     {
@@ -328,12 +362,12 @@
       "bodyRegion": "whole_chain",
       "metric": "arm_dominance_index",
       "direction": "above",
-      "caution": 0.6,
-      "alert": 0.75,
+      "caution": 0.55,
+      "alert": 0.7,
       "minConfidence": 0.7,
       "evidence": ["kibler2004", "kibler2006"],
       "literatureFinding": "連鎖の離れた部位（体幹・下肢）の機能が上肢の機能に影響する（Kibler & Sciascia 2004; Kibler et al. 2006）。両手バックハンドの怪我との関連を数値で示した論文は今回確認できなかった。",
-      "appThresholdRationale": "怪我の根拠がないため効率の判定としてのみ扱う。目安値は他ストロークと同じ暫定値。",
+      "appThresholdRationale": "怪我の根拠がないため効率の判定としてのみ扱う。目安値は他ストロークと同じ暫定値（0.55 / 0.7）。",
       "coachingCue": "両腕で振るより、腰と肩の回転でラケットを運ぶ。"
     }
   ],
@@ -342,24 +376,26 @@
     { "id": "elliott2003", "authors": "Elliott B, Fleisig G, Nicholls R, Escamilla R", "year": 2003, "title": "Technique effects on upper limb loading in the tennis serve", "journal": "Journal of Science and Medicine in Sport", "volume": "6", "issue": "1", "pages": "76-87", "doi": "10.1016/S1440-2440(03)80011-7", "verified": true },
     { "id": "fleisig2003", "authors": "Fleisig G, Nicholls R, Elliott B, Escamilla R", "year": 2003, "title": "Kinematics used by world class tennis players to produce high-velocity serves", "journal": "Sports Biomechanics", "volume": "2", "issue": "1", "pages": "51-64", "doi": "10.1080/14763140308522807", "verified": true },
     { "id": "elliott1995", "authors": "Elliott B, Marshall RN, Noffal GJ", "year": 1995, "title": "Contributions of upper limb segment rotations during the power serve in tennis", "journal": "Journal of Applied Biomechanics", "volume": "11", "issue": "4", "pages": "433-442", "doi": "10.1123/jab.11.4.433", "verified": true },
-    { "id": "marshall2000", "authors": "Marshall RN, Elliott BC", "year": 2000, "title": "Long-axis rotation: the missing link in proximal-to-distal segmental sequencing", "journal": "Journal of Sports Sciences", "volume": "18", "issue": "4", "pages": "247-254", "doi": "10.1080/026404100364983", "verified": true },
-    { "id": "martin2013", "authors": "Martin C, et al.", "year": 2013, "title": "Professional tennis players' serve: correlation between segmental angular momentums and ball velocity", "journal": "Sports Biomechanics", "volume": "12", "issue": "1", "pages": null, "doi": "10.1080/14763141.2012.734321", "verified": true },
+    { "id": "marshall2000", "authors": "Marshall RN, Elliott BC", "year": 2000, "title": "Long-axis rotation: the missing link in proximal-to-distal segmental sequencing", "journal": "Journal of Sports Sciences", "volume": "18", "issue": "4", "pages": "247-254", "doi": "10.1080/026404100364983", "pmid": "10824641", "verified": true },
+    { "id": "martin2013", "authors": "Martin C, et al.", "year": 2013, "title": "Professional tennis players' serve: correlation between segmental angular momentums and ball velocity", "journal": "Sports Biomechanics", "volume": "12", "issue": "1", "pages": null, "doi": "10.1080/14763141.2012.734321", "pmid": "23724603", "verified": true },
     { "id": "martin2014sjmss", "authors": "Martin C, Bideau B, Ropars M, Delamarche P, Kulpa R", "year": 2014, "title": "Upper limb joint kinetic analysis during tennis serve: assessment of competitive level on efficiency and injury risks", "journal": "Scandinavian Journal of Medicine & Science in Sports", "volume": "24", "issue": null, "pages": null, "doi": "10.1111/sms.12043", "verified": true },
-    { "id": "martin2014ajsm", "authors": "Martin C, Bideau B, Bideau N, Nicolas G, Delamarche P, Kulpa R", "year": 2014, "title": "Energy flow analysis during the tennis serve: comparison between injured and noninjured tennis players", "journal": "American Journal of Sports Medicine", "volume": "42", "issue": "11", "pages": "2751-2760", "doi": "10.1177/0363546514547173", "verified": true },
+    { "id": "martin2014ajsm", "authors": "Martin C, Bideau B, Bideau N, Nicolas G, Delamarche P, Kulpa R", "year": 2014, "title": "Energy flow analysis during the tennis serve: comparison between injured and noninjured tennis players", "journal": "American Journal of Sports Medicine", "volume": "42", "issue": "11", "pages": "2751-2760", "doi": "10.1177/0363546514547173", "pmid": "25167995", "verified": true },
     { "id": "touzard2019", "authors": "Touzard P, Kulpa R, Bideau B, Montalvan B, Martin C", "year": 2019, "title": "Biomechanical analysis of the \"waiter's serve\" on upper limb loads in young elite tennis players", "journal": "European Journal of Sport Science", "volume": "19", "issue": "6", "pages": "765-773", "doi": "10.1080/17461391.2018.1539527", "verified": true },
     { "id": "campbell2013", "authors": "Campbell A, Straker L, O'Sullivan P, Elliott B, Reid M", "year": 2013, "title": "Lumbar loading in the elite adolescent tennis serve: link to low back pain", "journal": "Medicine & Science in Sports & Exercise", "volume": "45", "issue": "8", "pages": "1562-1568", "doi": "10.1249/MSS.0b013e31828bea5e", "verified": true },
-    { "id": "chow2009", "authors": "Chow JW, Park SA, Tillman MD", "year": 2009, "title": "Lower trunk kinematics and muscle activity during different types of tennis serves", "journal": "Sports Medicine, Arthroscopy, Rehabilitation, Therapy & Technology", "volume": "1", "issue": null, "pages": "24", "doi": "10.1186/1758-2555-1-24", "verified": true },
-    { "id": "connolly2021", "authors": "Connolly M, et al.", "year": 2021, "title": "Effects of lumbar spine abnormality and serve types on lumbar kinematics in elite adolescent tennis players", "journal": "Sports Medicine - Open", "volume": null, "issue": null, "pages": null, "doi": "10.1186/s40798-020-00295-2", "verified": true },
+    { "id": "chow2009", "authors": "Chow JW, Park SA, Tillman MD", "year": 2009, "title": "Lower trunk kinematics and muscle activity during different types of tennis serves", "journal": "Sports Medicine, Arthroscopy, Rehabilitation, Therapy & Technology", "volume": "1", "issue": null, "pages": "24", "doi": "10.1186/1758-2555-1-24", "pmcid": "PMC2770553", "verified": true },
+    { "id": "connolly2021", "authors": "Connolly M, et al.", "year": 2021, "title": "Effects of lumbar spine abnormality and serve types on lumbar kinematics in elite adolescent tennis players", "journal": "Sports Medicine - Open", "volume": null, "issue": null, "pages": null, "doi": "10.1186/s40798-020-00295-2", "pmcid": "PMC7801574", "verified": true },
     { "id": "kibler2004", "authors": "Kibler WB, Sciascia A", "year": 2004, "title": "Kinetic chain contributions to elbow function and dysfunction in sports", "journal": "Clinics in Sports Medicine", "volume": "23", "issue": "4", "pages": "545-552", "doi": "10.1016/j.csm.2004.04.010", "verified": true },
-    { "id": "kibler2006", "authors": "Kibler WB, Press J, Sciascia A", "year": 2006, "title": "The role of core stability in athletic function", "journal": "Sports Medicine", "volume": "36", "issue": "3", "pages": "189-198", "doi": "10.2165/00007256-200636030-00001", "verified": true },
-    { "id": "kovacs2011", "authors": "Kovacs M, Ellenbecker T", "year": 2011, "title": "An 8-stage model for evaluating the tennis serve: implications for performance enhancement and injury prevention", "journal": "Sports Health", "volume": "3", "issue": "6", "pages": "504-513", "doi": "10.1177/1941738111414175", "verified": true },
-    { "id": "bahamonde2003", "authors": "Bahamonde RE, Knudson D", "year": 2003, "title": "Kinetics of the upper extremity in the open and square stance tennis forehand", "journal": "Journal of Science and Medicine in Sport", "volume": "6", "issue": "1", "pages": "88-101", "doi": "10.1016/s1440-2440(03)80012-9", "verified": true },
+    { "id": "kibler2006", "authors": "Kibler WB, Press J, Sciascia A", "year": 2006, "title": "The role of core stability in athletic function", "journal": "Sports Medicine", "volume": "36", "issue": "3", "pages": "189-198", "doi": "10.2165/00007256-200636030-00001", "pmid": "16526831", "verified": true },
+    { "id": "kovacs2011", "authors": "Kovacs M, Ellenbecker T", "year": 2011, "title": "An 8-stage model for evaluating the tennis serve: implications for performance enhancement and injury prevention", "journal": "Sports Health", "volume": "3", "issue": "6", "pages": "504-513", "doi": "10.1177/1941738111414175", "pmcid": "PMC3445225", "verified": true },
+    { "id": "bahamonde2003", "authors": "Bahamonde RE, Knudson D", "year": 2003, "title": "Kinetics of the upper extremity in the open and square stance tennis forehand", "journal": "Journal of Science and Medicine in Sport", "volume": "6", "issue": "1", "pages": "88-101", "doi": "10.1016/s1440-2440(03)80012-9", "pmid": "12801214", "verified": true },
     { "id": "knudson2000", "authors": "Knudson D, Blackwell J", "year": 2000, "title": "Trunk muscle activation in open stance and square stance tennis forehands", "journal": "International Journal of Sports Medicine", "volume": "21", "issue": "5", "pages": "321-324", "doi": "10.1055/s-2000-3776", "verified": true },
-    { "id": "blackwell1994", "authors": "Blackwell JR, Cole KJ", "year": 1994, "title": "Wrist kinematics differ in expert and novice tennis players performing the backhand stroke: implications for tennis elbow", "journal": "Journal of Biomechanics", "volume": "27", "issue": "5", "pages": "509-516", "doi": "10.1016/0021-9290(94)90062-0", "verified": true },
-    { "id": "riek1999", "authors": "Riek S, Chapman AE, Milner T", "year": 1999, "title": "A simulation of muscle force and internal kinematics of extensor carpi radialis brevis during backhand tennis stroke: implications for injury", "journal": "Clinical Biomechanics", "volume": "14", "issue": "7", "pages": "477-483", "doi": "10.1016/S0268-0033(98)90097-3", "verified": true },
-    { "id": "abrams2012", "authors": "Abrams GD, Renstrom PA, Safran MR", "year": 2012, "title": "Epidemiology of musculoskeletal injury in the tennis player", "journal": "British Journal of Sports Medicine", "volume": "46", "issue": "7", "pages": "492-498", "doi": "10.1136/bjsports-2012-091164", "verified": true },
-    { "id": "pluim2006", "authors": "Pluim BM, Staal JB, Windler GE, Jayanthi N", "year": 2006, "title": "Tennis injuries: occurrence, aetiology, and prevention", "journal": "British Journal of Sports Medicine", "volume": "40", "issue": "5", "pages": "415-423", "doi": "10.1136/bjsm.2005.023184", "verified": true },
-    { "id": "wade2022", "authors": "Wade L, Needham L, McGuigan P, Bilzon J", "year": 2022, "title": "Applications and limitations of current markerless motion capture methods for clinical gait biomechanics", "journal": "PeerJ", "volume": "10", "issue": null, "pages": "e12995", "doi": "10.7717/peerj.12995", "verified": true },
-    { "id": "kusunose2023", "authors": "Kusunose M, Inui A, Nishimoto H, Mifune Y, Yoshikawa T, Shinohara I, Furukawa T, Kato T, Tanaka S, Kuroda R", "year": 2023, "title": "Measurement of shoulder abduction angle with posture estimation artificial intelligence model", "journal": "Sensors", "volume": "23", "issue": "14", "pages": "6445", "doi": "10.3390/s23146445", "verified": true }
+    { "id": "blackwell1994", "authors": "Blackwell JR, Cole KJ", "year": 1994, "title": "Wrist kinematics differ in expert and novice tennis players performing the backhand stroke: implications for tennis elbow", "journal": "Journal of Biomechanics", "volume": "27", "issue": "5", "pages": "509-516", "doi": "10.1016/0021-9290(94)90062-0", "pmid": "8027087", "verified": true },
+    { "id": "riek1999", "authors": "Riek S, Chapman AE, Milner T", "year": 1999, "title": "A simulation of muscle force and internal kinematics of extensor carpi radialis brevis during backhand tennis stroke: implications for injury", "journal": "Clinical Biomechanics", "volume": "14", "issue": "7", "pages": "477-483", "doi": "10.1016/S0268-0033(98)90097-3", "pmid": "10521631", "verified": true },
+    { "id": "abrams2012", "authors": "Abrams GD, Renstrom PA, Safran MR", "year": 2012, "title": "Epidemiology of musculoskeletal injury in the tennis player", "journal": "British Journal of Sports Medicine", "volume": "46", "issue": "7", "pages": "492-498", "doi": "10.1136/bjsports-2012-091164", "pmid": "22554841", "verified": true },
+    { "id": "pluim2006", "authors": "Pluim BM, Staal JB, Windler GE, Jayanthi N", "year": 2006, "title": "Tennis injuries: occurrence, aetiology, and prevention", "journal": "British Journal of Sports Medicine", "volume": "40", "issue": "5", "pages": "415-423", "doi": "10.1136/bjsm.2005.023184", "pmid": "16632572", "pmcid": "PMC2577485", "verified": true },
+    { "id": "wade2022", "authors": "Wade L, Needham L, McGuigan P, Bilzon J", "year": 2022, "title": "Applications and limitations of current markerless motion capture methods for clinical gait biomechanics", "journal": "PeerJ", "volume": "10", "issue": null, "pages": "e12995", "doi": "10.7717/peerj.12995", "pmcid": "PMC8884063", "verified": true },
+    { "id": "kusunose2023", "authors": "Kusunose M, Inui A, Nishimoto H, Mifune Y, Yoshikawa T, Shinohara I, Furukawa T, Kato T, Tanaka S, Kuroda R", "year": 2023, "title": "Measurement of shoulder abduction angle with posture estimation artificial intelligence model", "journal": "Sensors", "volume": "23", "issue": "14", "pages": "6445", "doi": "10.3390/s23146445", "pmid": "37514738", "pmcid": "PMC10416158", "verified": true },
+    { "id": "landlinger2010", "authors": "Landlinger J, Lindinger S, Stöggl T, Wagner H, Müller E", "year": 2010, "title": "Key factors and timing patterns in the tennis forehand of different skill levels", "journal": "Journal of Sports Science and Medicine", "volume": "9", "issue": "4", "pages": "643-651", "doi": null, "pmid": "24149792", "pmcid": "PMC3761808", "verified": true },
+    { "id": "putnam1993", "authors": "Putnam CA", "year": 1993, "title": "Sequential motions of body segments in striking and throwing skills: descriptions and explanations", "journal": "Journal of Biomechanics", "volume": "26", "issue": "Suppl 1", "pages": "125-135", "doi": null, "pmid": "8505347", "verified": true }
   ]
 }
