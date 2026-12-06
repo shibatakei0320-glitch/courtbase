@@ -15,17 +15,17 @@
 (function () {
   'use strict';
 
-  var state = { landmarker: null, initPromise: null, initConfig: null, delegate: null, running: false, cancelRequested: false };
+  let state = { landmarker: null, initPromise: null, initConfig: null, delegate: null, running: false, cancelRequested: false };
 
   function post(msg) {
-    var rn = window.ReactNativeWebView;
+    let rn = window.ReactNativeWebView;
     if (rn && typeof rn.postMessage === 'function') {
       rn.postMessage(JSON.stringify(msg));
     }
     if (typeof window.__swinglabOnMessage === 'function') {
-      try { window.__swinglabOnMessage(msg); } catch (e) { /* ignore */ }
+      try { window.__swinglabOnMessage(msg); } catch (_e) { /* ignore */ }
     }
-    var log = (window.__swinglabLog = window.__swinglabLog || []);
+    let log = (window.__swinglabLog = window.__swinglabLog || []);
     log.push(msg.type === 'result' ? { type: 'result', requestId: msg.requestId, frames: msg.track.frames.length } : msg);
     if (log.length > 200) log.shift();
   }
@@ -42,9 +42,9 @@
 
   // file:// では fetch が使えない WebView があるため、失敗したら XHR で読む
   function loadBinary(url) {
-    var viaXhr = function () {
+    let viaXhr = function () {
       return new Promise(function (resolve, reject) {
-        var xhr = new XMLHttpRequest();
+        let xhr = new XMLHttpRequest();
         xhr.open('GET', url, true);
         xhr.responseType = 'arraybuffer';
         xhr.onload = function () {
@@ -78,7 +78,7 @@
 
   /**
    * config: {
-   *   wasmLoaderUrl?: string  (既定 ./vision_wasm_internal.js)
+   *   wasmLoaderUrl?: string  (既定 ./vision_wasm_internal.jstxt)
    *   wasmBinaryUrl?: string  (既定 ./vision_wasm_internal.wasm)
    *   modelUrl?: string       (既定 ./model.task)
    *   delegate?: 'GPU' | 'CPU' (既定 GPU、失敗したら CPU)
@@ -90,21 +90,21 @@
     if (state.initPromise) return state.initPromise;
     state.initConfig = config;
     state.initPromise = (async function () {
-      var t0 = performance.now();
+      let t0 = performance.now();
       if (!window.MPVision || !window.MPVision.PoseLandmarker) throw new Error('MPVision bundle is not loaded');
-      var loaderUrl = resolveUrl(config.wasmLoaderUrl || './vision_wasm_internal.js');
-      var binaryUrl = resolveUrl(config.wasmBinaryUrl || './vision_wasm_internal.wasm');
-      var modelUrl = resolveUrl(config.modelUrl || './model.task');
-      var loaded = await Promise.all([loadBinary(loaderUrl), loadBinary(binaryUrl), loadBinary(modelUrl)]);
-      var fileset = {
+      let loaderUrl = resolveUrl(config.wasmLoaderUrl || './vision_wasm_internal.jstxt');
+      let binaryUrl = resolveUrl(config.wasmBinaryUrl || './vision_wasm_internal.wasm');
+      let modelUrl = resolveUrl(config.modelUrl || './model.task');
+      let loaded = await Promise.all([loadBinary(loaderUrl), loadBinary(binaryUrl), loadBinary(modelUrl)]);
+      let fileset = {
         wasmLoaderPath: blobUrl(loaded[0], 'text/javascript'),
         wasmBinaryPath: blobUrl(loaded[1], 'application/wasm'),
       };
-      var model = new Uint8Array(loaded[2]);
-      var tLoaded = performance.now();
-      var delegates = config.delegate === 'CPU' ? ['CPU'] : ['GPU', 'CPU'];
-      var lastError = null;
-      for (var i = 0; i < delegates.length; i++) {
+      let model = new Uint8Array(loaded[2]);
+      let tLoaded = performance.now();
+      let delegates = config.delegate === 'CPU' ? ['CPU'] : ['GPU', 'CPU'];
+      let lastError = null;
+      for (let i = 0; i < delegates.length; i++) {
         try {
           state.landmarker = await window.MPVision.PoseLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetBuffer: model, delegate: delegates[i] },
@@ -123,7 +123,7 @@
         }
       }
       if (!state.landmarker) throw lastError || new Error('PoseLandmarker could not be created');
-      var info = {
+      let info = {
         type: 'init_done',
         delegate: state.delegate,
         tasksVision: (window.SWINGLAB_POSE_BUILD || {}).tasksVision || null,
@@ -143,16 +143,17 @@
 
   function once(target, event, timeoutMs) {
     return new Promise(function (resolve, reject) {
-      var timer = null;
+      let timer = null;
       function done(ok, value) {
         target.removeEventListener(event, onEvent);
         target.removeEventListener('error', onError);
         if (timer) clearTimeout(timer);
-        ok ? resolve(value) : reject(value);
+        if (ok) resolve(value);
+        else reject(value);
       }
       function onEvent(ev) { done(true, ev); }
       function onError() {
-        var err = target.error;
+        let err = target.error;
         done(false, new Error('media error' + (err ? ' code=' + err.code + ' ' + (err.message || '') : '')));
       }
       target.addEventListener(event, onEvent);
@@ -164,7 +165,7 @@
   function waitPresented(video, timeoutMs) {
     // シーク後のフレームが実際に描画可能になるまで待つ（対応していなければ短く待つ）
     return new Promise(function (resolve) {
-      var finished = false;
+      let finished = false;
       function finish() { if (!finished) { finished = true; resolve(); } }
       if (typeof video.requestVideoFrameCallback === 'function') {
         video.requestVideoFrameCallback(function () { finish(); });
@@ -177,14 +178,14 @@
 
   async function seek(video, t) {
     if (Math.abs(video.currentTime - t) < 1e-4 && video.readyState >= 2) return;
-    var p = once(video, 'seeked', 5000);
+    let p = once(video, 'seeked', 5000);
     video.currentTime = t;
     await p;
     await waitPresented(video, 120);
   }
 
   async function openVideo(url) {
-    var video = document.createElement('video');
+    let video = document.createElement('video');
     video.muted = true;
     video.playsInline = true;
     video.setAttribute('playsinline', '');
@@ -192,13 +193,13 @@
     video.preload = 'auto';
     if (/^https?:/i.test(url)) video.crossOrigin = 'anonymous';
     document.body.appendChild(video);
-    var meta = once(video, 'loadeddata', 20000);
+    let meta = once(video, 'loadeddata', 20000);
     video.src = url;
     video.load();
     await meta;
     if (!isFinite(video.duration)) {
       // MediaRecorder 由来の webm などで duration が Infinity のときの回避
-      var fix = once(video, 'durationchange', 5000).catch(function () {});
+      let fix = once(video, 'durationchange', 5000).catch(function () {});
       video.currentTime = 1e7;
       await fix;
       video.currentTime = 0;
@@ -208,7 +209,7 @@
   }
 
   function r(v, digits) {
-    var m = Math.pow(10, digits);
+    let m = Math.pow(10, digits);
     return Math.round(v * m) / m;
   }
 
@@ -223,50 +224,50 @@
    * }
    */
   async function analyze(opts) {
-    var requestId = opts && opts.requestId != null ? String(opts.requestId) : String(Date.now());
+    let requestId = opts && opts.requestId != null ? String(opts.requestId) : String(Date.now());
     if (state.running) {
       post({ type: 'error', stage: 'analyze', requestId: requestId, message: 'busy' });
       return null;
     }
     state.running = true;
     state.cancelRequested = false;
-    var video = null;
+    let video = null;
     try {
       if (!opts || !opts.videoUrl) throw new Error('videoUrl is required');
       await init(state.initConfig || {});
       // VIDEO モードはタイムスタンプが単調増加である必要がある。動画ごとに作り直さず、オフセットで続ける。
-      var tsBase = state.lastTimestampMs != null ? state.lastTimestampMs + 1000 : 0;
+      let tsBase = state.lastTimestampMs != null ? state.lastTimestampMs + 1000 : 0;
       video = await openVideo(opts.videoUrl);
-      var duration = video.duration;
-      var start = Math.max(0, opts.startTime || 0);
-      var end = Math.min(duration, opts.endTime != null ? opts.endTime : duration);
-      var fps = opts.sampleFps > 0 ? opts.sampleFps : 30;
-      var maxFrames = opts.maxFrames > 0 ? opts.maxFrames : 900;
-      var step = 1 / fps;
-      var count = Math.floor((end - start) / step + 1e-6) + 1;
+      let duration = video.duration;
+      let start = Math.max(0, opts.startTime || 0);
+      let end = Math.min(duration, opts.endTime != null ? opts.endTime : duration);
+      let fps = opts.sampleFps > 0 ? opts.sampleFps : 30;
+      let maxFrames = opts.maxFrames > 0 ? opts.maxFrames : 900;
+      let step = 1 / fps;
+      let count = Math.floor((end - start) / step + 1e-6) + 1;
       if (count > maxFrames) {
         step = (end - start) / (maxFrames - 1);
         fps = 1 / step;
         count = maxFrames;
       }
       // 動画の末尾ぎりぎりはシークできないことがあるので少し手前まで
-      var lastT = Math.max(start, end - 0.001);
-      var progressEvery = opts.progressEvery > 0 ? opts.progressEvery : 5;
-      var frames = [];
-      var detected = 0;
-      var t0 = performance.now();
+      let lastT = Math.max(start, end - 0.001);
+      let progressEvery = opts.progressEvery > 0 ? opts.progressEvery : 5;
+      let frames = [];
+      let detected = 0;
+      let t0 = performance.now();
       post({ type: 'progress', requestId: requestId, done: 0, total: count, width: video.videoWidth, height: video.videoHeight, duration: duration });
-      for (var i = 0; i < count; i++) {
+      for (let i = 0; i < count; i++) {
         if (state.cancelRequested) throw new Error('cancelled');
-        var t = Math.min(start + i * step, lastT);
+        let t = Math.min(start + i * step, lastT);
         await seek(video, t);
-        var ts = tsBase + Math.round(t * 1000);
+        let ts = tsBase + Math.round(t * 1000);
         if (state.lastTimestampMs != null && ts <= state.lastTimestampMs) ts = state.lastTimestampMs + 1;
         state.lastTimestampMs = ts;
-        var res = state.landmarker.detectForVideo(video, ts);
-        var lm = res && res.landmarks && res.landmarks[0];
-        var wl = res && res.worldLandmarks && res.worldLandmarks[0];
-        var frame = { t: r(t - start, 4), landmarks: [] };
+        let res = state.landmarker.detectForVideo(video, ts);
+        let lm = res && res.landmarks && res.landmarks[0];
+        let wl = res && res.worldLandmarks && res.worldLandmarks[0];
+        let frame = { t: r(t - start, 4), landmarks: [] };
         if (lm && lm.length) {
           detected++;
           frame.landmarks = lm.map(function (p) {
@@ -281,7 +282,7 @@
           post({ type: 'progress', requestId: requestId, done: i + 1, total: count, detected: detected });
         }
       }
-      var track = { fps: r(fps, 3), width: video.videoWidth, height: video.videoHeight, frames: frames };
+      let track = { fps: r(fps, 3), width: video.videoWidth, height: video.videoHeight, frames: frames };
       post({
         type: 'result',
         requestId: requestId,
@@ -311,7 +312,7 @@
 
   function handleMessage(msg) {
     if (typeof msg === 'string') {
-      try { msg = JSON.parse(msg); } catch (e) { return; }
+      try { msg = JSON.parse(msg); } catch (_e) { return; }
     }
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'init') return init(msg.config || {});

@@ -60,6 +60,8 @@ export type BodyState = {
   wristFlex: number;
   /** 反対の腕の外転 */
   offArmAbduction: number;
+  /** 膝が出る向き（選手座標の水平方向の角度、0 = 打つ方向）。省略時は骨盤の向き */
+  kneeDirection?: number;
 };
 
 export type SynthOptions = {
@@ -103,7 +105,8 @@ export function buildSkeleton(s: BodyState): V[] {
     const hj = hips[side];
     const ankle = v(hj.x, 0.08, hj.z);
     const mid = mul(add(hj, ankle), 0.5);
-    const knee = add(mid, mul(dP, legLen * Math.sin((s.kneeFlex * D) / 2)));
+    const kDir = s.kneeDirection != null ? v(Math.cos(s.kneeDirection * D), 0, Math.sin(s.kneeDirection * D)) : dP;
+    const knee = add(mid, mul(kDir, legLen * Math.sin((s.kneeFlex * D) / 2)));
     const heel = add(ankle, add(mul(dP, -0.05), v(0, -0.05, 0)));
     const toe = add(ankle, add(mul(dP, 0.15), v(0, -0.07, 0)));
     const o = side === 'L' ? 0 : 1;
@@ -285,8 +288,8 @@ export function serveState(o: ServeOptions = {}) {
   const tU = o.tUpper ?? 1.29;
   const tF = o.tFore ?? 1.35;
   const tH = o.tHand ?? 1.4;
-  const pelvisTurn = o.pelvisTurn ?? 80;
-  const trunkTurn = o.trunkTurn ?? 130;
+  const pelvisTurn = o.pelvisTurn ?? 60;
+  const trunkTurn = o.trunkTurn ?? 90;
   const ext = o.trunkExtensionMax ?? 20;
   const tilt = o.trunkLateralTiltMax ?? 25;
   const trophyAbd = o.trophyAbduction ?? 95;
@@ -300,8 +303,10 @@ export function serveState(o: ServeOptions = {}) {
       [1.6, 4],
       [1.9, 15],
     ]),
-    pelvisYaw: tr(t, 75, 75 - pelvisTurn, tP, 0.07),
-    trunkYaw: tr(t, 100, 100 - trunkTurn, tT, 0.06),
+    // 実際のサーブでは膝は打つ方向寄りに出る（真横のカメラで膝の曲げが見える向き）
+    kneeDirection: 20,
+    pelvisYaw: tr(t, 70, 70 - pelvisTurn, tP, 0.08),
+    trunkYaw: tr(t, 90, 90 - trunkTurn, tT, 0.07),
     trunkExtension: keys(t, [
       [0, 0],
       [0.4, 0],
@@ -316,11 +321,11 @@ export function serveState(o: ServeOptions = {}) {
       [1.35, tilt],
       [1.8, 5],
     ]),
-    armAbduction: t < TROPHY_T ? keys(t, [[0, 20], [0.3, 20], [TROPHY_T, trophyAbd]]) : tr(t, trophyAbd, impactAbd, tU, 0.05),
-    armPlane: t < TROPHY_T ? keys(t, [[0, 60], [0.3, 60], [TROPHY_T, -30]]) : tr(t, -30, 20, tU, 0.05),
-    elbowFlex: t < TROPHY_T ? keys(t, [[0, 15], [0.3, 15], [TROPHY_T, 100]]) : tr(t, 100, 8, tF, 0.035),
+    armAbduction: t < TROPHY_T ? keys(t, [[0, 20], [0.3, 20], [TROPHY_T, trophyAbd]]) : tr(t, trophyAbd, impactAbd, tU, 0.045),
+    armPlane: t < TROPHY_T ? keys(t, [[0, 60], [0.3, 60], [TROPHY_T, -30]]) : tr(t, -30, 20, tU, 0.045),
+    elbowFlex: t < TROPHY_T ? keys(t, [[0, 15], [0.3, 15], [TROPHY_T, 100]]) : tr(t, 100, 8, tF, 0.025),
     forearmBend: 'up-back',
-    wristFlex: tr(t, -35, 25, tH, 0.03),
+    wristFlex: tr(t, -40, 30, tH, 0.02),
     offArmAbduction: keys(t, [
       [0, 20],
       [0.3, 20],

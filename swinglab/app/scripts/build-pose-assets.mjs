@@ -3,7 +3,8 @@
  * 姿勢推定（MediaPipe Pose Landmarker）用の同梱アセットを作る。
  *
  *   assets/pose/pose.html                  … WebView で開くページ（vision_bundle + pose-runner を1枚に埋め込み）
- *   assets/pose/vision_wasm_internal.js    … WASM ローダー（node_modules/@mediapipe/tasks-vision からコピー）
+ *   assets/pose/vision_wasm_internal.jstxt … WASM ローダー（node_modules/@mediapipe/tasks-vision の .js をコピー。
+ *                                            Metro が JS として束ねないよう拡張子を変えてアセット扱いにする）
  *   assets/pose/vision_wasm_internal.wasm  … WASM 本体（同上、約15MB）
  *   assets/pose/model.task                 … モデル pose_landmarker_<variant>.task（storage.googleapis.com から取得）
  *   assets/pose/manifest.json              … 取得したバージョンなどの記録
@@ -71,12 +72,15 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
 
   // 1) WASM（npm パッケージに同梱されているものをコピー。jsdelivr は使わない）
-  for (const name of ['vision_wasm_internal.js', 'vision_wasm_internal.wasm']) {
+  for (const [name, outName] of [
+    ['vision_wasm_internal.js', 'vision_wasm_internal.jstxt'],
+    ['vision_wasm_internal.wasm', 'vision_wasm_internal.wasm'],
+  ]) {
     const src = join(pkgDir, 'wasm', name);
-    const dest = join(outDir, name);
+    const dest = join(outDir, outName);
     if (force || !existsSync(dest) || statSync(dest).size !== statSync(src).size) {
       copyFileSync(src, dest);
-      log(`copied ${name}`);
+      log(`copied ${outName}`);
     }
   }
 

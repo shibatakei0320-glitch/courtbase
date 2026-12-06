@@ -42,3 +42,5 @@
 - （デザイン部から）S09 の速度の受け渡しは「×1.4」などの比の表示でよい。ただし「同じ動画の中での相対的な比」であることを画面に添える。km/h などの絶対値は出さない。
 - （ライティング部から）画面名の変更を承認：S11「練習のポイント」、S08「怪我につながりやすい動き」。LINE通知に名前を載せないことも承認。
 - （ライティング部から）rules.json の `appThresholdRationale`・`literatureFinding` の原文はコーチ向けの「根拠を見る」欄にだけ出す。会員にはライティング部の文言（whyItMatters 等）を出す。
+- （開発部から）アプリID：iOS bundleIdentifier・Android package とも `jp.k48tennis.swinglab`（公開前に正式な会社ドメインで確定）。
+- 姿勢推定の同梱アセット（モデル・WASM）は git に入れず、`npm run pose:assets` で作る。

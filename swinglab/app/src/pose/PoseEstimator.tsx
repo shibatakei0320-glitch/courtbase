@@ -1,0 +1,206 @@
+/**
+ * 姿勢推定エンジン（WebView 内の MediaPipe Pose Landmarker）を React Native から使うための部品。
+ *
+ *   const ref = useRef<PoseEstimatorHandle>(null);
+ *   <PoseEstimator ref={ref} onStatus={...} onProgress={...} />
+ *   const { track } = await ref.current!.estimate(videoUri, { sampleFps: 60 });
+ *
+ * WebView は画面には見せない（1px・透明）。動画はアプリ領域にコピーしてから WebView に渡し、終わったら消す。
+ */
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+
+import type { PoseTrack } from '../analysis/types';
+import { clearStagedVideos, preparePoseRuntime, stageVideo, type PoseRuntime } from './poseAssets';
+import {
+  parseFromWeb,
+  toInjectedScript,
+  type FromWebMessage,
+  type PoseInitConfig,
+  type PoseRunStats,
+  type ToWebMessage,
+} from './protocol';
+
+export type PoseEstimatorStatus = 'preparing' | 'loading_model' | 'ready' | 'busy' | 'error';
+
+export type EstimateOptions = {
+  sampleFps?: number;
+  startTime?: number;
+  endTime?: number;
+  maxFrames?: number;
+};
+
+export type EstimateResult = { track: PoseTrack; stats: PoseRunStats };
+
+export type PoseEstimatorHandle = {
+  estimate(videoUri: string, opts?: EstimateOptions): Promise<EstimateResult>;
+  cancel(): void;
+  status: PoseEstimatorStatus;
+};
+
+type Props = {
+  ref?: Ref<PoseEstimatorHandle>;
+  config?: PoseInitConfig;
+  onStatus?: (status: PoseEstimatorStatus, detail?: string) => void;
+  onProgress?: (done: number, total: number) => void;
+  /** 開発用: WebView 内のログ */
+  onLog?: (message: string) => void;
+};
+
+// react-native-webview 14 の型は既定の型引数が undefined のため props が never になる。object を明示する。
+const TypedWebView = WebView<object>;
+type WebViewInstance = InstanceType<typeof TypedWebView>;
+
+type Pending = { resolve: (r: EstimateResult) => void; reject: (e: Error) => void };
+
+export function PoseEstimator({ ref, config, onStatus, onProgress, onLog }: Props) {
+  const webRef = useRef<WebViewInstance>(null);
+  const [runtime, setRuntime] = useState<PoseRuntime | null>(null);
+  const [status, setStatusState] = useState<PoseEstimatorStatus>('preparing');
+  const pending = useRef(new Map<string, Pending>());
+  const readyWaiters = useRef<{ resolve: () => void; reject: (e: Error) => void }[]>([]);
+  const statusRef = useRef(status);
+
+  const setStatus = useCallback(
+    (s: PoseEstimatorStatus, detail?: string) => {
+      statusRef.current = s;
+      setStatusState(s);
+      onStatus?.(s, detail);
+    },
+    [onStatus],
+  );
+
+  const fail = useCallback(
+    (message: string) => {
+      setStatus('error', message);
+      for (const w of readyWaiters.current) w.reject(new Error(message));
+      readyWaiters.current = [];
+    },
+    [setStatus],
+  );
+
+  useEffect(() => {
+    let alive = true;
+    preparePoseRuntime()
+      .then((rt) => {
+        if (!alive) return;
+        setRuntime(rt);
+        setStatus('loading_model');
+      })
+      .catch((e: unknown) => alive && fail(`assets: ${e instanceof Error ? e.message : String(e)}`));
+    return () => {
+      alive = false;
+    };
+  }, [fail, setStatus]);
+
+  const send = useCallback((msg: ToWebMessage) => {
+    webRef.current?.injectJavaScript(toInjectedScript(msg));
+  }, []);
+
+  const waitReady = useCallback(() => {
+    if (statusRef.current === 'ready' || statusRef.current === 'busy') return Promise.resolve();
+    if (statusRef.current === 'error') return Promise.reject(new Error('pose estimator is in error state'));
+    return new Promise<void>((resolve, reject) => readyWaiters.current.push({ resolve, reject }));
+  }, []);
+
+  const onMessage = useCallback(
+    (e: WebViewMessageEvent) => {
+      const msg: FromWebMessage | null = parseFromWeb(e.nativeEvent.data);
+      if (!msg) return;
+      switch (msg.type) {
+        case 'ready':
+          send({ type: 'init', config });
+          break;
+        case 'init_done':
+          setStatus('ready', `${msg.delegate} ${msg.initMs}ms`);
+          for (const w of readyWaiters.current) w.resolve();
+          readyWaiters.current = [];
+          break;
+        case 'progress':
+          onProgress?.(msg.done, msg.total);
+          break;
+        case 'result': {
+          const p = pending.current.get(msg.requestId);
+          pending.current.delete(msg.requestId);
+          setStatus('ready');
+          p?.resolve({ track: msg.track, stats: msg.stats });
+          break;
+        }
+        case 'error': {
+          if (msg.stage === 'init') {
+            fail(msg.message);
+          } else if (msg.requestId) {
+            const p = pending.current.get(msg.requestId);
+            pending.current.delete(msg.requestId);
+            setStatus('ready');
+            p?.reject(new Error(msg.message));
+          } else {
+            onLog?.(`error: ${msg.message}`);
+          }
+          break;
+        }
+        case 'log':
+          onLog?.(msg.message);
+          break;
+      }
+    },
+    [config, fail, onLog, onProgress, send, setStatus],
+  );
+
+  const estimate = useCallback(
+    async (videoUri: string, opts: EstimateOptions = {}): Promise<EstimateResult> => {
+      await waitReady();
+      if (statusRef.current === 'busy') throw new Error('busy');
+      const videoUrl = await stageVideo(videoUri);
+      const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setStatus('busy');
+      try {
+        return await new Promise<EstimateResult>((resolve, reject) => {
+          pending.current.set(requestId, { resolve, reject });
+          send({ type: 'analyze', requestId, videoUrl, ...opts });
+        });
+      } finally {
+        clearStagedVideos();
+      }
+    },
+    [send, setStatus, waitReady],
+  );
+
+  const cancel = useCallback(() => send({ type: 'cancel' }), [send]);
+
+  useImperativeHandle(ref, () => ({ estimate, cancel, status }), [estimate, cancel, status]);
+
+  if (!runtime) return null;
+  return (
+    <View style={styles.hidden} pointerEvents="none">
+      <TypedWebView
+        ref={webRef}
+        source={{ uri: runtime.htmlUri }}
+        originWhitelist={['*']}
+        javaScriptEnabled
+        allowFileAccess
+        allowFileAccessFromFileURLs
+        allowUniversalAccessFromFileURLs
+        allowingReadAccessToURL={runtime.dirUri}
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        webviewDebuggingEnabled={__DEV__}
+        onMessage={onMessage}
+        onError={(e) => fail(`webview: ${e.nativeEvent.description}`)}
+        onContentProcessDidTerminate={() => {
+          // iOS でメモリ不足などで WebView が落ちたとき: 途中の解析は失敗にして読み込み直す
+          for (const p of pending.current.values()) p.reject(new Error('webview terminated'));
+          pending.current.clear();
+          setStatus('loading_model');
+          webRef.current?.reload();
+        }}
+        onRenderProcessGone={() => fail('webview render process gone')}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hidden: { position: 'absolute', width: 1, height: 1, opacity: 0, left: 0, top: 0 },
+});

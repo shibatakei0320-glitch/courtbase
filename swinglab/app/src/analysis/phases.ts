@@ -11,6 +11,16 @@ import { kneeFlexion, kneeSource, wristSpeed } from './signals';
 import type { PreparedTrack } from './smoothing';
 import type { Conditions, PhaseId, PhaseRange, Phases } from './types';
 
+/** 区間内で「最小値＋許容幅」以下になる最後のコマ（止まっている区間が続くときはその終わり＝動き出す直前を選ぶ） */
+export function lastNearMin(values: number[], start: number, end: number, tolerance: number): number {
+  const k = argMin(values, start, end);
+  if (k < 0) return -1;
+  const limit = values[k] + Math.max(0, tolerance);
+  let last = k;
+  for (let i = k; i <= Math.min(values.length - 1, end); i++) if (Number.isFinite(values[i]) && values[i] <= limit) last = i;
+  return last;
+}
+
 const other = (h: 'left' | 'right') => (h === 'right' ? 'left' : 'right');
 
 export function estimatePhases(p: PreparedTrack, cond: Conditions, impactOverride?: number): Phases | null {
@@ -44,10 +54,10 @@ export function estimatePhases(p: PreparedTrack, cond: Conditions, impactOverrid
       // トスの手（利き手の反対）の手首が一番高い（y が最小）コマ
       const toss = sideJoints(other(cond.hand)).wrist;
       const ys = p.img.map((g) => (isFinite2(g[toss]) ? g[toss].y : NaN));
-      loadEnd = argMin(ys, lo, hi);
+      loadEnd = lastNearMin(ys, lo, hi, 0.01 * p.height);
     }
   } else {
-    loadEnd = argMin(speed, Math.max(0, impact - sec(1.2)), impact - sec(0.08));
+    loadEnd = lastNearMin(speed, Math.max(0, impact - sec(1.2)), impact - sec(0.08), 0.05 * speed[impact]);
   }
   if (loadEnd < 0 || loadEnd >= impact) loadEnd = Math.max(0, impact - sec(0.3));
 

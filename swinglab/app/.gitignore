@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# 姿勢推定の同梱アセット（npm run pose:assets で作る。モデル・WASM は大きいので git に入れない）
+/assets/pose/

@@ -21,7 +21,6 @@ import {
   isFinite2,
   isFinite3,
   len2,
-  len3,
   median,
   mid2,
   norm2,
