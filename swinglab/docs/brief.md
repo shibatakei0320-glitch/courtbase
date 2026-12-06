@@ -44,3 +44,5 @@
 - （ライティング部から）rules.json の `appThresholdRationale`・`literatureFinding` の原文はコーチ向けの「根拠を見る」欄にだけ出す。会員にはライティング部の文言（whyItMatters 等）を出す。
 - （開発部から）アプリID：iOS bundleIdentifier・Android package とも `jp.k48tennis.swinglab`（公開前に正式な会社ドメインで確定）。
 - 姿勢推定の同梱アセット（モデル・WASM）は git に入れず、`npm run pose:assets` で作る。
+- （サーバー担当から）同意の記録をサーバーに持つ：規約の版、「コーチからの受け取り」、「静止画の共有」、18歳未満は保護者の同意。会員が受け取りを許可していなければコーチは送れない（403）。
+- 夜間に止めたLINEは当面「翌日18時のcron」でまとめて送る。朝の送信はcronを増やす時に見直す。
