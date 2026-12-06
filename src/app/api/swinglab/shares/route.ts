@@ -53,7 +53,7 @@ export const POST = handle(async (req: Request) => {
       note: input.note || null,
       ...summary,
       ...(u.kind === "member" ? { memberReadAt: now } : {}),
-      stills: { create: input.stills.map((s, order) => ({ t: s.t, jpeg: stripJpegMetadata(s.jpegBase64), order })) },
+      stills: { create: input.stills.map((s, order) => ({ t: s.t, jpeg: new Uint8Array(stripJpegMetadata(s.jpegBase64)), order })) },
     },
     select: { id: true, coachId: true, toFacility: true, memberId: true },
   });

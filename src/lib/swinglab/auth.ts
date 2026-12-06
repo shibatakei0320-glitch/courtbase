@@ -1,6 +1,6 @@
 import "server-only";
 import type { Member, Staff } from "@prisma/client";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { db } from "../db";
 import { newToken, sha256 } from "../tokens";
 import { sign, unsign } from "../member-auth";
@@ -82,9 +82,12 @@ export function readAppRedirect(cookie: string | undefined): string | null {
   return safeAppRedirect(v?.r);
 }
 
-/** swinglab://auth?code=... / ?error=... を作る */
+/** swinglab://auth?code=... / ?error=... を作る（new URL を通すと swinglab://auth/ になるため文字列でつなぐ） */
 export function appRedirectUrl(base: string, params: Record<string, string>) {
-  const u = new URL(base);
-  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
-  return u.toString();
+  return `${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams(params)}`;
+}
+
+/** アプリへ戻すリダイレクト（NextResponse.redirect は URL を正規化するので Location を直接書く） */
+export function redirectToApp(base: string, params: Record<string, string>) {
+  return new NextResponse(null, { status: 302, headers: { Location: appRedirectUrl(base, params), "Cache-Control": "no-store" } });
 }

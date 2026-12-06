@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { lineConfigured } from "@/lib/line";
 import { appUrl } from "@/lib/url";
-import { APP_REDIRECT_COOKIE, appRedirectUrl, safeAppRedirect, signAppRedirect } from "@/lib/swinglab/auth";
+import { APP_REDIRECT_COOKIE, redirectToApp, safeAppRedirect, signAppRedirect } from "@/lib/swinglab/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const redirect = safeAppRedirect(req.nextUrl.searchParams.get("redirect"));
   if (!redirect) return NextResponse.json({ error: "invalid_redirect", message: "戻り先は swinglab:// のみ使えます" }, { status: 400 });
-  if (!(await lineConfigured())) return NextResponse.redirect(appRedirectUrl(redirect, { error: "config" }));
+  if (!(await lineConfigured())) return redirectToApp(redirect, { error: "config" });
   const res = NextResponse.redirect(`${appUrl()}/api/line/login`);
   res.cookies.set(APP_REDIRECT_COOKIE, signAppRedirect(redirect), {
     httpOnly: true,

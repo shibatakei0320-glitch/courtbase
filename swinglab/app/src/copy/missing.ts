@@ -26,6 +26,13 @@ export const missing = {
     notFound: 'この解析は見つかりませんでした。',
     subjectSelf: '自分',
   },
+  s09: {
+    inOrder: '順番どおり',
+    outOfOrder: '順番が入れ替わり',
+    impactLine: '打球の瞬間',
+    tickSec: '{sec}秒',
+    peakA11y: '{segment}のピーク（{rank}番目）のコマを開く',
+  },
   s10: {
     frameOf: 'コマ {n} / {total}',
     leadArm: '利き腕',
@@ -50,6 +57,7 @@ export const missing = {
     filterReset: 'すべて',
     sent: '送った共有',
     lastFrom: '{who}：',
+    handled: '対応済み',
   },
   s15: {
     frameAttached: '{sec}秒のコマを添えます',

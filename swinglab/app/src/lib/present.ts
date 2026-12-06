@@ -27,6 +27,7 @@ import {
   viewShortLabel,
   type UnknownReasonCode,
 } from '../copy/ja';
+import type { Subject } from '../storage/types';
 
 /** 画面上の判定。信頼度「低」の要確認・注意は「参考」に弱める（product-spec §6.1） */
 export type DisplayLevel = Level | 'reference';
@@ -273,4 +274,13 @@ export function verifiedReferences(rules: Pick<RulesFile, 'references'>, ids: st
   return ids
     .map((id) => rules.references.find((r) => r.id === id))
     .filter((r): r is Reference => !!r && r.verified === true);
+}
+
+/** ジュニアか（保護者の子ども、またはコーチが選んだジュニア会員。ログインなしは年齢が分からないので出す側に倒す） */
+export function isJuniorSubject(subject: Subject | undefined, role: 'guest' | 'member' | 'staff'): boolean {
+  if (!subject) return role === 'guest';
+  if (subject.kind === 'child') return true;
+  if (subject.kind === 'member') return subject.junior !== false;
+  if (subject.kind === 'none') return true;
+  return role === 'guest';
 }

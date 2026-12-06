@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { verifyLineCode } from "@/lib/line";
 import { createMemberSession, LINE_PENDING_COOKIE, sign } from "@/lib/member-auth";
 import { appUrl } from "@/lib/url";
-import { APP_REDIRECT_COOKIE, appRedirectUrl, issueAuthCode, readAppRedirect } from "@/lib/swinglab/auth";
+import { APP_REDIRECT_COOKIE, issueAuthCode, redirectToApp, readAppRedirect } from "@/lib/swinglab/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   // SwingLab アプリからのログイン（/api/swinglab/auth/line/start）なら、結果をアプリ（swinglab://）へ返す
   const app = readAppRedirect(req.cookies.get(APP_REDIRECT_COOKIE)?.value);
   const toApp = (params: Record<string, string>) => {
-    const r = NextResponse.redirect(appRedirectUrl(app!, params));
+    const r = redirectToApp(app!, params);
     r.cookies.delete(APP_REDIRECT_COOKIE);
     r.cookies.delete("pl_line_state");
     return r;
