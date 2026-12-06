@@ -526,6 +526,13 @@
 | frameBack | 1コマ戻す |
 | next | 次へ |
 | downloading | クラウドから動画を読み込んでいます… {percent}% |
+| fpsHeading | 動画のコマ数（1秒あたり） |
+| fpsHelp | 分からないときは「ふつう（30コマ/秒）」を選んでください。スロー撮影や、60コマ/秒以上で撮った動画は「60コマ/秒以上・スロー」を選びます。 |
+| fpsOptions.30 / 60 | ふつう（30コマ/秒）／60コマ/秒以上・スロー |
+| start / end | 開始／終了 |
+| range | {start}秒 〜 {end}秒 |
+| selectHandle | 動かす側 |
+| playRange | 選んだ範囲を再生 |
 | errors.unsupported | この動画は読み込めません。別の動画を選んでください。 |
 | errors.tooLong | 長い動画です。1スイング分の範囲を選んでください。 |
 | errors.lowFps | コマ数が少ない（{fps}コマ/秒）ため、運動連鎖の順番は測れません。スロー撮影がおすすめです。このまま続けることもできます。 |
@@ -571,6 +578,9 @@
 | doneNotification | スイングの解析が終わりました。 |
 | pickPerson | 解析する人をタップしてください。 |
 | pickPersonNote | 画面に2人以上映っています。選んだ人を最後まで追いかけます。 |
+| preparing | 解析の準備をしています |
+| failed | 解析できませんでした。もう一度お試しください。 |
+| webOnly | この環境（Webブラウザ）では骨格の推定ができません。スマホのアプリでお試しください。 |
 | errors.deviceLimit | このスマホでは解析できませんでした。もう少し短い範囲（2秒くらい）に切り出して、もう一度お試しください。 |
 | errors.shorten | 短く切り出す |
 
@@ -588,6 +598,11 @@
 | manyUnknown | 測れなかった項目が多めです。撮影方向を変えると、もっと分かります。 |
 | manyUnknownAction | 撮り方を見る |
 | alertNext | 練習で見直しやすい動きです。まずは場面を見てみましょう。 |
+| reference | 参考（`referenceLabel` と同じ） |
+| bodyMapLegendDominant | 黄色＝利き腕（{hand}） |
+| handSide.right / left | 右／左 |
+| notFound | この解析は見つかりませんでした。削除されたか、別のスマホで解析した可能性があります。 |
+| subjectSelf | 自分 |
 | buttons.injury | 怪我につながりやすい動き |
 | buttons.efficiency | 運動連鎖の効率 |
 | buttons.practice | 練習のポイント |
@@ -633,6 +648,11 @@
 | relativeNote | 2D動画からの推定のため、絶対的な値ではなく、同じ撮り方での比較に使ってください。 |
 | lowFps | 動く順番は、スロー撮影（60コマ/秒以上）で撮ると分かります。 |
 | tapPeak | 山の頂点をタップすると、その瞬間のコマを開きます。 |
+| inOrder | 順番どおり |
+| outOfOrder | 順番が入れ替わっている |
+| impactLine | 打つ瞬間 |
+| tickSec | {sec}秒 |
+| peakA11y | {segment}の速さが最大になったコマ（{rank}番目）を開く（読み上げ用） |
 
 ### S10 コマ送り（`s10`）
 
@@ -657,6 +677,10 @@
 | videoMissing | 動画がスマホから見つからないため、骨格だけを表示しています。 |
 | sharedOnly | 共有された骨格と静止画を表示しています（動画は共有されません）。 |
 | landscapeHint | 横向きにすると大きく表示できます。 |
+| frameOf | コマ {n} / {total} |
+| leadArm | 利き腕 |
+| coach | コーチ |
+| play / pause | 再生／一時停止 |
 
 ### S11 練習のポイント（`s11`）
 
@@ -690,6 +714,8 @@
 | better | 目安に近づきました |
 | worse | 目安から離れました |
 | same | 大きな変化はありません |
+| pickHint | 比べる解析を2件選んでください（新しい順に並んでいます） |
+| selected | 選択中 |
 
 ### S13 共有（`s13`）
 
@@ -719,6 +745,14 @@
 | revoke | 共有を取り消す |
 | revokeConfirmTitle | 共有を取り消しますか？ |
 | revokeConfirmBody | コーチのスマホからも見えなくなり、サーバーから削除されます。コメントや書き込みも見られなくなります。 |
+| toSelfHeading | 誰のスイングとして送りますか |
+| toFacility | スクール宛て（コーチを決めずに送る） |
+| stillTitle | {time}のコマ |
+| preparingStills | 静止画を用意しています… |
+| sending | 送っています… |
+| noCoaches | 送り先のコーチが見つかりません。受付にお問い合わせください。 |
+| noMember | 会員を選ばずに解析したため、送れません。会員を選んでから、もう一度解析してください。 |
+| tooLarge | 送る内容が大きすぎます。静止画の枚数を減らして、もう一度お試しください。 |
 | errors.needLogin | 共有には、48Kテニススクールの会員ログインが必要です。 |
 | errors.queued | 通信できなかったため、送信待ちにしました。つながったら自動で送ります。 |
 | errors.cancelQueued | 送信をやめる |
@@ -742,6 +776,11 @@
 | empty | まだ届いた解析はありません。 |
 | emptyWaiting | 返信待ちの相談はありません。 |
 | offline | オフラインのため、最後に取得した一覧を表示しています。 |
+| subtitle | 会員から届いたスイングの相談 |
+| filterReset | すべて |
+| sent | 送った解析 |
+| lastFrom | {who}：（{who} は `s15.coachBadge`／`guardianBadge` など） |
+| handled | 対応済み |
 
 ### S15 やりとり（`s15`）
 
@@ -762,6 +801,10 @@
 | emptyMember | コーチのコメントを待っています。 |
 | emptyCoach | 最初のコメントを書きましょう。 |
 | revoked | この共有は取り消されました。 |
+| frameAttached | {sec}秒のコマを添えます |
+| removeFrame | コマを外す |
+| drawingSaved | 書き込み（書き込みだけのコメントの本文・札） |
+| openDraw | このコマに書き込む |
 | draw.open | 書き込む |
 | draw.line | 線 |
 | draw.arrow | 矢印 |
@@ -781,6 +824,7 @@
 | キー | 文言 |
 |---|---|
 | title | 設定 |
+| loginToShare | コーチへの共有とコメントは、48Kテニススクールの会員ログインのあとで使えます。 |
 | account.heading | アカウント |
 | account.loggedInAs | {name}さん（{kind}） |
 | account.kinds.member | 会員 |
@@ -888,6 +932,24 @@
 | low_confidence | この項目に必要な関節の映り方が十分でなかったため、間違った結果を出さないように、判定していません。 | 映り方が十分でありません |
 | global_low_confidence | 動画全体で骨格を十分に推定できなかったため、判定を出していません。撮り直すと確かな結果が出ます。 | 映り方が十分でありません |
 
+### 判定停止中（`suspendedText` / `suspendedShort`）
+
+rules.json の `rules[].suspended` があるルール（v1.1.0 ではサーブの `serve_trunk_extension`・`serve_trunk_lateral_tilt`）に出す。エンジンの理由コードは `not_implemented` でも、`not_implemented` の「まだ測れません」とは**分けて**出す（停止中は「アプリが測れない」のではなく「確かさを確かめるまで判定を止めている」ため）。停止中の項目は「問題なし」に数えないこと、そう読めないことをはっきり書く。ジュニアで腰のルールを出すときの `juniorNote` は停止中でも添える。
+
+| キー | 文言 |
+|---|---|
+| suspendedText | この項目は、結果の確かさを確かめるため、いまは判定を止めています。「問題なし」という意味ではありません。 |
+| suspendedShort | 判定を一時停止中 |
+
+### 指標の表示の追加（`metricDisplay`、rules.json 1.1.0 の提案指標）
+
+画面の名前は2D版と同じにし、測り方の違いは `hint` で添える（会員には「体の向き基準」などの言い方を見出しに出さない）。
+
+| 指標 | label | 単位 | hint |
+|---|---|---|---|
+| trunk_extension_world_max | 体の後ろへの反り | ° | 体の向きに合わせて、推定した奥行き（3D）から求めた値 |
+| trunk_lateral_tilt_world_max | 体の横への傾き | ° | 体の向きに合わせて、推定した奥行き（3D）から求めた値 |
+
 ### confidenceNoteText / confidenceNoteShort（信頼度の注記。`AnalysisConfidence.notes`）
 
 S07 の信頼度の札をタップしたとき・S13 の共有前などに出す。差し込みなし。`impact_manual` は品質の問題ではなく記録。
@@ -982,6 +1044,26 @@ S07 の信頼度の札をタップしたとき・S13 の共有前などに出す
 | guardian.body | お子さま（18歳未満）のスイングを SwingLab で解析・共有するには、保護者の方の同意が必要です。 / お子さまご本人のアカウントは作りません。解析・共有・コメントは、保護者の方のアカウントから行います。 / 共有したときにコーチに届くのは、骨格データ・数値と判定・ひとこと、そして保護者の方が許可した場合だけ静止画です。お子さまの静止画の共有は、初めはオフになっています。 / 成長期の体は負担を受けやすいことがあります。結果は診断ではありません。お子さまが痛みや違和感を口にしたときは、医療機関に相談してください。 / 同意はいつでも外せます。外すと、そのお子さまの共有はすべて取り消され、サーバーから削除されます。 |
 | guardian.agree | 保護者として、{child}さんの利用に同意します |
 | versionNote | 同意した規約の版と日時を記録します。内容が変わったときは、あらためて同意をお願いします。 |
+| errors.required | 共有の前に、同意の設定が必要です。設定の「同意とデータの扱い」を確認してください。 |
+| errors.minorNeedsGuardian | {child}さんのスイングを共有するには、保護者の方の同意が必要です。設定の「お子さまの設定」から同意できます。（{child} はアプリの画面だけ。LINE には出さない） |
+| errors.stillsNotAllowed | 「静止画を共有に含める」に同意していないため、静止画は送れません。設定でオンにするか、静止画を外して送ってください。 |
+| errors.receiveOff | 会員さんがアプリで「コーチからの送付を受け取る」をオンにすると送れます。（`s13.errors.receiveOff` と同じ） |
+| errors.toSettings | 設定を開く |
+| errors.loadFailed | 同意の設定を読み込めませんでした。ネットにつながっているときに、もう一度開いてください。 |
+| errors.revokedShares | {count}件の共有を取り消しました。コーチからも見えなくなりました。 |
+
+### ログイン・会員一覧・注意事項（`members`・`staffLogin`・`auth`・`legal`・`licenses`）
+
+| キー | 文言 |
+|---|---|
+| members.title | 会員 |
+| members.unavailable | 会員の一覧を読み込めませんでした。通信できるときに、もう一度お試しください。 |
+| staffLogin.title | スタッフのログイン |
+| auth.exchanging | ログインしています… |
+| auth.failed | ログインできませんでした。もう一度お試しください。 |
+| auth.notConfigured | このアプリはスクールのサーバーにつながる設定になっていないため、ログインできません。ログインしなくても、スマホの中での解析は使えます。（接続先 `EXPO_PUBLIC_COURTBASE_URL` が無いビルド。環境変数名は画面に出さない） |
+| legal.title | 注意事項 |
+| licenses | MediaPipe（Google）— Apache License 2.0 / React Native・Expo — MIT License / react-native-svg — MIT License |
 
 ### OSの権限の説明文（`permissions`）
 
@@ -1060,3 +1142,4 @@ SwingLab は、スマホで撮ったテニスのスイング動画から骨格�
 - `tsc --strict` で ja.ts が型エラーなし。
 - （2026-12 追加）`unknownReasonText`・`unknownReasonShort`・`confidenceNoteText`・`confidenceNoteShort` は `types.ts` の型を `import type` した `Record` で、`tsc --strict`（`npx tsc --noEmit`）が通ること。node の型の取り除きで ja.ts を読み込み、理由コード8件・注記コード6件がそろうことを確認。
 - （2026-12 追加）`line.*` の差し込みが `{url}`・`{count}` だけで、名前・判定・数値・部位を含まないこと。新しく足した文言に使わない言葉がないこと。
+- （2026-12 追加・開発部の仮置きの取り込み）`missing.ts` の仮置き文言を書き直して ja.ts に入れた（s04/s06/s07/s09/s10/s12/s13/s14/s15/s16 の追加キー、`consent.errors`、`suspendedText`/`suspendedShort`、`metricDisplay` の2指標、`members`・`staffLogin`・`auth`・`legal`・`licenses`）。`missing.ts` は ja.ts の値を以前の形のまま並べ直すだけのファイルにした（文言は持たない）。新しく足した文言に §3 の使わない言葉がないこと、判定停止中の文が「まだ測れません」と別の文で「問題なし」ではないと書いていること、`line.*` は変更なし（名前・判定・数値・部位なし）を目視で再確認。

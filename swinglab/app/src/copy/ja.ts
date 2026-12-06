@@ -232,6 +232,21 @@ export const metricDisplay: Record<string, MetricDisplay> = {
   },
   pose_confidence: { label: '骨格推定の信頼度', unit: '', scale: 1, decimals: 2 },
   trunk_peak_to_impact_ms: { label: '胸の回転のピークから打球までの時間', unit: 'ミリ秒', scale: 1, decimals: 0 },
+  /** rules.json 1.1.0 の提案指標（サーブの腰の2ルールが判定を再開するときに使う）。画面の名前は2D版と同じにし、測り方の違いは hint で添える */
+  trunk_extension_world_max: {
+    label: '体の後ろへの反り',
+    unit: '°',
+    scale: 1,
+    decimals: 0,
+    hint: '体の向きに合わせて、推定した奥行き（3D）から求めた値',
+  },
+  trunk_lateral_tilt_world_max: {
+    label: '体の横への傾き',
+    unit: '°',
+    scale: 1,
+    decimals: 0,
+    hint: '体の向きに合わせて、推定した奥行き（3D）から求めた値',
+  },
 };
 
 /** 指標の値を表示用に整える。{value}{unit} の差し込みにそのまま渡せる。 */
@@ -632,6 +647,15 @@ export const unknownReasonText: Record<UnknownReasonCode, string> = {
     '動画全体で骨格を十分に推定できなかったため、判定を出していません。撮り直すと確かな結果が出ます。',
 };
 
+/**
+ * 判定停止中（rules.json の rules[].suspended があるルール）。
+ * 「まだ測れません」（not_implemented）とは分けて出す。停止中は「問題なし」でもないことをはっきり書く。
+ * S08・S09 の「測れなかった理由」の位置に suspendedText、一覧・比較表の札に suspendedShort。
+ */
+export const suspendedText =
+  'この項目は、結果の確かさを確かめるため、いまは判定を止めています。「問題なし」という意味ではありません。';
+export const suspendedShort = '判定を一時停止中';
+
 /** 測れなかった理由の短い札（一覧・比較表・タグ用）。 */
 export const unknownReasonShort: Record<UnknownReasonCode, string> = {
   view_not_supported: 'この撮影方向では測れません',
@@ -890,6 +914,16 @@ export const s04 = {
   frameBack: '1コマ戻す',
   next: '次へ',
   downloading: 'クラウドから動画を読み込んでいます… {percent}%',
+  /** 端末の動画の fps は取れないため、利用者に選んでもらう */
+  fpsHeading: '動画のコマ数（1秒あたり）',
+  fpsHelp:
+    '分からないときは「ふつう（30コマ/秒）」を選んでください。スロー撮影や、60コマ/秒以上で撮った動画は「60コマ/秒以上・スロー」を選びます。',
+  fpsOptions: { 30: 'ふつう（30コマ/秒）', 60: '60コマ/秒以上・スロー' } as Record<30 | 60, string>,
+  start: '開始',
+  end: '終了',
+  range: '{start}秒 〜 {end}秒',
+  selectHandle: '動かす側',
+  playRange: '選んだ範囲を再生',
   errors: {
     unsupported: 'この動画は読み込めません。別の動画を選んでください。',
     tooLong: '長い動画です。1スイング分の範囲を選んでください。',
@@ -937,6 +971,9 @@ export const s06 = {
   doneNotification: 'スイングの解析が終わりました。',
   pickPerson: '解析する人をタップしてください。',
   pickPersonNote: '画面に2人以上映っています。選んだ人を最後まで追いかけます。',
+  preparing: '解析の準備をしています',
+  failed: '解析できませんでした。もう一度お試しください。',
+  webOnly: 'この環境（Webブラウザ）では骨格の推定ができません。スマホのアプリでお試しください。',
   errors: {
     deviceLimit: 'このスマホでは解析できませんでした。もう少し短い範囲（2秒くらい）に切り出して、もう一度お試しください。',
     shorten: '短く切り出す',
@@ -955,6 +992,13 @@ export const s07 = {
   manyUnknown: '測れなかった項目が多めです。撮影方向を変えると、もっと分かります。',
   manyUnknownAction: '撮り方を見る',
   alertNext: '練習で見直しやすい動きです。まずは場面を見てみましょう。',
+  /** 信頼度「低」の要確認・注意の呼び名（referenceLabel と同じ） */
+  reference: referenceLabel,
+  /** 体の図の凡例。{hand} は handSide */
+  bodyMapLegendDominant: '黄色＝利き腕（{hand}）',
+  handSide: { right: '右', left: '左' } as Record<Hand, string>,
+  notFound: 'この解析は見つかりませんでした。削除されたか、別のスマホで解析した可能性があります。',
+  subjectSelf: '自分',
   buttons: {
     injury: '怪我につながりやすい動き',
     efficiency: '運動連鎖の効率',
@@ -1003,6 +1047,12 @@ export const s09 = {
   relativeNote: '2D動画からの推定のため、絶対的な値ではなく、同じ撮り方での比較に使ってください。',
   lowFps: '動く順番は、スロー撮影（60コマ/秒以上）で撮ると分かります。',
   tapPeak: '山の頂点をタップすると、その瞬間のコマを開きます。',
+  /** 図の凡例・目盛り・読み上げ */
+  inOrder: '順番どおり',
+  outOfOrder: '順番が入れ替わっている',
+  impactLine: '打つ瞬間',
+  tickSec: '{sec}秒',
+  peakA11y: '{segment}の速さが最大になったコマ（{rank}番目）を開く',
 } as const;
 
 /** S10 コマ送りビューア */
@@ -1024,6 +1074,11 @@ export const s10 = {
   videoMissing: '動画がスマホから見つからないため、骨格だけを表示しています。',
   sharedOnly: '共有された骨格と静止画を表示しています（動画は共有されません）。',
   landscapeHint: '横向きにすると大きく表示できます。',
+  frameOf: 'コマ {n} / {total}',
+  leadArm: '利き腕',
+  coach: 'コーチ',
+  play: '再生',
+  pause: '一時停止',
 } as const;
 
 /** S11 練習のポイント（product-spec の「改善ポイント」） */
@@ -1052,6 +1107,8 @@ export const s12 = {
   better: '目安に近づきました',
   worse: '目安から離れました',
   same: '大きな変化はありません',
+  pickHint: '比べる解析を2件選んでください（新しい順に並んでいます）',
+  selected: '選択中',
 } as const;
 
 /** S13 共有（会員→コーチ／コーチ→会員） */
@@ -1082,6 +1139,14 @@ export const s13 = {
   revoke: '共有を取り消す',
   revokeConfirmTitle: '共有を取り消しますか？',
   revokeConfirmBody: 'コーチのスマホからも見えなくなり、サーバーから削除されます。コメントや書き込みも見られなくなります。',
+  toSelfHeading: '誰のスイングとして送りますか',
+  toFacility: 'スクール宛て（コーチを決めずに送る）',
+  stillTitle: '{time}のコマ',
+  preparingStills: '静止画を用意しています…',
+  sending: '送っています…',
+  noCoaches: '送り先のコーチが見つかりません。受付にお問い合わせください。',
+  noMember: '会員を選ばずに解析したため、送れません。会員を選んでから、もう一度解析してください。',
+  tooLarge: '送る内容が大きすぎます。静止画の枚数を減らして、もう一度お試しください。',
   errors: {
     needLogin: '共有には、48Kテニススクールの会員ログインが必要です。',
     queued: '通信できなかったため、送信待ちにしました。つながったら自動で送ります。',
@@ -1104,6 +1169,12 @@ export const s14 = {
   empty: 'まだ届いた解析はありません。',
   emptyWaiting: '返信待ちの相談はありません。',
   offline: 'オフラインのため、最後に取得した一覧を表示しています。',
+  subtitle: '会員から届いたスイングの相談',
+  filterReset: 'すべて',
+  sent: '送った解析',
+  /** 最後のコメントの書き手（{who} は s15.coachBadge / guardianBadge など） */
+  lastFrom: '{who}：',
+  handled: '対応済み',
 } as const;
 
 /** S15 コメント・書き込みスレッド */
@@ -1123,6 +1194,11 @@ export const s15 = {
   emptyMember: 'コーチのコメントを待っています。',
   emptyCoach: '最初のコメントを書きましょう。',
   revoked: 'この共有は取り消されました。',
+  frameAttached: '{sec}秒のコマを添えます',
+  removeFrame: 'コマを外す',
+  /** 書き込みだけのコメントの本文・札 */
+  drawingSaved: '書き込み',
+  openDraw: 'このコマに書き込む',
   draw: {
     open: '書き込む',
     line: '線',
@@ -1143,6 +1219,7 @@ export const s15 = {
 /** S16 設定・同意 */
 export const s16 = {
   title: '設定',
+  loginToShare: 'コーチへの共有とコメントは、48Kテニススクールの会員ログインのあとで使えます。',
   account: {
     heading: 'アカウント',
     loggedInAs: '{name}さん（{kind}）',
@@ -1334,7 +1411,54 @@ export const consent = {
     agree: '保護者として、{child}さんの利用に同意します',
   },
   versionNote: '同意した規約の版と日時を記録します。内容が変わったときは、あらためて同意をお願いします。',
+  /** サーバーが consent_required などを返したとき（共有・送付・コメント）と、同意の設定の読み込み・取り消しの結果 */
+  errors: {
+    required: '共有の前に、同意の設定が必要です。設定の「同意とデータの扱い」を確認してください。',
+    /** {child} はアプリの画面にだけ出す（LINE には出さない） */
+    minorNeedsGuardian:
+      '{child}さんのスイングを共有するには、保護者の方の同意が必要です。設定の「お子さまの設定」から同意できます。',
+    stillsNotAllowed:
+      '「静止画を共有に含める」に同意していないため、静止画は送れません。設定でオンにするか、静止画を外して送ってください。',
+    receiveOff: s13.errors.receiveOff,
+    toSettings: '設定を開く',
+    loadFailed: '同意の設定を読み込めませんでした。ネットにつながっているときに、もう一度開いてください。',
+    revokedShares: '{count}件の共有を取り消しました。コーチからも見えなくなりました。',
+  },
 } as const;
+
+// ───────────────────────────── ログイン・会員一覧・注意事項 ─────────────────────────────
+
+/** コーチの「会員」タブ */
+export const members = {
+  title: '会員',
+  unavailable: '会員の一覧を読み込めませんでした。通信できるときに、もう一度お試しください。',
+} as const;
+
+/** スタッフ（コーチ）のメールログイン画面 */
+export const staffLogin = {
+  title: 'スタッフのログイン',
+} as const;
+
+/** LINE ログインから戻ってきたときの画面 */
+export const auth = {
+  exchanging: 'ログインしています…',
+  failed: 'ログインできませんでした。もう一度お試しください。',
+  /** 接続先（EXPO_PUBLIC_COURTBASE_URL）が無いビルド。利用者向けの文にし、環境変数名は出さない */
+  notConfigured:
+    'このアプリはスクールのサーバーにつながる設定になっていないため、ログインできません。ログインしなくても、スマホの中での解析は使えます。',
+} as const;
+
+/** 設定 → 注意事項・ライセンスの画面 */
+export const legal = {
+  title: '注意事項',
+} as const;
+
+/** ライセンス表記（1行1件）。同梱するライブラリを足したら開発部が追記する */
+export const licenses: readonly string[] = [
+  'MediaPipe（Google）— Apache License 2.0',
+  'React Native・Expo — MIT License',
+  'react-native-svg — MIT License',
+];
 
 /**
  * OS の権限の説明文。
