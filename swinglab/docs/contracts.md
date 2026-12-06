@@ -61,3 +61,18 @@ type PoseTrack = { fps: number; width: number; height: number; frames: PoseFrame
 }
 ```
 判定の結果は `ok`（問題なし）/ `caution`（注意）/ `alert`（要確認）/ `unknown`（測れない・信頼度不足）。
+
+## 6. サーバーAPI（courtbase `/api/swinglab/*`、JSON、ゲート2で固定）
+認証はアプリ用のトークン（`Authorization: Bearer <token>`）。トークンは DB に SHA-256 のみ保存（既存のセッションと同じ考え方）。
+- 会員: `GET /api/swinglab/auth/line/start?redirect=swinglab://auth` → 既存の LINE ログイン → `swinglab://auth?code=<一回限り・5分>` → `POST /api/swinglab/auth/exchange {code}` → `{token, user}`
+- コーチ（スタッフ）: `POST /api/swinglab/auth/staff {email, password}` → `{token, user}`（既存の5回失敗ロックを使う）
+- `GET /api/swinglab/me` → `{ user: { kind: "member"|"staff", id, name }, children?: [{id,name}], coaches?: [{id,name}] }`
+- `POST /api/swinglab/shares` 本文 `{ memberId, coachId?, stroke, hand, view, recordedAt, result /* 解析結果JSON */, track /* 間引いたPoseTrack */, stills: [{ t, jpegBase64 }] /* 最大6枚・各200KB以下 */, note? }` → `{ id }`
+  ※ 動画・音声は受け付けない。会員は自分か家族（保護者→子）の memberId だけ。
+- `GET /api/swinglab/shares?box=inbox|sent|all&status=unread|waiting|all` → 一覧（判定の件数、ストローク、日時、未読）
+- `GET /api/swinglab/shares/:id` → 本体＋コメント＋書き込み
+- `POST /api/swinglab/shares/:id/comments { body, t?, drawing? /* {color:"magenta"|"cyan"|"lime", strokes:[[x,y]...] 正規化座標} */ }`
+- `POST /api/swinglab/shares/:id/read`
+- `DELETE /api/swinglab/shares/:id`（共有した本人・保護者・管理者）／ `DELETE /api/swinglab/me/data`（自分のSwingLabデータを全部消す）
+- 通知: コーチのコメント → 会員（保護者）へ LINE（既存の lineTo/pushLine、名前・判定・数値を載せない）。会員の共有・返信 → コーチへアプリのプッシュ（Expo Push、トークンは `POST /api/swinglab/push-token`）。
+- 保存期間: 最終更新から2年で自動削除（既存の cron に追加）。
