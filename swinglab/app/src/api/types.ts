@@ -120,3 +120,8 @@ export type ApiErrorCode =
   | 'network'
   | 'not_configured'
   | 'server';
+
+/** （想定・契約外）GET /api/swinglab/members：コーチが選べる在籍中（ACTIVE）の会員 */
+export type MembersResponse = {
+  members: { id: string; name: string; junior?: boolean; className?: string | null; myClass?: boolean }[];
+};

@@ -180,11 +180,13 @@ model Member {
   trials       Trial[]
   classWaits   ClassWaitlist[]
 
-  swingTokens   SwingAppToken[]
-  swingCodes    SwingAuthCode[]
-  swingShares   SwingShare[]    @relation("SwingShareOwner")
-  swingShared   SwingShare[]    @relation("SwingShareSharer")
-  swingComments SwingComment[]
+  swingTokens             SwingAppToken[]
+  swingCodes              SwingAuthCode[]
+  swingShares             SwingShare[]    @relation("SwingShareOwner")
+  swingShared             SwingShare[]    @relation("SwingShareSharer")
+  swingComments           SwingComment[]
+  swingConsent            SwingConsent?   @relation("SwingConsentOf")
+  swingConsentsAsGuardian SwingConsent[]  @relation("SwingConsentGuardian")
 }
 
 model MemberSession {
@@ -873,4 +875,22 @@ model SwingPushToken {
   updatedAt DateTime @updatedAt
 
   @@index([staffId])
+}
+
+/// SwingLab の同意（会員ごとに1行。変更の履歴は AuditLog の swinglab.consent.update）
+/// 18歳未満（生年月日から判定。生年月日がなく保護者がひも付いていれば未成年とみなす）は、保護者の同意が必要
+model SwingConsent {
+  id                String    @id @default(cuid())
+  memberId          String    @unique
+  member            Member    @relation("SwingConsentOf", fields: [memberId], references: [id], onDelete: Cascade)
+  termsVersion      String? // 同意した利用規約・プライバシーの版
+  termsAgreedAt     DateTime?
+  receiveFromCoach  Boolean   @default(false) // コーチからの送付を受け取る
+  shareStills       Boolean // 静止画を共有に含める（既定：成人オン・未成年オフ）
+  guardianId        String? // 同意した保護者（未成年のみ）
+  guardian          Member?   @relation("SwingConsentGuardian", fields: [guardianId], references: [id], onDelete: SetNull)
+  guardianConsentAt DateTime?
+  updatedByMemberId String? // 最後に変えた人（本人または保護者）
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }

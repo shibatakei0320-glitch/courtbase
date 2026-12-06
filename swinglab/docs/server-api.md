@@ -114,6 +114,37 @@ contracts.md §6 の実装説明。すべて JSON。認証は `Authorization: Be
 
 `DELETE /api/swinglab/shares/:id/comments/:commentId`（追加）→ 自分のコメントだけ消せる（「削除されました」として残る）。
 
+## 同意（`SwingConsent`、CEO決定）
+会員ごとに1行：規約の版と日時、「コーチからの送付を受け取る」、「静止画を共有に含める」、18歳未満は同意した保護者の会員IDと日時。変更の履歴は操作ログ `swinglab.consent.update`（変えた項目と値）。
+- 18歳未満：生年月日（JST）から判定。生年月日がなく保護者がひも付いていれば未成年とみなす。
+- 記録がないときの既定：受け取りオフ、静止画は成人オン・未成年オフ、保護者の同意なし。
+
+`GET /api/swinglab/me/consent?memberId=<子どものID>`（省略時は自分。家族以外は 404。会員のトークンのみ）
+```json
+{ "consent": { "memberId": "cmx…", "minor": true, "termsVersion": "2026-12", "termsAgreedAt": "…",
+  "receiveFromCoach": false, "shareStills": false,
+  "guardianConsent": { "guardianId": "cmx…", "at": "…" }, "canShare": true, "updatedAt": "…" } }
+```
+`PUT /api/swinglab/me/consent`（送った項目だけ変わる。`termsVersion` を送ると同意日時も記録）
+```json
+{ "memberId": "cmx…", "guardianConsent": true, "termsVersion": "2026-12", "shareStills": false, "receiveFromCoach": true }
+```
+→ `{ consent, revokedShares }`
+- 18歳未満の本人のトークンで変えると `403`（保護者が行う）。
+- `guardianConsent` は保護者が18歳未満の子どもの分にだけ付けられる（それ以外は `400`）。`false` にすると、その子の共有をすべて取り消し（サーバーから削除）、受け取りもオフにする。
+
+強制（エラーは `consent_required`）：
+| 場面 | 条件 | 結果 |
+|---|---|---|
+| 会員の共有作成 | 18歳未満で保護者の同意がない | 403 |
+| 会員の共有作成 | 静止画の共有に同意していないのに `stills` を含む | 400 |
+| コーチ→会員の送付 | 受け取りを許可していない（未成年は保護者の同意も必要） | 403 |
+| コーチ→会員の送付 | その会員が静止画に同意していないのに `stills` を含む | 400 |
+| コーチのコメント | コーチから送った共有で、会員が受け取りを許可していない | 403 |
+
+会員から共有されたものへのコーチの返信は、会員が相談したものなので受け取り設定に関係なく書ける（LINE 通知も届く）。
+`DELETE /me/data` は同意の記録は消さない（同意の証跡として残す）。
+
 ## 通知
 - `POST /api/swinglab/push-token { "token": "ExponentPushToken[…]" }`（コーチのみ。会員は `403`、会員への通知は LINE）。`DELETE` で同じ本文を送ると解除。
 - コーチのコメント／コーチが送った共有 → 会員（本人の LINE、なければ保護者の LINE）へ `pushLine`。文は `app/src/copy/ja.ts` の `line` と同じ（courtbase 側は `src/lib/swinglab/copy.ts` に写してある）。本人に LINE がなく保護者に届くときは「お子さまの」版。名前・判定・数値・部位・画像は載せない。リンクは `<APP_URL>/swinglab/open?s=<id>`（中身を出さない案内ページ。「アプリで開く」は `swinglab://shares/<id>`。ストアのURLは `SWINGLAB_APP_STORE_URL`／`SWINGLAB_GOOGLE_PLAY_URL`）。
@@ -130,8 +161,7 @@ contracts.md §6 の実装説明。すべて JSON。認証は `Authorization: Be
 `/swinglab-shares`（スクールのメニュー「SwingLab共有」）：件数・日時・宛先・コメント数だけの一覧。中身は出さない。管理者は削除できる（操作ログに残る）。スタッフは自分宛て・施設宛て・自分が送ったものだけ。
 
 ## テーブル
-`SwingAppToken`、`SwingAuthCode`、`SwingShare`（持ち主 `memberId`、`sharedByMemberId`、`createdByStaffId`、`coachId`、`toFacility`、条件、`result`/`track` JSON、件数・信頼度、既読・最後の書き込み時刻、LINE 通知の印）、`SwingStill`（JPEG bytea）、`SwingComment`、`SwingPushToken`。マイグレーション `prisma/migrations/20261206090000_swinglab`。
+`SwingAppToken`、`SwingAuthCode`、`SwingShare`（持ち主 `memberId`、`sharedByMemberId`、`createdByStaffId`、`coachId`、`toFacility`、条件、`result`/`track` JSON、件数・信頼度、既読・最後の書き込み時刻、LINE 通知の印）、`SwingStill`（JPEG bytea）、`SwingComment`、`SwingPushToken`、`SwingConsent`。マイグレーション `prisma/migrations/20261206090000_swinglab`、`20261206120000_swinglab_consent`。
 
-## まだ無いもの（contracts.md に無いため未実装）
-- 同意の記録（規約の版・「コーチからの受け取り」・「静止画の共有」・保護者の子ども同意）。いまはコーチ→会員の送付を受け取り設定で止められない。
+## まだ無いもの
 - 静止画の署名付きURL（いまは本体の JSON に base64 で入れて返す）。

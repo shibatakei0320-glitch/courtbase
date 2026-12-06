@@ -5,6 +5,7 @@ import { familyMember } from "@/lib/family";
 import { ApiError, forbidden, handle, json, MAX_BODY_BYTES, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { createShareSchema, listQuerySchema, stripJpegMetadata, summarizeResult } from "@/lib/swinglab/schema";
 import { auditApp, flags, fullName, visibleWhere } from "@/lib/swinglab/shares";
+import { consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,9 @@ export const POST = handle(async (req: Request) => {
     const m = await familyMember(u.member, input.memberId);
     if (!m || m.id !== input.memberId) throw forbidden("ご本人かお子さまの分だけ共有できます");
     if (m.status === "WITHDRAWN") throw forbidden("退会済みの会員は共有できません");
+    const consent = await consentOf(m);
+    if (!consent.canShare) throw consentRequired(403, "18歳未満の方の共有には、保護者の方の同意が必要です");
+    if (input.stills.length && !consent.shareStills) throw consentRequired(400, "静止画の共有に同意していないため、静止画は送れません");
     if (input.coachId) {
       const coach = await db.staff.findFirst({ where: { id: input.coachId, active: true }, select: { id: true } });
       if (!coach) throw new ApiError(400, "invalid_coach", "このコーチには送れません");
@@ -34,8 +38,14 @@ export const POST = handle(async (req: Request) => {
     owner = m;
     data = { sharedByMemberId: u.member.id, coachId: input.coachId ?? null, toFacility: !input.coachId, lastMemberAt: now };
   } else {
-    const m = await db.member.findUnique({ where: { id: input.memberId }, select: { id: true, lastName: true, firstName: true, status: true } });
+    const m = await db.member.findUnique({
+      where: { id: input.memberId },
+      select: { id: true, lastName: true, firstName: true, status: true, birthDate: true, guardianId: true },
+    });
     if (!m || m.status === "WITHDRAWN") throw new ApiError(400, "invalid_member", "この会員には送れません");
+    const consent = await consentOf(m);
+    if (!consent.receiveFromCoach || !consent.canShare) throw consentRequired(403, "会員さんがアプリで受け取りを許可すると送れます");
+    if (input.stills.length && !consent.shareStills) throw consentRequired(400, "この会員さんは静止画の共有に同意していないため、静止画は送れません");
     owner = m;
     data = { createdByStaffId: u.staff.id, coachId: u.staff.id, toFacility: false, lastCoachAt: now, coachReadAt: now };
   }

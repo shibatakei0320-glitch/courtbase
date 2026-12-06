@@ -7,6 +7,7 @@ import type {
   AuthResponse,
   CreateShareRequest,
   CreateShareResponse,
+  MembersResponse,
   MeResponse,
   PostCommentRequest,
   PostCommentResponse,
@@ -121,6 +122,12 @@ export function createApiClient(opts: ApiClientOptions) {
     },
     deleteMyData() {
       return request<unknown>('DELETE', '/api/swinglab/me/data');
+    },
+    /**
+     * （想定・契約外）コーチが解析時に選ぶ会員の一覧。担当クラスの在籍者が先頭。サーバー側に無ければ 404 → 画面は「会員を選ばない」だけになる。
+     */
+    members(q = '') {
+      return request<MembersResponse>('GET', `/api/swinglab/members${q ? `?q=${enc(q)}` : ''}`);
     },
     registerPushToken(token: string) {
       return request<unknown>('POST', '/api/swinglab/push-token', { token });

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { forbidden, handle, json, notFound, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { createCommentSchema } from "@/lib/swinglab/schema";
 import { auditApp, fullName, visibleShareWhere } from "@/lib/swinglab/shares";
+import { consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +19,23 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   const input = await readJson(req, createCommentSchema, 256 * 1024);
   const share = await db.swingShare.findFirst({
     where: await visibleShareWhere(u, id),
-    select: { id: true, memberId: true, coachId: true, toFacility: true, member: { select: { lastName: true, firstName: true } } },
+    select: {
+      id: true,
+      memberId: true,
+      coachId: true,
+      toFacility: true,
+      createdByStaffId: true,
+      member: { select: { id: true, lastName: true, firstName: true, birthDate: true, guardianId: true } },
+    },
   });
   if (!share) throw notFound();
   if (u.kind === "member" && input.drawing) throw forbidden("書き込みはコーチのみです");
+  if (u.kind === "staff" && share.createdByStaffId) {
+    // コーチから送った解析へのコメントは、会員が「コーチからの送付を受け取る」をオンにしているときだけ
+    // （会員から共有されたものへの返信は、会員が相談したものなので受け取り設定に関係なく書ける）
+    const consent = await consentOf(share.member);
+    if (!consent.receiveFromCoach || !consent.canShare) throw consentRequired(403, "会員さんがアプリで受け取りを許可していないため、送れません");
+  }
 
   const now = new Date();
   const [comment] = await db.$transaction([

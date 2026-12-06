@@ -76,3 +76,6 @@ type PoseTrack = { fps: number; width: number; height: number; frames: PoseFrame
 - `DELETE /api/swinglab/shares/:id`（共有した本人・保護者・管理者）／ `DELETE /api/swinglab/me/data`（自分のSwingLabデータを全部消す）
 - 通知: コーチのコメント → 会員（保護者）へ LINE（既存の lineTo/pushLine、名前・判定・数値を載せない）。会員の共有・返信 → コーチへアプリのプッシュ（Expo Push、トークンは `POST /api/swinglab/push-token`）。
 - 保存期間: 最終更新から2年で自動削除（既存の cron に追加）。
+- 同意（CEO決定）: `GET /api/swinglab/me/consent?memberId=`（省略時は自分。保護者は子どもの分も）→ `{ consent: { memberId, minor, termsVersion, termsAgreedAt, receiveFromCoach, shareStills, guardianConsent: {guardianId, at} | null, canShare, updatedAt } }`
+  `PUT /api/swinglab/me/consent { memberId?, termsVersion?, receiveFromCoach?, shareStills?, guardianConsent? }` → `{ consent, revokedShares }`。18歳未満の設定は保護者だけが変えられ、`guardianConsent` は保護者が子どもの分に付ける（false で子どもの共有をすべて取り消す）。記録がないときの既定：受け取りオフ、静止画は成人オン・未成年オフ。
+  強制: 会員の共有で18歳未満かつ保護者の同意なし → 403 `consent_required`、静止画の共有に同意なしで `stills` を含む → 400 `consent_required`。コーチ→会員の送付、およびコーチから送った共有へのコメントは、受け取りを許可していない会員には 403 `consent_required`（会員から共有されたものへの返信は受け取り設定に関係なく書ける）。
