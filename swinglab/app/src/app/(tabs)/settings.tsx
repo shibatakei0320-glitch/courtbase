@@ -13,7 +13,8 @@ import { apiErrorText } from '@/lib/apiErrors';
 import { formatBytes, formatDateTime } from '@/lib/format';
 import { useApp } from '@/state/app';
 import { deleteAllLocal, storageSummary } from '@/storage/analyses';
-import { DEFAULT_CHILD_CONSENT, type ChildConsent } from '@/storage/settings';
+import { TERMS_VERSION } from '@/storage/settings';
+import type { Consent, PutConsentRequest } from '@/api/types';
 import { colors, spacing, typography } from '@/theme';
 
 export default function Settings() {
@@ -21,13 +22,45 @@ export default function Settings() {
   const { settings, updateSettings, me, role, api, token } = app;
   const [summary, setSummary] = useState({ count: 0, bytes: 0 });
   const [busy, setBusy] = useState<string | null>(null);
+  const [consents, setConsents] = useState<Record<string, Consent>>({});
+  const [consentError, setConsentError] = useState(false);
+
+  // 同意はサーバー（SwingConsent）が正。自分と子どもの分を読む
+  useFocusEffect(
+    useCallback(() => {
+      if (role !== 'member') return;
+      let alive = true;
+      const ids = [undefined, ...(me?.children ?? []).map((c) => c.id)];
+      Promise.all(ids.map((mid) => api.getConsent(mid)))
+        .then((rs) => {
+          if (!alive) return;
+          setConsents(Object.fromEntries(rs.map((r) => [r.consent.memberId, r.consent])));
+          setConsentError(false);
+        })
+        .catch(() => alive && setConsentError(true));
+      return () => {
+        alive = false;
+      };
+    }, [api, me, role]),
+  );
+
+  const putConsent = async (memberId: string, patch: Omit<PutConsentRequest, 'memberId'>) => {
+    try {
+      const r = await api.putConsent({ memberId, ...patch });
+      setConsents((c) => ({ ...c, [r.consent.memberId]: r.consent }));
+      if (r.revokedShares) notify(fmt(missing.consent.revokedShares, { count: r.revokedShares }));
+    } catch (e) {
+      notify(apiErrorText(e));
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
       storageSummary().then(setSummary);
-    }, [app.dataVersion]),
+    }, []),
   );
 
+  const self = me ? consents[me.user.id] : undefined;
   const kind =
     role === 'guest'
       ? s16.account.kinds.guest
@@ -41,6 +74,7 @@ export default function Settings() {
     if (!(await confirmAsync(s16.data.deleteLocal, s16.data.deleteLocalConfirm, common.delete, true))) return;
     await deleteAllLocal();
     app.bumpData();
+    setSummary(await storageSummary());
     notify(s16.data.deleted);
   };
   const deleteServer = async (): Promise<boolean> => {
@@ -64,13 +98,13 @@ export default function Settings() {
     if (token) await deleteServer();
     await deleteAllLocal();
     app.bumpData();
+    setSummary(await storageSummary());
     setBusy(null);
     notify(s16.data.deleted);
   };
 
-  const setChild = async (id: string, name: string, patch: Partial<ChildConsent>) => {
-    const cur = settings.children[id] ?? DEFAULT_CHILD_CONSENT;
-    if (patch.use === false && cur.use) {
+  const setChild = async (id: string, name: string, patch: Omit<PutConsentRequest, 'memberId'>) => {
+    if (patch.guardianConsent === false) {
       const ok = await confirmAsync(
         fmt(s16.child.revokeConfirmTitle, { child: name }),
         fmt(s16.child.revokeConfirmBody, { child: name }),
@@ -78,15 +112,9 @@ export default function Settings() {
         true,
       );
       if (!ok) return;
-      // その子の共有をすべて取り消す
-      try {
-        const res = await api.listShares('all', 'all');
-        for (const s of res.shares.filter((x) => x.memberId === id)) await api.deleteShare(s.id);
-      } catch (e) {
-        notify(apiErrorText(e));
-      }
     }
-    await updateSettings({ children: { ...settings.children, [id]: { ...cur, ...patch } } });
+    // 同意するときは規約の版も記録する
+    await putConsent(id, patch.guardianConsent ? { ...patch, termsVersion: TERMS_VERSION } : patch);
   };
 
   return (
@@ -107,11 +135,27 @@ export default function Settings() {
           <Meta>{fmt(s16.consent.termsAgreed, { version: settings.terms.version, date: formatDateTime(settings.terms.at) })}</Meta>
         ) : null}
         <Button kind="link" title={s16.other.disclaimers} onPress={() => router.push('/legal')} />
-        {role !== 'staff' ? (
+        {role === 'member' && me ? (
           <>
-            <ToggleRow label={s16.consent.shareFeature} note={consent.share.body} value={settings.shareFeature} onChange={(v) => updateSettings({ shareFeature: v })} />
-            <ToggleRow label={s16.consent.receiveFromCoach} note={consent.receive.body} value={settings.receiveFromCoach} onChange={(v) => updateSettings({ receiveFromCoach: v })} />
-            <ToggleRow label={s16.consent.includeStills} note={s16.consent.includeStillsNote} value={settings.includeStills} onChange={(v) => updateSettings({ includeStills: v })} />
+            {consentError ? <Notice tone="warn">{missing.consent.loadFailed}</Notice> : null}
+            {self ? (
+              <>
+                <ToggleRow
+                  label={s16.consent.receiveFromCoach}
+                  note={consent.receive.body}
+                  value={self.receiveFromCoach}
+                  disabled={self.minor}
+                  onChange={(v) => putConsent(self.memberId, { receiveFromCoach: v })}
+                />
+                <ToggleRow
+                  label={s16.consent.includeStills}
+                  note={s16.consent.includeStillsNote}
+                  value={self.shareStills}
+                  disabled={self.minor}
+                  onChange={(v) => putConsent(self.memberId, { shareStills: v })}
+                />
+              </>
+            ) : null}
           </>
         ) : null}
       </Card>
@@ -126,13 +170,30 @@ export default function Settings() {
             </Text>
           ))}
           {(me?.children ?? []).map((c) => {
-            const cc = settings.children[c.id] ?? DEFAULT_CHILD_CONSENT;
+            const cc = consents[c.id];
+            const agreed = !!cc?.guardianConsent;
             return (
               <View key={c.id} style={{ gap: spacing.xs, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: spacing.sm }}>
                 <Text style={[typography.subheading, { color: colors.ink }]}>{fmt(common.childSuffix, { name: c.name })}</Text>
-                <ToggleRow label={fmt(s16.child.use, { child: c.name })} value={cc.use} onChange={(v) => setChild(c.id, c.name, { use: v })} />
-                <ToggleRow label={s16.child.receive} value={cc.receive} disabled={!cc.use} onChange={(v) => setChild(c.id, c.name, { receive: v })} />
-                <ToggleRow label={s16.child.stills} value={cc.stills} disabled={!cc.use} onChange={(v) => setChild(c.id, c.name, { stills: v })} />
+                <ToggleRow
+                  label={fmt(s16.child.use, { child: c.name })}
+                  value={agreed}
+                  disabled={!cc}
+                  onChange={(v) => setChild(c.id, c.name, { guardianConsent: v })}
+                />
+                <ToggleRow
+                  label={s16.child.receive}
+                  value={!!cc?.receiveFromCoach}
+                  disabled={!agreed}
+                  onChange={(v) => setChild(c.id, c.name, { receiveFromCoach: v })}
+                />
+                <ToggleRow
+                  label={s16.child.stills}
+                  note={consent.stills.body}
+                  value={!!cc?.shareStills}
+                  disabled={!agreed}
+                  onChange={(v) => setChild(c.id, c.name, { shareStills: v })}
+                />
               </View>
             );
           })}

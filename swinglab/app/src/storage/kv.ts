@@ -115,3 +115,13 @@ export function wipeAnalysesStorage(): void {
   const c = new Directory(Paths.document, 'swinglab-clips');
   if (c.exists) c.delete();
 }
+
+/** ファイルを base64 で読む（静止画の送信用）。読めなければ null */
+export async function readBase64(uri: string): Promise<string | null> {
+  if (isWeb) return null;
+  try {
+    return await new File(uri).base64();
+  } catch {
+    return null;
+  }
+}

@@ -22,6 +22,9 @@ import { colors, radius, spacing, typography } from '@/theme';
 
 type Step = 'prepare' | 'pose' | 'metrics' | 'rules';
 
+/** 戻る操作の確認に使う分だけの型（expo-router の useNavigation は画面ごとの型を持たない） */
+type BeforeRemoveNav = { addListener: (ev: 'beforeRemove', cb: (e: { preventDefault: () => void }) => void) => () => void };
+
 export default function Analyzing() {
   const { draft, role, bumpData, setDraft } = useApp();
   const pose = useRef<PoseEstimatorHandle>(null);
@@ -35,6 +38,10 @@ export default function Analyzing() {
   const clip = useRef<string | null>(null);
   const t0 = useRef(0);
   const [running, setRunning] = useState(true);
+  // 戻る操作で離れるときは確認（解析が終わって結果へ移るときは止めない）
+  const navigation = useNavigation() as unknown as BeforeRemoveNav;
+  const guard = useRef(true);
+  const cancelRef = useRef<() => Promise<void>>(async () => undefined);
 
   const run = useCallback(async () => {
     if (!draft?.conditions || !pose.current) return;
@@ -113,18 +120,17 @@ export default function Analyzing() {
     router.back();
   };
 
-  // 戻る操作で離れるときは確認（解析が終わって結果へ移るときは止めない）
-  const navigation = useNavigation();
-  const guard = useRef(true);
-  guard.current = running && !error;
+  useEffect(() => {
+    guard.current = running && !error;
+    cancelRef.current = cancel;
+  });
   useEffect(() => {
     const sub = navigation.addListener('beforeRemove', (e) => {
       if (!guard.current) return;
       e.preventDefault();
-      void cancel();
+      void cancelRef.current();
     });
     return sub;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigation]);
 
   const onProgress = (done: number, total: number) => {

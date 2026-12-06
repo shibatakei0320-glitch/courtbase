@@ -2,15 +2,18 @@
  * 下部タブ（product-spec 3.3）。会員・保護者・ログインなし＝ホーム／解析する／やりとり／設定。コーチ＝受信／解析する／会員／設定。
  */
 import { Tabs } from 'expo-router/js-tabs';
+import type { ColorValue } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icons';
 import { tabs } from '@/copy/ja';
 import { useApp } from '@/state/app';
 import { colors } from '@/theme';
 
-const icon =
-  (name: IconName) =>
-  ({ color }: { color: string }) => <Icon name={name} color={color} />;
+function icon(name: IconName) {
+  return function TabIcon({ color }: { color: ColorValue | null | undefined }) {
+    return <Icon name={name} color={String(color ?? '')} />;
+  };
+}
 
 export default function TabsLayout() {
   const { role } = useApp();

@@ -17,7 +17,6 @@ import {
   fmt,
   guide,
   handLabel,
-  metricDisplay,
   rules as ruleCopy,
   strokeLabel,
   verdictLabel,
@@ -27,6 +26,7 @@ import { missing } from '@/copy/missing';
 import { formatClock, formatMonthDay } from '@/lib/format';
 import {
   displayLevel,
+  displayOf,
   guideText,
   judgementText,
   juniorNoteFor,
@@ -149,7 +149,7 @@ export function PriorityList({
 export function ValueMeter({ j }: { j: RuleJudgement }) {
   const [w, setW] = useState(0);
   const m = meterModel(j);
-  const unit = metricDisplay[j.metric]?.unit ?? '';
+  const unit = displayOf(j.metric)?.unit ?? '';
   const H = 14;
   const pinX = m.value != null ? meterPos(m, m.value) * w : null;
   return (
@@ -186,7 +186,7 @@ export function ValueMeter({ j }: { j: RuleJudgement }) {
               fill={colors.inkMuted}
               textAnchor={i === 0 ? 'start' : i === m.ticks.length - 1 ? 'end' : 'middle'}
             >
-              {`${Number(t.toFixed(metricDisplay[j.metric]?.decimals ?? 0))}${unit === '°' ? '°' : ''}`}
+              {`${Number(t.toFixed(displayOf(j.metric)?.decimals ?? 0))}${unit === '°' ? '°' : ''}`}
             </SvgText>
           ))}
           {pinX != null ? (

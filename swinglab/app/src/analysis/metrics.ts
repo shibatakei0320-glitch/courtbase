@@ -15,12 +15,14 @@ import {
   argMax,
   argMin,
   clamp,
+  cross3,
   cross2,
   dot2,
   dot3,
   isFinite2,
   isFinite3,
   len2,
+  len3,
   median,
   mid2,
   norm2,
@@ -62,6 +64,8 @@ export const METRIC_UNITS: Record<MetricId, MetricUnit> = {
   pose_confidence: 'score',
   wrist_flexion_at_impact: 'deg',
   trunk_peak_to_impact_ms: 'ms',
+  trunk_extension_world_max: 'deg',
+  trunk_lateral_tilt_world_max: 'deg',
 };
 
 /** 値の出どころによる信頼度の係数 */
@@ -226,6 +230,45 @@ export function computeMetrics(
       factor: hx !== 0 ? SOURCE_FACTOR.preferred2d : 0,
       details: { hittingDirectionX: hx },
     });
+  }
+
+  // ---- 体幹（ワールド座標・体の向き基準。研究部の提案指標。撮影方向によらない） ----
+  {
+    const wt = worldTrunkAngles(p, winStart, imp);
+    if (!wt) {
+      out.trunk_extension_world_max = unknown('trunk_extension_world_max', 'no_world_landmarks');
+      out.trunk_lateral_tilt_world_max = unknown('trunk_lateral_tilt_world_max', 'no_world_landmarks');
+    } else {
+      const r1 = (v: number) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
+      const ke = argMax(wt.ext, winStart, imp);
+      out.trunk_extension_world_max =
+        ke < 0
+          ? unknown('trunk_extension_world_max', 'missing_landmarks')
+          : measured(ctx, 'trunk_extension_world_max', wt.ext[ke], {
+              source: 'world',
+              frame: ke,
+              joints: trunkJoints,
+              factor: SOURCE_FACTOR.world,
+              details: { atTrophy: r1(wt.ext[phases.loadingEndFrame]), atImpact: r1(wt.ext[imp]) },
+            });
+      const absLat = wt.lat.map((v) => Math.abs(v));
+      const kl = argMax(absLat, winStart, imp);
+      // 右肩の側へ傾けば正 → 右利きなら利き手側
+      const domSign = cond.hand === 'right' ? 1 : -1;
+      out.trunk_lateral_tilt_world_max =
+        kl < 0
+          ? unknown('trunk_lateral_tilt_world_max', 'missing_landmarks')
+          : measured(ctx, 'trunk_lateral_tilt_world_max', absLat[kl], {
+              source: 'world',
+              frame: kl,
+              joints: trunkJoints,
+              factor: SOURCE_FACTOR.world,
+              details: {
+                side: Math.sign(wt.lat[kl]) === domSign ? 'dominant' : Math.sign(wt.lat[kl]) === 0 ? 'none' : 'non_dominant',
+                signed: r1(wt.lat[kl]),
+              },
+            });
+    }
   }
 
   // ---- 肩 ----
@@ -413,6 +456,41 @@ function bodyRelativeTrunk(p: PreparedTrack, start: number, end: number): Record
     lat = Math.max(lat, Math.abs(Math.atan2(dot3(s, lh), dot3(s, up)) * RAD));
   }
   return { worldLateralTiltMax: Number.isFinite(lat) ? Math.round(lat * 10) / 10 : null };
+}
+
+/**
+ * 研究部の提案指標 trunk_extension_world_max / trunk_lateral_tilt_world_max（rules.json 1.1.0 metrics）。
+ * ワールド座標（y は下向き）で s＝正規化(両肩中点−両腰中点)、l＝右肩−左肩の水平成分（正規化）、up＝(0,−1,0)、
+ * 前 f＝正規化(up × l)。反り ext＝atan2(−(s·f), s·up)、横の傾き lat＝atan2(s·l, s·up)（deg）。
+ * l の水平成分が肩幅の30%未満のコマ、肩・腰4点のどれかが欠けたコマは NaN（除外）。
+ */
+export function worldTrunkAngles(
+  p: Pick<PreparedTrack, 'n' | 'worldAvailable' | 'world' | 'detected' | 'missing'>,
+  start: number,
+  end: number,
+): { ext: number[]; lat: number[] } | null {
+  if (!p.worldAvailable || !p.world) return null;
+  const ext = new Array<number>(p.n).fill(NaN);
+  const lat = new Array<number>(p.n).fill(NaN);
+  const up = { x: 0, y: -1, z: 0 };
+  for (let i = Math.max(0, start); i <= Math.min(p.n - 1, end); i++) {
+    const w = p.world[i];
+    if (!w || !p.detected[i]) continue;
+    if ([LM.leftShoulder, LM.rightShoulder, LM.leftHip, LM.rightHip].some((k) => p.missing[i]?.[k])) continue;
+    const pts = [w[LM.leftShoulder], w[LM.rightShoulder], w[LM.leftHip], w[LM.rightHip]];
+    if (pts.some((q) => !q || !isFinite3(q))) continue;
+    const l = sub3(w[LM.rightShoulder], w[LM.leftShoulder]);
+    const width = len3(l);
+    const lhRaw = { x: l.x, y: 0, z: l.z };
+    if (!(width > 0) || len3(lhRaw) < 0.3 * width) continue;
+    const lh = norm3(lhRaw);
+    const s = norm3(sub3(mid3w(w, LM.leftShoulder, LM.rightShoulder), mid3w(w, LM.leftHip, LM.rightHip)));
+    if (!isFinite3(s)) continue;
+    const f = norm3(cross3(up, lh));
+    ext[i] = Math.atan2(-dot3(s, f), dot3(s, up)) * RAD;
+    lat[i] = Math.atan2(dot3(s, lh), dot3(s, up)) * RAD;
+  }
+  return { ext, lat };
 }
 
 function mid3w(w: { x: number; y: number; z: number }[], a: number, b: number) {

@@ -13,7 +13,7 @@ export function loginErrorText(e: unknown): string {
       return s01.errors.withdrawn;
     case 'locked':
       return fmt(s01.errors.locked, { time: e.until ? formatDateTime(e.until) : '' });
-    case 'bad_credentials':
+    case 'invalid_credentials':
     case 'unauthorized':
       return s01.errors.badCredentials;
     case 'must_change_password':
@@ -32,6 +32,10 @@ export function apiErrorText(e: unknown): string {
     if (e.code === 'network') return common.networkError;
     if (e.code === 'unauthorized') return s01.errors.sessionExpired;
     if (e.code === 'not_configured') return missing.auth.notConfigured;
+    if (e.code === 'consent_required') return missing.consent.required;
+    if (e.code === 'too_large') return missing.s13.tooLarge;
+    // サーバーの message は画面に出せる日本語（server-api.md）
+    if (e.status > 0 && e.message && e.message !== e.code) return e.message;
   }
   return common.networkError;
 }

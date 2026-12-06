@@ -73,6 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [signOutLocal],
   );
 
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -89,7 +90,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   const updateSettings = useCallback(async (patch: Partial<Settings>) => {
     const next: Settings = { ...settingsRef.current, ...patch };
     settingsRef.current = next;
@@ -109,7 +109,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [api, token, updateSettings]);
 
   useEffect(() => {
-    if (token) void refreshMe();
+    if (token) void Promise.resolve().then(refreshMe);
   }, [token, refreshMe]);
 
   const signIn = useCallback(async (t: string) => {

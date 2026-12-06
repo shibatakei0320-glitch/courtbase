@@ -1,5 +1,5 @@
 /** 送信待ちの共有を送り直す（通信が戻ったとき・ホームを開いたとき） */
-import type { ApiClient } from '@/api/client';
+import { ApiError, type ApiClient } from '@/api/client';
 import type { CreateShareRequest } from '@/api/types';
 import { addShareToRecord, listOutbox, removeOutbox } from '@/storage/analyses';
 
@@ -16,8 +16,10 @@ export async function flushOutbox(app: { api: ApiClient; token: string | null; b
         await addShareToRecord(item.recordId, { id: res.id, at: new Date().toISOString() });
         await removeOutbox(item.id);
         sent++;
-      } catch {
-        break; // まだつながらない
+      } catch (e) {
+        // まだつながらない → 次の機会に。同意が無い・中身が不正などは送り直しても通らないので捨てる
+        if (!(e instanceof ApiError) || e.code === 'network' || e.status >= 500) break;
+        await removeOutbox(item.id);
       }
     }
   } finally {

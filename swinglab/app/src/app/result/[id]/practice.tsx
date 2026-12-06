@@ -25,7 +25,7 @@ export default function Practice() {
     let alive = true;
     api
       .getShare(shareId)
-      .then((r) => alive && setCoachComments(r.comments.filter((c) => c.author.kind === 'staff' && !c.deleted)))
+      .then((r) => alive && setCoachComments(r.comments.filter((c) => c.author?.kind === 'staff' && !c.deleted && !!c.body)))
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -99,7 +99,7 @@ export default function Practice() {
             <Text style={[typography.heading, { color: colors.coach }]}>{s11.coachComment}</Text>
             {coachComments.map((c) => (
               <View key={c.id} style={{ backgroundColor: colors.coachTint, borderRadius: radius.md, padding: spacing.md }}>
-                <Meta>{c.author.name}</Meta>
+                <Meta>{c.author?.name ?? ''}</Meta>
                 <Body>{c.body}</Body>
               </View>
             ))}

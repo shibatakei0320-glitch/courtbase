@@ -41,7 +41,12 @@ export const CATALOG_METRIC_IDS = [
 export type CatalogMetricId = (typeof CATALOG_METRIC_IDS)[number];
 
 /** rules.json で研究部が "proposed" として足した指標のうち、エンジンが計算できるもの */
-export const PROPOSED_METRIC_IDS = ['wrist_flexion_at_impact', 'trunk_peak_to_impact_ms'] as const;
+export const PROPOSED_METRIC_IDS = [
+  'wrist_flexion_at_impact',
+  'trunk_peak_to_impact_ms',
+  'trunk_extension_world_max',
+  'trunk_lateral_tilt_world_max',
+] as const;
 export type ProposedMetricId = (typeof PROPOSED_METRIC_IDS)[number];
 
 export type MetricId = CatalogMetricId | ProposedMetricId;
@@ -127,6 +132,11 @@ export type Rule = {
   aggregate?: 'min' | 'max' | 'mean';
   /** （任意・エンジン側の拡張）配列の指標の何番目を使うか（0始まり）。aggregate より優先。 */
   index?: number;
+  /**
+   * 研究部が判定を止めているルール（rules.json 1.1.0〜）。あるときは撮影方向に関係なく
+   * reason: 'not_implemented'（判定停止中）にする。plannedMetric などは再開時の予定。
+   */
+  suspended?: { reason: string; plannedMetric?: string; plannedViews?: View[]; plannedMinConfidence?: number };
   [key: string]: unknown;
 };
 

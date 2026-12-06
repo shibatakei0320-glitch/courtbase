@@ -7,14 +7,17 @@ import type {
   AuthResponse,
   CreateShareRequest,
   CreateShareResponse,
+  ConsentResponse,
   MembersResponse,
   MeResponse,
   PostCommentRequest,
   PostCommentResponse,
+  PutConsentRequest,
+  PutConsentResponse,
   ShareBox,
-  ShareDetailResponse,
+  ShareDetail,
+  ShareListQuery,
   ShareListResponse,
-  ShareStatusFilter,
 } from './types';
 
 export class ApiError extends Error {
@@ -38,11 +41,11 @@ export type ApiClientOptions = {
 };
 
 const STATUS_CODE: Record<number, ApiErrorCode> = {
-  400: 'invalid',
+  400: 'invalid_input',
   401: 'unauthorized',
   403: 'forbidden',
   404: 'not_found',
-  422: 'invalid',
+  413: 'too_large',
   423: 'locked',
 };
 
@@ -78,10 +81,11 @@ export function createApiClient(opts: ApiClientOptions) {
       }
     }
     if (!res.ok) {
-      const err = (json ?? {}) as { error?: string; message?: string; until?: string };
-      const code = (err.error as ApiErrorCode | undefined) ?? STATUS_CODE[res.status] ?? 'server';
-      if (res.status === 401) opts.onUnauthorized?.();
-      throw new ApiError(code, res.status, err.message, err.until);
+      const err = (json ?? {}) as { error?: string; message?: string; lockedUntil?: string; until?: string };
+      const code = (err.error as ApiErrorCode | undefined) ?? STATUS_CODE[res.status] ?? 'server_error';
+      // ログイン失敗（invalid_credentials）の 401 はトークン失効ではない
+      if (res.status === 401 && code === 'unauthorized') opts.onUnauthorized?.();
+      throw new ApiError(code, res.status, err.message, err.lockedUntil ?? err.until);
     }
     return json as T;
   }
@@ -105,20 +109,37 @@ export function createApiClient(opts: ApiClientOptions) {
     createShare(body: CreateShareRequest) {
       return request<CreateShareResponse>('POST', '/api/swinglab/shares', body);
     },
-    listShares(box: ShareBox, status: ShareStatusFilter = 'all') {
-      return request<ShareListResponse>('GET', `/api/swinglab/shares?box=${enc(box)}&status=${enc(status)}`);
+    listShares(box: ShareBox, q: ShareListQuery = {}) {
+      const params = [`box=${enc(box)}`, `status=${enc(q.status ?? 'all')}`];
+      if (q.memberId) params.push(`memberId=${enc(q.memberId)}`);
+      if (q.stroke) params.push(`stroke=${enc(q.stroke)}`);
+      if (q.limit) params.push(`limit=${q.limit}`);
+      if (q.before) params.push(`before=${enc(q.before)}`);
+      return request<ShareListResponse>('GET', `/api/swinglab/shares?${params.join('&')}`);
     },
     getShare(id: string) {
-      return request<ShareDetailResponse>('GET', `/api/swinglab/shares/${enc(id)}`);
+      return request<ShareDetail>('GET', `/api/swinglab/shares/${enc(id)}`);
     },
     postComment(id: string, body: PostCommentRequest) {
       return request<PostCommentResponse>('POST', `/api/swinglab/shares/${enc(id)}/comments`, body);
+    },
+    deleteComment(id: string, commentId: string) {
+      return request<unknown>('DELETE', `/api/swinglab/shares/${enc(id)}/comments/${enc(commentId)}`);
     },
     markRead(id: string) {
       return request<unknown>('POST', `/api/swinglab/shares/${enc(id)}/read`, {});
     },
     deleteShare(id: string) {
       return request<unknown>('DELETE', `/api/swinglab/shares/${enc(id)}`);
+    },
+    logout(pushToken?: string) {
+      return request<unknown>('POST', '/api/swinglab/auth/logout', pushToken ? { pushToken } : {});
+    },
+    getConsent(memberId?: string) {
+      return request<ConsentResponse>('GET', `/api/swinglab/me/consent${memberId ? `?memberId=${enc(memberId)}` : ''}`);
+    },
+    putConsent(body: PutConsentRequest) {
+      return request<PutConsentResponse>('PUT', '/api/swinglab/me/consent', body);
     },
     deleteMyData() {
       return request<unknown>('DELETE', '/api/swinglab/me/data');
@@ -139,6 +160,15 @@ export type ApiClient = ReturnType<typeof createApiClient>;
 
 /** swinglab://auth?code=... から code を取り出す */
 export function codeFromRedirect(url: string): string | null {
-  const m = url.match(/[?&]code=([^&#]+)/);
+  return queryParam(url, 'code');
+}
+
+/** swinglab://auth?error=not_member など（LINE ログインの失敗） */
+export function errorFromRedirect(url: string): string | null {
+  return queryParam(url, 'error');
+}
+
+function queryParam(url: string, key: string): string | null {
+  const m = url.match(new RegExp(`[?&]${key}=([^&#]+)`));
   return m ? decodeURIComponent(m[1]) : null;
 }

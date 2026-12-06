@@ -10,6 +10,7 @@ import { TrimBar } from '@/components/trimBar';
 import { fmt, permissions, s04 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { defaultTrim, TRIM_MAX_SEC, trimValid, type Trim } from '@/lib/trim';
+import { seekTo } from '@/lib/player';
 import { useApp } from '@/state/app';
 import { colors, radius } from '@/theme';
 
@@ -70,12 +71,8 @@ export default function ImportScreen() {
   };
 
   const seek = (sec: number) => {
-    try {
-      player.pause();
-      player.currentTime = sec;
-    } catch {
-      // 読み込み前
-    }
+    player.pause();
+    seekTo(player, sec);
   };
   const playRange = () => {
     seek(trim.start);

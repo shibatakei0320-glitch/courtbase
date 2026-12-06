@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { codeFromRedirect } from '@/api/client';
+import { ApiError, codeFromRedirect, errorFromRedirect } from '@/api/client';
+import type { ApiErrorCode } from '@/api/types';
 import { Body, Button, Card, CheckRow, H1, Meta, Notice, Screen } from '@/components/ui';
 import { consent, disclaimers, s01 } from '@/copy/ja';
 import { loginErrorText } from '@/lib/apiErrors';
@@ -29,11 +30,15 @@ export default function Welcome() {
     try {
       const res = await WebBrowser.openAuthSessionAsync(api.lineStartUrl('swinglab://auth'), 'swinglab://auth');
       if (res.type !== 'success') return;
+      const err = errorFromRedirect(res.url);
+      if (err) throw new ApiError(err as ApiErrorCode, 400);
       const code = codeFromRedirect(res.url);
       if (!code) throw new Error('no code');
       const auth = await api.exchangeCode(code);
       await signIn(auth.token);
       await agree('member');
+      // 規約の版と日時をサーバーにも記録する（同意の証跡）
+      await api.putConsent({ termsVersion: TERMS_VERSION }).catch(() => undefined);
       router.replace('/home');
     } catch (e) {
       setError(loginErrorText(e));

@@ -106,6 +106,8 @@ export function judgeRule(
     appThresholdRationale: rule.appThresholdRationale ?? '',
     coachingCue: rule.coachingCue ?? '',
   };
+  // 判定停止中のルールは、撮影方向の問題ではないので view_not_supported にしない
+  if (rule.suspended) return { ...base, reason: 'not_implemented' };
   if (!rule.views.includes(cond.view)) return { ...base, reason: 'view_not_supported' };
   if (!m) return { ...base, reason: 'not_implemented' };
   if (m.status !== 'measured' || m.value == null) return { ...base, reason: m.reason ?? 'missing_landmarks' };

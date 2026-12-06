@@ -11,7 +11,7 @@ import { listAnalyses } from '@/storage/analyses';
 import type { AnalysisMeta } from '@/storage/types';
 
 export default function Members() {
-  const { dataVersion, bumpData } = useApp();
+  const { bumpData } = useApp();
   const [list, setList] = useState<AnalysisMeta[]>([]);
   useFocusEffect(
     useCallback(() => {
@@ -20,7 +20,7 @@ export default function Members() {
       return () => {
         alive = false;
       };
-    }, [dataVersion]),
+    }, []),
   );
   const shown = listForProfile(list, 'all');
   return (
@@ -34,7 +34,10 @@ export default function Members() {
         </Card>
       ) : null}
       {shown.map((m) => (
-        <AnalysisRow key={m.id} meta={m} showDaysLeft={m.subject.kind === 'member'} onDeleted={bumpData} />
+        <AnalysisRow key={m.id} meta={m} showDaysLeft={m.subject.kind === 'member'} onDeleted={() => {
+            bumpData();
+            void listAnalyses().then(setList);
+          }} />
       ))}
     </Screen>
   );

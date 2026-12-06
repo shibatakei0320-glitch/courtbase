@@ -1,6 +1,6 @@
 /** S04 切り出し範囲のつまみ（開始・終了）。つまみはドラッグ、またはコマ単位のボタンで動かす。 */
-import { useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { fmt, s04 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
@@ -26,32 +26,21 @@ export function TrimBar({
 }) {
   const [w, setW] = useState(0);
   const [active, setActive] = useState<'start' | 'end'>('start');
-  const state = useRef({ trim, w, duration, onChange, onSeek, handle: 'start' as 'start' | 'end', x0: 0 });
-  state.current = { ...state.current, trim, w, duration, onChange, onSeek };
-
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e) => {
-        const s = state.current;
-        const x = e.nativeEvent.locationX;
-        const sx = (s.trim.start / s.duration) * s.w;
-        const ex = (s.trim.end / s.duration) * s.w;
-        s.handle = Math.abs(x - sx) <= Math.abs(x - ex) ? 'start' : 'end';
-        s.x0 = s.handle === 'start' ? sx : ex;
-        setActive(s.handle);
-      },
-      onPanResponderMove: (_e, g) => {
-        const s = state.current;
-        if (!s.w) return;
-        const t = ((s.x0 + g.dx) / s.w) * s.duration;
-        const next = moveTrim(s.trim, s.handle, t, s.duration);
-        s.onChange(next);
-        s.onSeek(s.handle === 'start' ? next.start : next.end);
-      },
-    }),
-  ).current;
+  // ドラッグ：触れた位置に近い方のつまみを、指の位置へ動かす（子の View は pointerEvents="none" なので locationX は帯の中の位置）
+  const dragTo = (x: number, handle: 'start' | 'end') => {
+    if (!w || !duration) return;
+    const next = moveTrim(trim, handle, (x / w) * duration, duration);
+    onChange(next);
+    onSeek(handle === 'start' ? next.start : next.end);
+  };
+  const grant = (e: GestureResponderEvent) => {
+    const x = e.nativeEvent.locationX;
+    const sx0 = duration ? (trim.start / duration) * w : 0;
+    const ex0 = duration ? (trim.end / duration) * w : 0;
+    const handle = Math.abs(x - sx0) <= Math.abs(x - ex0) ? 'start' : 'end';
+    setActive(handle);
+    dragTo(x, handle);
+  };
 
   const step = (dir: 1 | -1) => {
     const cur = active === 'start' ? trim.start : trim.end;
@@ -64,7 +53,12 @@ export function TrimBar({
   const ex = duration ? (trim.end / duration) * w : 0;
   return (
     <View style={{ gap: spacing.sm }}>
-      <View style={st.track} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}>
+      <View style={st.track} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderGrant={grant}
+        onResponderMove={(e) => dragTo(e.nativeEvent.locationX, active)}
+      >
         <View style={[st.range, { left: sx, width: Math.max(2, ex - sx) }]} pointerEvents="none" />
         <View style={[st.handle, { left: sx - 14 }, active === 'start' && st.handleOn]} pointerEvents="none" />
         <View style={[st.handle, { left: ex - 14 }, active === 'end' && st.handleOn]} pointerEvents="none" />

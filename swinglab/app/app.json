@@ -35,7 +35,15 @@
       ],
       "expo-asset",
       "expo-video",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

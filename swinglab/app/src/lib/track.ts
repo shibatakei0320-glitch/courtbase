@@ -40,7 +40,8 @@ export function thinTrack(
   track: PoseTrack,
   opts: { maxFrames?: number; decimals?: number; keepWorld?: boolean } = {},
 ): PoseTrack {
-  const maxFrames = opts.maxFrames ?? 240;
+  // サーバーの上限は900コマ。結果のコマ番号（keyFrames・phases）をそのまま使えるよう、上限内なら間引かない
+  const maxFrames = opts.maxFrames ?? 900;
   const d = opts.decimals ?? 3;
   const step = Math.max(1, Math.ceil(track.frames.length / maxFrames));
   const frames = track.frames.filter((_, i) => i % step === 0).map((f) => roundFrame(f, d, !!opts.keepWorld));

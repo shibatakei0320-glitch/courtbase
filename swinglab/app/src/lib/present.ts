@@ -20,13 +20,13 @@ import {
   fmt,
   guide as guideCopy,
   metricDisplay,
-  metricVars,
   rules as ruleCopy,
   unknownReason,
   unknownReasonText,
   viewShortLabel,
   type UnknownReasonCode,
 } from '../copy/ja';
+import { missing } from '../copy/missing';
 import type { Subject } from '../storage/types';
 
 /** 画面上の判定。信頼度「低」の要確認・注意は「参考」に弱める（product-spec §6.1） */
@@ -115,6 +115,18 @@ export function ruleTitle(ruleId: string): string {
   return ruleCopy[ruleId]?.title ?? ruleId;
 }
 
+/** 指標の表示の仕方（ja.ts → 無ければ missing.ts の仮置き） */
+export function displayOf(metric: string) {
+  return metricDisplay[metric] ?? missing.metricDisplay[metric];
+}
+
+/** ja.ts の metricVars と同じ整え方（仮置きの指標にも対応） */
+export function metricVars(metric: string, value: number): { value: string; unit: string } {
+  const d = displayOf(metric);
+  if (!d) return { value: String(value), unit: '' };
+  return { value: (value * d.scale).toFixed(d.decimals), unit: d.unit };
+}
+
 /** 表示用の値（metricVars と同じ整え方）。値がないときは null */
 export function valueVars(metric: string, value: number | null | undefined): { value: string; unit: string } | null {
   if (value == null || !Number.isFinite(value)) return null;
@@ -154,6 +166,7 @@ export function unknownText(
   rules: Pick<RulesFile, 'rules'>,
 ): string {
   const reason = (j.reason ?? 'missing_landmarks') as UnknownReasonCode;
+  if (reason === 'not_implemented' && rules.rules.find((r) => r.id === j.ruleId)?.suspended) return missing.suspended;
   if (reason === 'view_not_supported') {
     const rule = rules.rules.find((r) => r.id === j.ruleId);
     const views = (rule?.views ?? []).map((v) => viewShortLabel[v]).join(unknownReason.viewsJoiner);
@@ -188,7 +201,7 @@ export type MeterModel = {
 
 /** メーターの区間。表示の単位（％など）にそろえる。 */
 export function meterModel(j: Pick<RuleJudgement, 'metric' | 'direction' | 'caution' | 'alert' | 'value'>): MeterModel {
-  const scale = metricDisplay[j.metric]?.scale ?? 1;
+  const scale = displayOf(j.metric)?.scale ?? 1;
   const c = j.caution * scale;
   const a = j.alert * scale;
   const v = j.value == null ? null : j.value * scale;
@@ -242,7 +255,7 @@ export function coverageItems(list: Rule[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const r of list) {
-    const label = metricDisplay[r.metric]?.label ?? r.metric;
+    const label = displayOf(r.metric)?.label ?? r.metric;
     if (seen.has(label)) continue;
     seen.add(label);
     out.push(label);

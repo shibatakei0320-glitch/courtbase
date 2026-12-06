@@ -29,10 +29,10 @@ export function ShareList({ box, coach }: { box: ShareBox; coach: boolean }) {
     if (cached) setList((cur) => cur ?? cached);
     if (!token) return;
     try {
-      const res = await api.listShares(box, 'all');
-      setList(res.shares);
+      const res = await api.listShares(box);
+      setList(res.items);
       setOffline(false);
-      await writeJson(cacheKey, res.shares);
+      await writeJson(cacheKey, res.items);
     } catch {
       setOffline(true);
       setList((cur) => cur ?? []);
@@ -110,7 +110,7 @@ function ShareRow({ item, coach }: { item: ShareListItem; coach: boolean }) {
   const name = item.guardianName
     ? fmt(common.guardianOf, { child: item.memberName, guardian: item.guardianName })
     : item.memberName;
-  const low = item.confidenceLevel === 'low';
+  const low = item.confidence === 'low';
   return (
     <Pressable
       accessibilityRole="button"
@@ -128,8 +128,8 @@ function ShareRow({ item, coach }: { item: ShareListItem; coach: boolean }) {
                 <Text style={[typography.tag, { color: '#FFFFFF' }]}>NEW</Text>
               </View>
             ) : null}
-            <Text style={[typography.subheading, { color: colors.ink }]}>{coach ? name : (item.coachName ?? '')}</Text>
-            {item.junior ? (
+            <Text style={[typography.subheading, { color: colors.ink }]}>{coach ? name : (item.coach?.name ?? (item.toFacility ? missing.s13.toFacility : name))}</Text>
+            {item.guardianName ? (
               <View style={st.juniorTag}>
                 <Text style={[typography.tag, { color: colors.ink2 }]}>{common.juniorTag}</Text>
               </View>
@@ -144,27 +144,22 @@ function ShareRow({ item, coach }: { item: ShareListItem; coach: boolean }) {
         </View>
         <Meta>
           {strokeLabel[item.stroke]}
-          {item.className ? `・${item.className}` : ''}
         </Meta>
         <View style={ui.wrap}>
           {item.counts.alert ? <VerdictBadge level={low ? 'reference' : 'alert'} count={item.counts.alert} small /> : null}
           {item.counts.caution ? <VerdictBadge level={low ? 'reference' : 'caution'} count={item.counts.caution} small /> : null}
-          {!item.counts.alert && !item.counts.caution && item.counts.unknown ? (
-            <VerdictBadge level="unknown" count={item.counts.unknown} small />
-          ) : null}
-          {!item.counts.alert && !item.counts.caution && item.counts.ok ? <VerdictBadge level="ok" count={item.counts.ok} small /> : null}
-          {item.confidenceLevel ? (
-            <Text style={[typography.label, { color: colors.ink2, alignSelf: 'center' }]}>{confidenceLabel[item.confidenceLevel]}</Text>
+          {item.confidence ? (
+            <Text style={[typography.label, { color: colors.ink2, alignSelf: 'center' }]}>{confidenceLabel[item.confidence]}</Text>
           ) : null}
         </View>
         {item.lastComment ? (
           <Text numberOfLines={1} style={[typography.bodySmall, { color: colors.ink2 }]}>
-            {item.lastComment.authorKind === 'guardian'
-              ? fmt(missing.s14.lastFrom, { who: s15.guardianBadge })
-              : item.lastComment.authorKind === 'staff'
-                ? fmt(missing.s14.lastFrom, { who: s15.coachBadge })
+            {item.lastComment.by === 'staff'
+              ? fmt(missing.s14.lastFrom, { who: s15.coachBadge })
+              : item.guardianName
+                ? fmt(missing.s14.lastFrom, { who: s15.guardianBadge })
                 : ''}
-            「{item.lastComment.body}」
+            「{item.lastComment.excerpt}」
           </Text>
         ) : null}
       </View>

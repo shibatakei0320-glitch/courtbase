@@ -5,16 +5,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
+import { ApiError } from '@/api/client';
+import type { ApiErrorCode } from '@/api/types';
 import { Button, Loading, Notice, Screen } from '@/components/ui';
+import { common } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { loginErrorText } from '@/lib/apiErrors';
 import { useApp } from '@/state/app';
 import { TERMS_VERSION } from '@/storage/settings';
 
 export default function AuthCallback() {
-  const { code } = useLocalSearchParams<{ code?: string }>();
+  const { code, error: redirectError } = useLocalSearchParams<{ code?: string; error?: string }>();
   const { api, signIn, updateSettings, settings } = useApp();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    redirectError ? loginErrorText(new ApiError(String(redirectError) as ApiErrorCode, 400)) : null,
+  );
   const started = useRef(false);
 
   useEffect(() => {
@@ -35,7 +40,7 @@ export default function AuthCallback() {
       {error || !code ? (
         <>
           <Notice tone="alert">{error ?? missing.auth.failed}</Notice>
-          <Button title="OK" onPress={() => router.replace('/welcome')} />
+          <Button title={common.ok} onPress={() => router.replace('/welcome')} />
         </>
       ) : (
         <Loading label={missing.auth.exchanging} />
