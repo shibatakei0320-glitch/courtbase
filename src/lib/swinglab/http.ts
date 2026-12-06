@@ -44,12 +44,32 @@ export async function requireAppUser(req: Request): Promise<AppUser> {
   return u;
 }
 
+const tooLarge = () => new ApiError(413, "too_large", "送るデータが大きすぎます");
+
+/** 本文を上限まで読む（Content-Length がない・偽っている場合も、上限を超えた時点で読むのをやめる） */
+export async function readTextLimited(req: Request, maxBytes: number): Promise<string> {
+  const len = Number(req.headers.get("content-length") ?? "0");
+  if (len > maxBytes) throw tooLarge();
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 /** JSON本文を大きさの上限つきで読み、zod で検証する */
 export async function readJson<T>(req: Request, schema: ZodType<T, ZodTypeDef, unknown>, maxBytes = SMALL_BODY_BYTES): Promise<T> {
-  const len = Number(req.headers.get("content-length") ?? "0");
-  if (len > maxBytes) throw new ApiError(413, "too_large", "送るデータが大きすぎます");
-  const text = await req.text();
-  if (Buffer.byteLength(text) > maxBytes) throw new ApiError(413, "too_large", "送るデータが大きすぎます");
+  const text = await readTextLimited(req, maxBytes);
   let raw: unknown;
   try {
     raw = text ? JSON.parse(text) : {};
