@@ -1,0 +1,1291 @@
+/**
+ * SwingLab 日本語の文言（ライティング部）。
+ * 方針と言い換え表: swinglab/docs/copy.md（全文言の一覧も copy.md にある。食い違ったらこのファイルが正）。
+ * 依存なしの純粋な TypeScript。enum・namespace など型以外の TS 構文は使わない（node の型の取り除きで読めるように）。
+ *
+ * 約束
+ * - 診断しない：「〜の傾向があります」「〜につながりやすい動き」まで。病名で言い切らない。
+ * - 論文の数値とアプリの目安値を混ぜない：whyItMatters に出す数値は論文の値だけ。アプリの目安は guide.* の文で別に出す。
+ * - 「危険」「異常」「診断（否定以外）」「治療」「予防」「治す」「防ぐ」は使わない。
+ */
+
+// ───────────────────────────── 小さなヘルパー ─────────────────────────────
+
+export type Vars = Record<string, string | number | null | undefined>;
+
+/**
+ * `{name}` を vars の値で置き換える。vars にない・null/undefined の差し込みはそのまま残す（抜けに気づけるように）。
+ * 例: fmt('膝の曲げが{value}{unit}でした', { value: 12, unit: '°' }) → '膝の曲げが12°でした'
+ */
+export function fmt(template: string, vars: Vars = {}): string {
+  return template.replace(/\{(\w+)\}/g, (whole, key: string) => {
+    const v = vars[key];
+    return v === undefined || v === null ? whole : String(v);
+  });
+}
+
+// ───────────────────────────── 呼び名 ─────────────────────────────
+
+export type Verdict = 'ok' | 'caution' | 'alert' | 'unknown';
+export type Category = 'injury' | 'efficiency';
+export type BodyRegion = 'shoulder' | 'elbow' | 'wrist' | 'lower_back' | 'knee' | 'hip' | 'whole_chain';
+export type Stroke = 'serve' | 'forehand' | 'backhand_one' | 'backhand_two';
+export type Hand = 'right' | 'left';
+export type View = 'side' | 'back' | 'front';
+export type Phase = 'ready' | 'loading' | 'acceleration' | 'impact' | 'follow_through';
+export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'none';
+
+/** 判定の呼び名（確定）。「危険」「異常」は使わない。 */
+export const verdictLabel: Record<Verdict, string> = {
+  ok: '問題なし',
+  caution: '注意',
+  alert: '要確認',
+  unknown: '測れない',
+};
+
+/** 判定の意味（凡例・ヘルプ・読み上げの補足に使う）。 */
+export const verdictDescription: Record<Verdict, string> = {
+  ok: '今回の撮影で測れた範囲では、アプリの目安の内側でした。',
+  caution: 'アプリの目安を少し外れています。練習で意識してみましょう。',
+  alert: 'アプリの目安を大きく外れています。コーチと一緒に動画で確かめましょう。',
+  unknown: '撮影方向や映り方のため、この項目は測れませんでした。',
+};
+
+/** 信頼度「低」のとき、要確認・注意の代わりに出す呼び名。 */
+export const referenceLabel = '参考';
+export const referenceDescription = '映り方が十分でないため、参考として表示しています。撮り直すと確かな結果が出ます。';
+
+/** 読み上げ用（画面読み上げ）。例: 要確認：腰の横への傾き、34度 */
+export const a11y = {
+  verdictItem: '{verdict}：{title}、{value}',
+  degree: '{value}度',
+};
+
+export const categoryLabel: Record<Category, string> = {
+  injury: '怪我につながりやすい動き',
+  efficiency: '運動連鎖の効率',
+};
+/** 狭い場所（タグ・タブ）用の短い呼び名。 */
+export const categoryShortLabel: Record<Category, string> = {
+  injury: '体への負担',
+  efficiency: '効率',
+};
+export const categoryDescription: Record<Category, string> = {
+  injury: '研究で、肩・肘・手首・腰への負担が大きくなりやすいと報告されている動きの傾向を見ます。',
+  efficiency: '脚から腕へ、体の各部位が順番に動いて力を受け渡せているかを見ます。',
+};
+
+export const bodyRegionLabel: Record<BodyRegion, string> = {
+  shoulder: '肩',
+  elbow: '肘',
+  wrist: '手首',
+  lower_back: '腰',
+  knee: '膝',
+  hip: '股関節',
+  whole_chain: '全身の連鎖',
+};
+
+export const strokeLabel: Record<Stroke, string> = {
+  serve: 'サーブ',
+  forehand: 'フォアハンド',
+  backhand_one: '片手バックハンド',
+  backhand_two: '両手バックハンド',
+};
+export const strokeShortLabel: Record<Stroke, string> = {
+  serve: 'サーブ',
+  forehand: 'フォア',
+  backhand_one: '片手バック',
+  backhand_two: '両手バック',
+};
+
+export const handLabel: Record<Hand, string> = {
+  right: '右利き',
+  left: '左利き',
+};
+
+export const viewLabel: Record<View, string> = {
+  side: '真横から',
+  back: '真後ろから',
+  front: '正面から',
+};
+/** 文中で使う短い呼び名（例：真横・真後ろから撮った動画で測れます） */
+export const viewShortLabel: Record<View, string> = {
+  side: '真横',
+  back: '真後ろ',
+  front: '正面',
+};
+export const viewDescription: Record<View, string> = {
+  side: '打つ人の真横（体の正面が画面の横を向く位置）から撮ります。膝の曲げや体の反りが分かります。',
+  back: '打つ人の真後ろから撮ります。体の横への傾きや肘の高さが分かります。',
+  front: '打つ人の正面から撮ります。真後ろと同じ項目が分かります。ボールに当たらない安全な位置から撮ってください。',
+};
+
+export const phaseLabel: Record<Phase, string> = {
+  ready: '構え',
+  loading: '溜め',
+  acceleration: '振り出し',
+  impact: '打球',
+  follow_through: 'フォロースルー',
+};
+/** ストロークごとに呼び名を変える場面（サーブの溜めは「トロフィー」）。 */
+export const phaseLabelByStroke: Partial<Record<Stroke, Partial<Record<Phase, string>>>> = {
+  serve: { ready: '構え', loading: 'トロフィー（溜め）' },
+  forehand: { loading: 'テイクバック（溜め）' },
+  backhand_one: { loading: 'テイクバック（溜め）' },
+  backhand_two: { loading: 'テイクバック（溜め）' },
+};
+export function phaseName(phase: Phase, stroke?: Stroke): string {
+  return (stroke && phaseLabelByStroke[stroke]?.[phase]) || phaseLabel[phase];
+}
+
+export const confidenceLabel: Record<ConfidenceLevel, string> = {
+  high: '信頼度：高',
+  medium: '信頼度：中',
+  low: '信頼度：低',
+  none: '結果なし',
+};
+export const confidenceDescription: Record<ConfidenceLevel, string> = {
+  high: '骨格をしっかり推定できました。',
+  medium: '一部のコマで骨格の推定が不安定でした。項目ごとに測れるかを判断しています。',
+  low: '骨格の推定が不安定でした。結果は参考としてご覧ください。',
+  none: '骨格を十分に推定できなかったため、結果を出していません。',
+};
+
+/** 運動連鎖の図の段の名前（S09）。専門語は初回だけ説明を付ける。 */
+export const segmentLabel = {
+  pelvis: '腰（骨盤）',
+  trunk: '胸（体幹）',
+  upperArm: '上腕',
+  forearm: '前腕',
+  hand: '手',
+} as const;
+export const segmentHelp = '上腕＝肩から肘まで、前腕＝肘から手首まで。体幹＝胴体（お腹・背中・胸）のことです。';
+
+// ───────────────────────────── 指標の表示 ─────────────────────────────
+
+export type MetricDisplay = {
+  /** 画面での名前 */
+  label: string;
+  /** 値の後ろに付ける単位（{unit} に入る） */
+  unit: string;
+  /** 内部の値に掛けてから表示する（比 → % など） */
+  scale: number;
+  /** 小数点以下の桁数 */
+  decimals: number;
+  /** 補足（値の読み方） */
+  hint?: string;
+};
+
+export const metricDisplay: Record<string, MetricDisplay> = {
+  front_knee_flexion_max: { label: '前の膝の曲げ', unit: '°', scale: 1, decimals: 0 },
+  knee_extension_range: { label: '膝を伸ばした量', unit: '°', scale: 1, decimals: 0 },
+  trunk_lateral_tilt_max: { label: '体の横への傾き', unit: '°', scale: 1, decimals: 0 },
+  trunk_extension_max: { label: '体の後ろへの反り', unit: '°', scale: 1, decimals: 0 },
+  shoulder_abduction_at_impact: { label: '打つ瞬間の腕の高さ（腕と体の角度）', unit: '°', scale: 1, decimals: 0 },
+  elbow_below_shoulder_at_trophy: {
+    label: '肘が肩の線より下がった量',
+    unit: '%',
+    scale: 100,
+    decimals: 0,
+    hint: '体（肩から腰まで）の長さに対する割合',
+  },
+  elbow_flexion_at_impact: { label: '打つ瞬間の肘の曲がり', unit: '°', scale: 1, decimals: 0 },
+  wrist_lead_at_impact: {
+    label: '肘が手首より先に出た量',
+    unit: '%',
+    scale: 100,
+    decimals: 0,
+    hint: '前腕（肘から手首まで）の長さに対する割合',
+  },
+  wrist_flexion_at_impact: {
+    label: '打つ瞬間の手首の曲がり（手のひら側）',
+    unit: '°',
+    scale: 1,
+    decimals: 0,
+    hint: 'プラスは手のひら側、マイナスは手の甲側',
+  },
+  hip_shoulder_separation_max: { label: '腰と肩の捻りの差', unit: '°', scale: 1, decimals: 0, hint: '動画から推定した値' },
+  sequence_order_score: {
+    label: '動く順番のそろい具合',
+    unit: '',
+    scale: 1,
+    decimals: 2,
+    hint: '1.00 がすべて順番どおり',
+  },
+  sequence_gap_ms: { label: '隣り合う部位の動き出しの時間差', unit: 'ミリ秒', scale: 1, decimals: 0 },
+  speed_gain_ratio: {
+    label: '速さの受け渡し',
+    unit: '倍',
+    scale: 1,
+    decimals: 2,
+    hint: '1.0倍より大きいと、次の部位が速くなっている',
+  },
+  arm_dominance_index: {
+    label: '腕打ちの度合い',
+    unit: '',
+    scale: 1,
+    decimals: 2,
+    hint: '0〜1。大きいほど腕の振りの割合が大きい',
+  },
+  pose_confidence: { label: '骨格推定の信頼度', unit: '', scale: 1, decimals: 2 },
+  trunk_peak_to_impact_ms: { label: '胸の回転のピークから打球までの時間', unit: 'ミリ秒', scale: 1, decimals: 0 },
+};
+
+/** 指標の値を表示用に整える。{value}{unit} の差し込みにそのまま渡せる。 */
+export function metricVars(metricId: string, value: number): { value: string; unit: string } {
+  const d = metricDisplay[metricId];
+  if (!d) return { value: String(value), unit: '' };
+  return { value: (value * d.scale).toFixed(d.decimals), unit: d.unit };
+}
+
+/** アプリの目安の文（S08・S09 の「アプリの目安」の枠）。値は metricVars と同じ整え方で入れる。 */
+export const guide = {
+  heading: 'アプリの目安',
+  below: '{caution}{unit}未満で「注意」、{alert}{unit}未満で「要確認」',
+  above: '{caution}{unit}を超えると「注意」、{alert}{unit}を超えると「要確認」',
+  yourValue: 'あなたの値',
+  estimated: '2D動画からの推定値',
+  provisional: '目安はアプリが2D動画用に置いた暫定の値で、論文の数値ではありません。コーチと実際の動画で確かめながら見直していきます。',
+  nearThreshold: '目安の近くです。撮り方や1回ごとの違いで判定が変わることがあります。',
+  literatureHeading: '論文で分かっていること',
+  appRationaleHeading: 'アプリの目安の置き方',
+  referencesHeading: '出典',
+  practiceHeading: '練習のヒント',
+  coachHeading: 'コーチ向けメモ',
+} as const;
+
+// ───────────────────────────── 判定ルールごとの文言 ─────────────────────────────
+
+export type RuleCopy = {
+  /** 短い見出し（一覧・優先3点・注目場面の札） */
+  title: string;
+  /** 何が見えたか（注意・要確認のとき）。{value}{unit} は metricVars の結果を入れる */
+  whatWeSaw: string;
+  /** なぜ大事か（論文の知見。数値は論文の値だけ） */
+  whyItMatters: string;
+  /** 練習のヒント（2〜3個） */
+  tryThis: string[];
+  /** コーチ向けの専門的な一言（コーチの画面・詳細の折りたたみ） */
+  coachNote: string;
+  /** 問題なしのとき */
+  okText: string;
+  /** ジュニア（18歳未満）の解析で必ず添える一言（腰のルール） */
+  juniorNote?: string;
+};
+
+const JUNIOR_LOWER_BACK =
+  '成長期のお子さまは、腰に負担がかかりやすい時期です。腰に痛みや違和感があるときは、無理に練習を続けず、医療機関（整形外科など）に相談してください。';
+
+export const rules: Record<string, RuleCopy> = {
+  serve_low_knee_flexion: {
+    title: 'サーブで前の膝の曲げが少ない',
+    whatWeSaw:
+      'トロフィーの姿勢までに、前の膝の曲げは{value}{unit}でした。脚をあまり使わずに打っている傾向があります。',
+    whyItMatters:
+      '研究では、サーブで前の膝を10°より大きく曲げた選手のほうが、曲げが小さい選手より、肩にかかる負担（腕を内側にひねる力）が小さかったと報告されています（Elliott ら, 2003）。この10°は研究で選手を分けた値で、アプリの目安とは別のものです。膝を曲げて脚から力を使えると、肩だけで振る負担を減らしやすくなります。',
+    tryThis: [
+      'トロフィーの姿勢で、前の膝を軽く曲げて「ため」をつくる',
+      '素振りで「膝を曲げる → 伸ばしながら打つ」をゆっくり繰り返す',
+      'トスを上げる腕と一緒に膝を沈めるタイミングを合わせる',
+    ],
+    coachNote:
+      'Elliott 2003：前膝屈曲>10°群で肩内旋トルクのピークが小（4.3%・55.6 Nm 対 5.6%・63.9 Nm）。真横2Dの膝角度は5°前後の誤差を見込む。トロフィー時の前膝の屈曲を動画で確認。',
+    okText: '前の膝をしっかり曲げて、脚から力を使えていました。',
+  },
+
+  serve_low_knee_flexion_elbow: {
+    title: 'サーブで膝の曲げが少ない（肘への負担）',
+    whatWeSaw:
+      'トロフィーの姿勢までに、前の膝の曲げは{value}{unit}でした。膝の「ため」が少なく、腕で振る分が大きくなっている傾向があります。',
+    whyItMatters:
+      '研究では、膝の曲げが小さい選手のほうが、腕が一番後ろに倒れた瞬間に肘の内側にかかる負担が大きかったと報告されています（Elliott ら, 2003）。アプリは肘の負担そのものは測れないため、研究で肘の負担と関係していた「膝の曲げ」でお知らせしています。',
+    tryThis: [
+      '膝を曲げてためた力で、体を上へ運ぶつもりで打つ',
+      '肘から先だけで速く振ろうとしない',
+      '「サーブで前の膝の曲げが少ない」の練習と一緒に取り組む',
+    ],
+    coachNote:
+      'Elliott 2003：膝屈曲が小さい群で肩最大外旋位の肘内反トルクが大（5.3%・60.2 Nm 対 3.9%・47.4 Nm）。肘の負荷は2Dで測れないため膝屈曲で代わりに表示（serve_low_knee_flexion と同じ指標・目安）。',
+    okText: '膝の曲げは十分で、肘だけに頼らない打ち方ができていました。',
+  },
+
+  serve_small_knee_extension: {
+    title: 'サーブで膝の伸びが小さい',
+    whatWeSaw:
+      '曲げた膝を、打つまでに{value}{unit}伸ばしていました。下からの力が上に伝わりきっていない可能性があります。',
+    whyItMatters:
+      '研究では、サーブは脚から体幹、腕へと体の各部位が順に回る連続した動きだとされています（Kovacs と Ellenbecker, 2011）。また、脚や体幹など腕から離れた部位の力の出し方の変化は、肘など腕の不調と関係すると報告されています（Kibler と Sciascia, 2004）。膝をどれだけ伸ばせばよいかの基準の数値は、論文では示されていません。',
+    tryThis: [
+      '打つ前に地面を押して膝を伸ばし、体を上に運ぶ',
+      'ボールなしで「しゃがむ → 伸び上がる」をトスのリズムに合わせて練習する',
+      '膝が伸びてから腕が振られる、という順番を意識する',
+    ],
+    coachNote:
+      '下肢の使い方で群を分けたのは膝伸展範囲（Reid 2008、DOI未確認のため evidence.md 本文のみ）。論文に数値基準はなく、ほぼ伸ばさずに打つ例だけを拾う設定。',
+    okText: '曲げた膝をしっかり伸ばして、下から上へ力をつなげていました。',
+  },
+
+  serve_trunk_extension: {
+    title: 'サーブで体の反りが大きい',
+    whatWeSaw:
+      'トロフィーから打つまでに、体（肩と腰を結んだ線）が後ろへ最大{value}{unit}反っていました。腰に負担がかかりやすい動きの傾向があります。',
+    whyItMatters:
+      '研究では、上級の選手のほうがサーブでの腰の反りが小さかったと報告されています（Chow ら, 2009）。腰を反らせる動きの繰り返しは、腰の骨への負担につながると考えられています。一方で、反りの大きさだけでは腰の不調が起きるかどうかは分からない、という研究もあります（Connolly ら, 2021）。なお、アプリの角度は体全体の傾きを含むため、論文の腰の角度とは測り方が違います。',
+    tryThis: [
+      '腰だけを反らせず、膝の曲げ伸ばしで体全体を上に伸ばす',
+      'トスを頭の真上より少し前に上げ、反らなくても届く位置で打つ',
+      'お腹に軽く力を入れたまま、トロフィーの姿勢をとる',
+    ],
+    coachNote:
+      'Chow 2009：成人男子の腰部伸展は上級群で小（フラット約19.3° 対 27.5°）、反りの反復は分離症の素因と考えられていると記述。Connolly 2021：腰椎異常の有無で動きの大きさに差なし。アプリ値は体幹全体の傾きで論文の腰部角とは別物。ジュニアで腰痛の訴えがあれば練習を止めて医療機関へ。',
+    okText: '体の反りはアプリの目安の内側で、膝と体全体で上に伸びていました。',
+    juniorNote: JUNIOR_LOWER_BACK,
+  },
+
+  serve_trunk_lateral_tilt: {
+    title: 'サーブで体の横への傾きが大きい',
+    whatWeSaw:
+      'トスから打つまでに、体（肩と腰を結んだ線）が横へ最大{value}{unit}傾いていました。腰の横側に負担がかかりやすい動きの傾向があります。',
+    whyItMatters:
+      '研究では、思春期の選手のサーブで、腰を横に曲げる方向の力がランニングの約8倍かかっていたと報告されています（Campbell ら, 2013）。一方で、上級の選手ほど横への傾きが大きいという報告もあり（Chow ら, 2009）、打点に向けて体を傾けること自体は自然な動きです。アプリは、極端に傾いている場合だけをお知らせしています。',
+    tryThis: [
+      '横に倒れ込まず、体の軸を保ったまま打点に向かう',
+      '膝を伸ばす力で体を上に運び、腰の横曲げだけで高さをつくらない',
+      'トスが横に流れていないか、動画で確かめる',
+    ],
+    coachNote:
+      'Campbell 2013：エリート思春期男子で腰部の側屈方向の負荷がランニングの約8倍。腰痛既往群で非利き手側への側屈の力が大（後続論文による引用）。Chow 2009 では上級群の左側屈が大。数値基準はなく極端な例だけを拾う設定。ジュニアで腰痛の訴えがあれば医療機関へ。',
+    okText: '体の横への傾きはアプリの目安の内側で、軸を保って打点に向かえていました。',
+    juniorNote: JUNIOR_LOWER_BACK,
+  },
+
+  serve_elbow_drop_at_trophy: {
+    title: 'トロフィーで肘が肩より下がっている',
+    whatWeSaw:
+      'トロフィーの姿勢で、利き腕の肘が肩の線より下がっていました（体の長さの約{value}{unit}）。',
+    whyItMatters:
+      '研究では、肘が下がり手のひらが上を向く形（「ウェイターズサーブ」と呼ばれる形）のジュニア選手は、肩の上がり方が小さく、腕の関節にかかる負担が大きかったと報告されています（Touzard ら, 2019）。なお、この研究の1年間の追跡では、怪我の起こりやすさに差は見られませんでした。',
+    tryThis: [
+      'トロフィーで肘を肩の高さまで上げる',
+      '手のひらを空に向けず、ラケットを頭の横で立てる',
+      '鏡や窓ガラスに映して、肘の高さを確かめる',
+    ],
+    coachNote:
+      'Touzard 2019（ジュニア上位18名）：ウェイターズサーブ群でコッキング期の肩外転が小、手首伸展が大、上肢関節負荷が高。12か月で受傷に群間差なし。群分けはコーチの目視で数値基準なし。真後ろ／正面のみ判定。',
+    okText: 'トロフィーで肘が肩の高さまで上がっていました。',
+  },
+
+  serve_low_shoulder_abduction: {
+    title: '打つ瞬間に腕が低い位置にある',
+    whatWeSaw:
+      '打つ瞬間の、利き腕と体のなす角度は{value}{unit}でした。腕が体から十分に離れず、低い位置で振っている傾向があります。',
+    whyItMatters:
+      '研究では、肩の上がり方が小さいサーブの形で、腕の関節にかかる負担が大きかったと報告されています（Touzard ら, 2019）。また、スマホ動画から推定した肩の角度はそのままでは正確でなく、補正が必要だったという研究もあります（Kusunose ら, 2023）。この角度は、体の動かせる範囲（可動域）を測った値ではありません。',
+    tryThis: [
+      '体を少し横に傾けて、腕は肩から離し、高い打点で打つ',
+      '頭の上の高い位置で打てるトスを練習する',
+      '打つ瞬間に脇が締まっていないか、動画で確かめる',
+    ],
+    coachNote:
+      'Touzard 2019：肩外転が小さい形で上肢関節負荷が大。打球時外転角の論文値は未確認（Fleisig 2003 は数値未確認）。MediaPipe 単体の外転角は不正確（Kusunose 2023）。信頼度0.7以上のときだけ判定。可動域の値として扱わない。',
+    okText: '打つ瞬間、腕を肩から離して高い位置で振れていました。',
+  },
+
+  serve_sequence_order: {
+    title: 'サーブで体が動く順番が入れ替わっている',
+    whatWeSaw:
+      '腰 → 胸 → 上腕 → 前腕 → 手 の動く順番のそろい具合は{value}{unit}でした（1.00 がすべて順番どおり）。途中で順番が入れ替わっています。',
+    whyItMatters:
+      '研究では、プロのサーブで、体幹から腕へ、体の中心に近い部位から遠い部位へと順に勢いが受け渡されており、それが球速と関係していたと報告されています（Martin ら, 2013）。ただし、腕を内側にひねる動きは最後のほうで起こるため、単純な順番だけでサーブのすべては説明できないともされています（Marshall と Elliott, 2000）。アプリが見ているのは、動画で見える回転・移動の順番です。',
+    tryThis: [
+      '脚 → 腰 → 胸 → 腕の順に動き出し、腕は最後に振る',
+      'ゆっくりの素振りで、腰が回ってから腕が出てくる感覚をつかむ',
+      '打ち急がず、トロフィーで一瞬止まってから振り出す',
+    ],
+    coachNote:
+      'Martin 2013：プロで体幹→上腕の角運動量の受け渡しが近位→遠位、球速と相関。Marshall & Elliott 2000：上腕内旋・前腕回内のピークは遅く、単純な近位→遠位だけでは説明できない。2Dでは内旋・回内は見えない。1か所の入れ替わりまでは注意、2か所以上で要確認。',
+    okText: '脚から腕へ、体が順番どおりに動いていました。',
+  },
+
+  serve_arm_dominant: {
+    title: 'サーブで腕の力に頼っている（腕打ち）',
+    whatWeSaw:
+      '腕打ちの度合いは{value}{unit}でした（0〜1、大きいほど腕の振りの割合が大きい）。体の回転より、腕の振りでラケットを速くしている傾向があります。',
+    whyItMatters:
+      '研究では、怪我をした選手は体から腕への勢いの受け渡しがうまくいっておらず、肩と肘で受け止める割合が大きかったと報告されています（Martin ら, 2014）。また、プロは上級者より小さい関節の負担で速いサーブを打っていました（Martin ら, 2014）。どちらも「関係がある」という研究で、この動きで必ず怪我をするという意味ではありません。',
+    tryThis: [
+      '腕の力だけで振らず、体の回転と脚の伸びでラケットを加速させる',
+      'トロフィーまでは腕の力を抜き、力を入れるのは打つ直前だけにする',
+      '7割くらいの力で、体の回転を感じながら打つ',
+    ],
+    coachNote:
+      'Martin 2014 AJSM：受傷群でエネルギーの流れの質が低く、肩・肘での吸収割合が高い。Martin 2014 SJMSS：プロは上級者より低い関節負荷で高球速。腕打ち指数は3D逆動力学の代わりの目安で、論文の値との対応はない。相関研究。',
+    okText: '腕だけに頼らず、体の回転を使って振れていました。',
+  },
+
+  serve_low_speed_gain: {
+    title: 'サーブで速さの受け渡しが弱い',
+    whatWeSaw:
+      '体の部位から次の部位への速さの受け渡しで、一番伸びが小さい所は{value}{unit}でした（1.0倍より大きいと、次の部位が速くなっています）。',
+    whyItMatters:
+      '研究では、体から腕への勢いの流れがよくない選手は、球速が出にくく、腕の関節にかかる負担が大きかったと報告されています（Martin ら, 2014）。また、ラケットの速さには腕を内側にひねる動きが大きく関わるとされています（Elliott ら, 1995）。この動きは動画では見えないため、アプリでは見える部位どうしの「相対的な比べ方」として示しています。',
+    tryThis: [
+      '体の回転で生まれた速さを、腕・ラケットへと順に大きくしていく',
+      '腰が回り終わる前に腕を振り始めない',
+      '打った後、ラケットが体に巻き付くまで振り切る',
+    ],
+    coachNote:
+      'Martin 2014 AJSM：エネルギーの流れが悪いと球速が低く上肢関節負荷が高い。Elliott 1995：上腕内旋がラケット前方速度の約54%（後続論文による引用）。2Dでは内旋の寄与が測れず、各段の速度比の最小値を相対比較として使う。絶対速度は出さない。',
+    okText: '体の回転で生まれた速さが、腕とラケットへ順に大きくなっていました。',
+  },
+
+  groundstroke_low_knee_flexion: {
+    title: 'ストロークで膝の曲げが少ない',
+    whatWeSaw: '踏み込みから打つまでに、前の膝の曲げは{value}{unit}でした。脚をあまり使わずに打っている傾向があります。',
+    whyItMatters:
+      '研究では、体幹（お腹・背中まわり）の安定は手足の働きの土台であり（Kibler ら, 2006）、脚など腕から離れた部位の力の出し方の変化は、腕の不調と関係すると報告されています（Kibler と Sciascia, 2004）。ストロークで膝をどれだけ曲げればよいかの基準の数値は、論文では示されていません。',
+    tryThis: [
+      '打つ前に膝を曲げて低い姿勢をつくり、脚から打つ',
+      'ボールの高さに合わせて、腰ではなく膝で高さを合わせる',
+      '球出しで「沈んでから打つ」をゆっくり繰り返す',
+    ],
+    coachNote:
+      'Kibler 2006（コアは四肢の働きの土台）、Kibler & Sciascia 2004（近位の力発揮の変化と上肢の機能不全）。ストロークの膝屈曲の数値基準は論文で未確認。ほとんど曲がっていない例だけを拾う暫定値。',
+    okText: '膝を曲げて低い姿勢をつくり、脚から打てていました。',
+  },
+
+  groundstroke_sequence_order: {
+    title: 'ストロークで体が動く順番が入れ替わっている',
+    whatWeSaw:
+      '腰 → 胸 → 上腕 → 前腕 → 手 の動く順番のそろい具合は{value}{unit}でした（1.00 がすべて順番どおり）。途中で順番が入れ替わっています。',
+    whyItMatters:
+      '研究では、腕から離れた部位（脚や体幹）の働きの変化は、腕の不調と関係すると報告されています（Kibler と Sciascia, 2004）。順番の基準となる数値は論文では示されていないため、アプリは動画で見える回転・移動の順番だけを見ています。',
+    tryThis: [
+      '腰 → 胸 → 腕の順に回し、腕は最後についてくるように振る',
+      'テイクバックで肩を回したら、腰から戻し始める',
+      '素振りをゆっくり行い、腕が先に出ていないか確かめる',
+    ],
+    coachNote:
+      'Kibler & Sciascia 2004。フォアでエリートと上級者を分けたのは骨盤・体幹の角速度ピークのタイミング（Landlinger 2010、evidence.md 本文のみ）。群差（数十ms）は30fpsのコマ間隔と同程度で区別できないため、ms単位でなく順序だけを判定。',
+    okText: '腰から腕へ、体が順番どおりに動いていました。',
+  },
+
+  groundstroke_low_speed_gain: {
+    title: 'ストロークで速さの受け渡しが弱い',
+    whatWeSaw:
+      '体の部位から次の部位への速さの受け渡しで、一番伸びが小さい所は{value}{unit}でした（1.0倍より大きいと、次の部位が速くなっています）。',
+    whyItMatters:
+      '研究では、怪我は体の連鎖のうち腕から離れた部位の力の出し方・調整の変化と関係することが多いとされています（Kibler と Sciascia, 2004）。ストロークでの速さの受け渡しの基準となる数値は、論文では示されていません。アプリでは、同じ撮り方どうしで比べる「相対的な目安」として示しています。',
+    tryThis: [
+      '体の回転の速さを、腕とラケットへ順に大きくつなぐ',
+      '腕に力を入れすぎず、体の回転で振られる感覚をつかむ',
+      'フォロースルーまで止めずに振り切る',
+    ],
+    coachNote:
+      'Kibler & Sciascia 2004。ストロークの速度比の数値基準は論文で未確認。serve_low_speed_gain と同じく比1.0を境に2D誤差の余裕を持たせた暫定値。相対比較として扱う。',
+    okText: '体の回転の速さを、腕とラケットへ順に大きくつなげていました。',
+  },
+
+  forehand_arm_dominant: {
+    title: 'フォアハンドで腕の力に頼っている（腕打ち）',
+    whatWeSaw:
+      '腕打ちの度合いは{value}{unit}でした（0〜1、大きいほど腕の振りの割合が大きい）。体の回転より、腕や手首の振りでラケットを速くしている傾向があります。',
+    whyItMatters:
+      '研究では、フォアハンドで腕の関節にかかる力は野球の投球で報告された値と同じくらいの大きさで、使いすぎによる体の不調に関係しうるとされています（Bahamonde と Knudson, 2003）。同じ研究で、オープンスタンスかスクエアスタンスかによって腕の負担が大きく増えるとは言えなかったとも報告されています。',
+    tryThis: [
+      '腕や手首だけで振らず、体の回転でラケットを運ぶ',
+      'テイクバックで肩をしっかり回し、戻る回転でボールをとらえる',
+      '手首は固めすぎず、こねすぎず、振りに任せる',
+    ],
+    coachNote:
+      'Bahamonde & Knudson 2003：フォアの上肢関節トルクは投球と同程度、スタンスで負担が大きく増えるとは言えない。フォアの手首の使いすぎを直接示す論文は未確認のため、手首は単独ルールにせずこの指数に含めている。',
+    okText: '腕や手首だけに頼らず、体の回転でラケットを運べていました。',
+  },
+
+  groundstroke_low_separation: {
+    title: 'ストロークで腰と肩の捻りが小さい',
+    whatWeSaw:
+      'テイクバックでの腰と肩の回転の差（捻り）は、最大{value}{unit}でした。体の捻りをあまり使わずに打っている傾向があります。',
+    whyItMatters:
+      '研究では、体幹は手足の働きの土台とされ（Kibler ら, 2006）、フォアハンドでは体幹の筋肉、特に背中の筋肉がよく働いていたと報告されています（Knudson と Blackwell, 2000）。腰と肩の捻りの大きさの基準となる数値は、論文では示されていません。また、この値は動画から奥行きを推定して求めているため、誤差が大きめです。',
+    tryThis: [
+      'テイクバックで、肩を腰より深く回す',
+      '背中を相手に少し見せるくらいまで肩を回してから打つ',
+      '捻りを戻すときは、腰から先に回し始める',
+    ],
+    coachNote:
+      'Kibler 2006、Knudson & Blackwell 2000（フォアで体幹筋、特に脊柱起立筋の活動が高い）。分離角の数値基準は論文で未確認。水平面の回転は推定3Dに頼るため誤差が大きく、信頼度0.7以上でのみ判定。',
+    okText: '腰と肩の捻りを使って打てていました。',
+  },
+
+  bh1_elbow_leading: {
+    title: '片手バックハンドで肘から先に出ている',
+    whatWeSaw:
+      '打つ瞬間、肘が手首より先に前へ出ていました（前腕の長さの約{value}{unit}）。手首が遅れて当たりやすい形の傾向があります。',
+    whyItMatters:
+      '研究では、片手バックハンドで、初心者は手首が手のひら側に曲がった状態で打っており、手首を起こす筋肉が引き伸ばされながら力を出していました。これは肘の外側の痛み（いわゆるテニス肘）に関係しうると考えられています（Blackwell と Cole, 1994）。肘の外側の痛みは、一般のプレーヤーの腕に多いと報告されています（Abrams ら, 2012）。アプリでは、肘から先に出る形は手首が遅れて当たりやすいと考え、お知らせしています。',
+    tryThis: [
+      '肘から先に出さず、肩を支点に腕とラケットを一緒に前へ振る',
+      '打点を体の少し前にとり、ラケットと腕が一直線に近い形で当てる',
+      '球出しのゆっくりしたボールで、肘を伸ばしたまま当てる練習をする',
+    ],
+    coachNote:
+      'Blackwell & Cole 1994：初心者は手首屈曲位で打球し手首伸筋がエキセントリック収縮。Riek 1999（シミュレーション）：初心者の打ち方で短橈側手根伸筋に大きなエキセントリック収縮。論文は肘の先行量を測っていない。肘先行は手首遅れの代わりの目安。',
+    okText: '肘から先に出ず、腕とラケットを一緒に振れていました。',
+  },
+
+  bh1_wrist_flexed_at_impact: {
+    title: '片手バックハンドで打つ瞬間に手首が折れている',
+    whatWeSaw:
+      '打つ瞬間、手首が手のひら側に{value}{unit}曲がっていました。手首を起こす筋肉に負担がかかりやすい形の傾向があります。',
+    whyItMatters:
+      '研究では、片手バックハンドで、上級者は手首を手の甲側に起こした形（まっすぐの位置から約23°）で打ち、初心者は手のひら側に曲がった形（約13°）で、さらに曲がりながら打っていたと報告されています（Blackwell と Cole, 1994）。これらは論文の値で、アプリの目安とは別のものです。手首は動画で最も測りにくい部位のため、目安として見てください。',
+    tryThis: [
+      '当たる瞬間に手首を手のひら側に折らず、少し甲側に起こした形で固める',
+      'ラケットを短く持ち、手首の形を保ったまま当てる練習をする',
+      'グリップを強く握り続けず、当たる瞬間だけしっかり握る',
+    ],
+    coachNote:
+      'Blackwell & Cole 1994：熟練者は伸展位（約23°、0.41 rad）、初心者は屈曲位（約13°、0.22 rad）でさらに屈曲しながら打球。2Dの手首角は誤差10°前後、最も低信頼の指標（信頼度0.8以上で判定）。グリップ・打点と合わせて目視確認を。',
+    okText: '打つ瞬間、手首が折れずに形を保てていました。',
+  },
+
+  bh1_arm_dominant: {
+    title: '片手バックハンドで腕の力に頼っている（腕打ち）',
+    whatWeSaw:
+      '腕打ちの度合いは{value}{unit}でした（0〜1、大きいほど腕の振りの割合が大きい）。体の向きの変化より、前腕でラケットを振っている傾向があります。',
+    whyItMatters:
+      '研究では、肘の不調は、体の連鎖のうち腕から離れた部位の力の出し方の変化と関係することが多いとされています（Kibler と Sciascia, 2004）。また、初心者の打ち方では、前腕の手首を起こす筋肉が引き伸ばされながら大きな力を出していたと報告されています（Riek ら, 1999）。',
+    tryThis: [
+      '肩を回して体の向きの変化でラケットを運び、前腕で振り回さない',
+      'テイクバックで肩を入れ、背中を相手に見せるくらい回す',
+      '打った後も肩を開きすぎず、体の回転で振り抜く',
+    ],
+    coachNote:
+      'Kibler & Sciascia 2004、Riek 1999（初心者の打ち方で前腕伸筋のエキセントリック収縮が大、シミュレーション）。腕打ち指数の論文基準はなく、サーブ・フォアと同じ暫定値。',
+    okText: '前腕だけに頼らず、体の向きの変化でラケットを運べていました。',
+  },
+
+  bh2_arm_dominant: {
+    title: '両手バックハンドで腕の力に頼っている（腕打ち）',
+    whatWeSaw:
+      '腕打ちの度合いは{value}{unit}でした（0〜1、大きいほど腕の振りの割合が大きい）。腰と肩の回転より、両腕の振りでラケットを速くしている傾向があります。',
+    whyItMatters:
+      '研究では、体幹や脚など腕から離れた部位の働きが、腕の働きに影響するとされています（Kibler と Sciascia, 2004；Kibler ら, 2006）。両手バックハンドについて、腕打ちと怪我の関係を数値で示した論文は見つかっていないため、この項目は「効率」としてお知らせしています。',
+    tryThis: [
+      '両腕で振るより、腰と肩の回転でラケットを運ぶ',
+      'テイクバックで両肩をしっかり回し、体の正面で打つ',
+      '後ろ足から前足へ体重を移しながら振る',
+    ],
+    coachNote:
+      'Kibler & Sciascia 2004、Kibler 2006。両手バックの怪我との関連を数値で示した論文は未確認のため効率区分のみ。目安は他ストロークと同じ暫定値。',
+    okText: '腰と肩の回転を使って、ラケットを運べていました。',
+  },
+};
+
+// ───────────────────────────── 測れない理由 ─────────────────────────────
+
+export const unknownReason = {
+  /** {views} は viewShortLabel を viewsJoiner でつないだもの、{current} は viewShortLabel */
+  view: 'この項目は{views}から撮った動画で測れます。今回の撮影方向（{current}）では測れません。',
+  confidence: 'この部分の骨格がはっきり映っていなかったため、測れませんでした。',
+  hidden: '{part}が体やラケットに隠れていたため、測れませんでした。',
+  fps: 'コマ数が少ない（{fps}コマ/秒）ため、測れませんでした。スロー撮影がおすすめです。',
+  impact: '打つ瞬間のコマが分からなかったため、測れませんでした。コマ送りで打つ瞬間を選んでください。',
+  /** views の並べ方（例：真横・真後ろ） */
+  viewsJoiner: '・',
+} as const;
+
+// ───────────────────────────── 注意書き ─────────────────────────────
+
+export const disclaimers = {
+  /** S07 に常に出す（スクロールせずに見える位置） */
+  summary: 'この結果は診断ではありません。痛みがあるときは医療機関に相談してください。',
+  notDiagnosis:
+    'SwingLab は、フォームの動きの傾向を確かめるためのアプリです。怪我や病気の診断をするものではなく、医療機器ではありません。',
+  seeDoctor:
+    '痛み・しびれ・腫れ・違和感があるときは、練習を控えて医療機関（整形外科など）に相談してください。アプリの結果がよくても、痛みがあるときは医療機関を優先してください。',
+  acuteNotCovered:
+    '足首のねんざなど、急な動きや転倒で起こる怪我は、フォームの動画からは分かりません。アプリが見ているのは、肩・肘・手首・腰に負担がかかりやすい動きの傾向です。',
+  thresholdsNotLiterature:
+    'アプリの目安値は、2D動画の誤差を見込んでアプリが置いた暫定の値です。論文の数値そのものではありません。論文で分かっていることと、アプリの目安は分けて表示しています。',
+  estimate2d:
+    '結果は、スマホ1台の動画から骨格を推定した値です。撮影方向・距離・明るさ・服装で値が変わります。絶対的な値ではなく、同じ撮り方での前回との比較や、コーチとの相談の材料としてお使いください。',
+  correlationNotCausation:
+    '研究で分かっているのは「この動きのときに体への負担が大きい傾向がある」という関係です。この動きをしたら必ず怪我をする、という意味ではありません。',
+  junior:
+    '成長期のお子さまの体は、大人より負担を受けやすいことがあります。痛みや違和感を口にしたときは、無理をさせず医療機関に相談してください。',
+  juniorLowerBack: JUNIOR_LOWER_BACK,
+  efficiencyRelative:
+    '運動連鎖の効率は、2D動画からの相対的な比べ方です。速さの絶対値（km/h など）は表示しません。',
+  provisional:
+    '目安値は暫定です。48Kテニススクールのコーチと実際の動画で確かめながら見直していきます。',
+  /** 結果画面の下にまとめて出す一式 */
+  resultFooter: [
+    'この結果は診断ではありません。痛みがあるときは医療機関に相談してください。',
+    'アプリの目安値は論文の数値そのものではなく、2D動画用にアプリが置いた暫定の値です。',
+    'スマホ動画からの推定のため、撮影方向や映り方で値が変わります。',
+    '足首のねんざなど、急な怪我はこのアプリの対象外です。',
+  ],
+} as const;
+
+// ───────────────────────────── 画面の文言 ─────────────────────────────
+
+export const common = {
+  appName: 'SwingLab',
+  schoolName: '48Kテニススクール',
+  next: '次へ',
+  back: '戻る',
+  cancel: 'やめる',
+  close: '閉じる',
+  done: '完了',
+  save: '保存',
+  delete: '削除',
+  retry: 'もう一度試す',
+  ok: 'OK',
+  loading: '読み込み中…',
+  offline: 'オフライン',
+  offlineNote: 'ネットにつながっていません。最後に取得した内容を表示しています。',
+  networkError: '通信できませんでした。電波のよい場所で、もう一度お試しください。',
+  seeScene: 'この場面を見る',
+  seeSceneAt: 'この場面を見る　{time}',
+  manualFixed: '手で修正済み',
+  versionDiffers: '解析の版が違います（{a} と {b}）。判定の目安が変わっている場合があります。',
+  childSuffix: '{name}さん',
+  guardianOf: '{child}さん（保護者：{guardian}さん）',
+  juniorTag: 'ジュニア',
+  daysLeft: 'あと{days}日で自動削除',
+  date: '{m}/{d}',
+} as const;
+
+export const tabs = {
+  member: { home: 'ホーム', analyze: '解析する', threads: 'やりとり', settings: '設定' },
+  coach: { inbox: '受信', analyze: '解析する', members: '会員', settings: '設定' },
+} as const;
+
+/** S01 ログイン（初回起動・同意） */
+export const s01 = {
+  intro: [
+    {
+      title: 'スマホの動画で、フォームを確かめる',
+      body: '撮ったスイング1回分から骨格を推定し、体に負担がかかりやすい動きの傾向と、脚から腕への力のつながりを見ます。',
+    },
+    {
+      title: '動画はスマホの外に出ません',
+      body: '解析はこのスマホの中で行います。コーチに共有するときも、送るのは骨格・数値・静止画だけです。',
+    },
+    {
+      title: '診断ではありません',
+      body: '結果は動きの傾向の目安です。痛みがあるときは、医療機関に相談してください。',
+    },
+  ],
+  lineLogin: 'LINEでログイン（会員・保護者の方）',
+  staffLink: 'スタッフの方はこちら（メールでログイン）',
+  guest: 'ログインせずに使う（スマホの中で解析だけ）',
+  guestNote: 'ログインしなくても、スマホの中での解析と結果の確認ができます。コーチへの共有とコメントは、48Kテニススクールの会員ログインが必要です。',
+  email: 'メールアドレス',
+  password: 'パスワード',
+  staffLogin: 'ログイン',
+  agreeCheck: '利用規約とプライバシーポリシーを読み、同意します',
+  agreeRequired: '先へ進むには、利用規約とプライバシーポリシーへの同意が必要です。',
+  termsLink: '利用規約（全文）',
+  privacyLink: 'プライバシーポリシー（全文）',
+  toChildConsent: 'お子さまの分の設定へ進む',
+  errors: {
+    notMember: '48Kテニススクールの会員として登録されていません。受付にお問い合わせください。',
+    notMemberLink: '会員ページで登録する',
+    withdrawn: '退会済みのため、ログインできません。ご不明な点は受付にお問い合わせください。',
+    locked: 'ログインに続けて失敗したため、一時的にロックしています。{time} 以降にもう一度お試しください。',
+    badCredentials: 'メールアドレスまたはパスワードが違います。',
+    mustChangePassword: 'パスワードの変更が必要です。管理画面でパスワードを変更してから、もう一度ログインしてください。',
+    offline: 'ネットにつながると、ログインできます。',
+    sessionExpired: 'ログインの有効期限が切れました。もう一度ログインしてください。',
+  },
+} as const;
+
+/** S02 ホーム */
+export const s02 = {
+  title: 'ホーム',
+  newAnalysis: '＋新しく解析',
+  profileSwitch: '誰のスイング',
+  profileSelf: '自分',
+  filterAll: 'すべて',
+  badgeShared: '共有中',
+  badgeReplied: 'コーチから返信あり',
+  counts: '要確認 {alert}・注意 {caution}',
+  deleteConfirmTitle: 'この解析を削除しますか？',
+  deleteConfirmBody: 'スマホの中の結果と切り出した動画が消えます。共有している場合、共有は別に取り消してください。元の動画（写真アプリ）はそのまま残ります。',
+  empty: {
+    title: 'まだ解析がありません',
+    body: 'まずは撮り方を見てみましょう。',
+    guide: '撮り方を見る',
+    pick: '動画を選ぶ',
+  },
+  noChild: 'お子さまの登録は、会員ページの「家族の登録」からできます。',
+  coach: {
+    unread: '未読 {count}件',
+    waiting: '返信待ち {count}件',
+    localHeading: 'このスマホで解析した会員',
+    localNote: '会員の解析は、このスマホから30日で自動的に削除されます。',
+    photoReminder: 'レッスンで撮った会員の動画は、共有が終わったら写真アプリからも削除してください。',
+  },
+} as const;
+
+/** S03 撮影ガイド */
+export const s03 = {
+  title: '撮り方ガイド',
+  lead: '解析できる動画を撮るためのポイントです。1回目だけでも目を通してください。',
+  recommended: {
+    serve: 'サーブは「真横」と「真後ろ」の2本がおすすめです。',
+    forehand: 'フォアハンドは「真横」または「真後ろ」から撮りましょう。',
+    backhand_one: '片手バックハンドは「真後ろ」から撮ると、手首と肘の形が分かりやすくなります。',
+    backhand_two: '両手バックハンドは「真横」または「真後ろ」から撮りましょう。',
+  } as Record<Stroke, string>,
+  canMeasure: 'この方向で分かること',
+  cannotMeasure: 'この方向では分からないこと',
+  /** rules.json の views から自動で作るときの文（例：真横では、体の横への傾きは測れません） */
+  viewCannot: '{view}では、{item}は測れません。',
+  checklistHeading: '撮る前のチェック',
+  checklist: [
+    { key: 'fullBody', text: '頭から足先までと、ラケットが画面に入っている' },
+    { key: 'fixed', text: 'カメラは腰くらいの高さで固定している（三脚やフェンスに固定）' },
+    { key: 'fps', text: 'スロー撮影、または60コマ/秒以上で撮っている' },
+    { key: 'light', text: '明るい場所で、太陽を背にして撮っている（逆光を避ける）' },
+    { key: 'clothes', text: '体に合った服を着ている（だぼっとした服は関節が隠れます）' },
+    { key: 'alone', text: '打つ人のほかに、人が画面に入っていない' },
+    { key: 'safe', text: 'ボールが当たらない安全な位置から撮っている' },
+  ],
+  goodExample: 'よい例',
+  badExample: 'よくない例',
+  slowMoHeading: 'スロー撮影のしかた',
+  slowMo: {
+    iphone: 'iPhone：カメラを開き、下の撮影モードを「スロー」に切り替えて撮ります。',
+    android: 'Android：カメラを開き、「その他」や撮影モードの一覧から「スローモーション」を選んで撮ります（機種によって名前が違います）。',
+  },
+  openCamera: 'カメラを開く',
+  pickVideo: '撮った動画を選ぶ',
+  dontShowAgain: '次から表示しない',
+  noCamera: 'このスマホではアプリからカメラを開けません。カメラアプリで撮ってから、動画を選んでください。',
+} as const;
+
+/** S04 動画の取り込み・トリミング */
+export const s04 = {
+  title: '1スイングを切り出す',
+  pick: '動画を選ぶ',
+  hint: '打つ瞬間がだいたい真ん中に来るように、範囲を合わせてください。',
+  length: '長さ {sec}秒',
+  fps: '{fps}コマ/秒',
+  maxLength: '切り出せるのは{max}秒までです。',
+  minLength: '{min}秒以上の範囲を選んでください。',
+  frameStep: '1コマ送る',
+  frameBack: '1コマ戻す',
+  next: '次へ',
+  downloading: 'クラウドから動画を読み込んでいます… {percent}%',
+  errors: {
+    unsupported: 'この動画は読み込めません。別の動画を選んでください。',
+    tooLong: '長い動画です。1スイング分の範囲を選んでください。',
+    lowFps: 'コマ数が少ない（{fps}コマ/秒）ため、運動連鎖の順番は測れません。スロー撮影がおすすめです。このまま続けることもできます。',
+    tooLowFps: 'コマ数が少なすぎる（{fps}コマ/秒）ため、解析できません。スロー撮影か、60コマ/秒以上で撮り直してください。',
+    photoDenied: '写真へのアクセスが許可されていません。設定アプリから SwingLab の写真へのアクセスを許可してください。',
+    openSettings: '設定を開く',
+  },
+} as const;
+
+/** S05 ストローク・利き手・撮影方向の選択 */
+export const s05 = {
+  title: '解析の条件',
+  whoHeading: '誰のスイングですか',
+  whoSelf: '自分',
+  coachPickMember: '会員を選ぶ',
+  coachNoMember: '会員を選ばない（その場で見るだけ）',
+  memberSearch: '名前で探す',
+  myClassesFirst: '担当クラスの会員',
+  strokeHeading: 'ストローク',
+  handHeading: '利き手',
+  viewHeading: '撮影方向',
+  viewHelp: 'どこから撮ったかを選んでください。違う方向を選ぶと、結果が正しく出ません。',
+  unmeasurableCount: 'この撮影方向では、{count}項目は測れません。',
+  analyze: '解析する',
+  incomplete: 'すべての項目を選ぶと、解析できます。',
+} as const;
+
+/** S06 解析中 */
+export const s06 = {
+  title: '解析中',
+  steps: {
+    pose: '骨格を推定しています　{done} / {total}コマ',
+    metrics: '体の動きを計算しています',
+    rules: '目安と比べています',
+  },
+  remaining: 'あと{sec}秒ほど',
+  offlineNote: '解析はこのスマホの中だけで行っています。通信は使いません。',
+  backgroundNote: 'ほかの画面に移っても、解析は続きます。終わったらお知らせします。',
+  cancel: '中止',
+  cancelConfirmTitle: '解析を中止しますか？',
+  cancelConfirmBody: '途中までの結果は残りません。',
+  cancelConfirmOk: '中止する',
+  cancelConfirmKeep: '続ける',
+  doneNotification: 'スイングの解析が終わりました。',
+  pickPerson: '解析する人をタップしてください。',
+  pickPersonNote: '画面に2人以上映っています。選んだ人を最後まで追いかけます。',
+  errors: {
+    deviceLimit: 'このスマホでは解析できませんでした。もう少し短い範囲（2秒くらい）に切り出して、もう一度お試しください。',
+    shorten: '短く切り出す',
+  },
+} as const;
+
+/** S07 結果サマリー */
+export const s07 = {
+  title: '解析結果',
+  conditions: '{stroke}・{hand}・{view}撮影・{date}',
+  categoryCounts: '要確認 {alert}・注意 {caution}・問題なし {ok}・測れない {unknown}',
+  referenceCount: '参考 {count}件',
+  priorityHeading: '優先して見てほしいポイント',
+  bodyMapHeading: '体のどこに出ているか',
+  allClear: '今回の撮影で測れた範囲では、目立つ傾向は見つかりませんでした。（測れなかった項目：{unknown}件）',
+  manyUnknown: '測れなかった項目が多めです。撮影方向を変えると、もっと分かります。',
+  manyUnknownAction: '撮り方を見る',
+  alertNext: '練習で見直しやすい動きです。まずは場面を見てみましょう。',
+  buttons: {
+    injury: '怪我につながりやすい動き',
+    efficiency: '運動連鎖の効率',
+    practice: '練習のポイント',
+    viewer: 'コマ送り',
+    compare: '過去と比べる',
+    share: 'コーチに共有',
+    shareCoach: '会員に送る',
+    fixImpact: '打つ瞬間を直す',
+  },
+} as const;
+
+/** S08 怪我につながりやすい動き（詳細） */
+export const s08 = {
+  title: '怪我につながりやすい動き',
+  lead: '研究で、体への負担が大きくなりやすいと報告されている動きの傾向を、部位ごとに見ます。',
+  regionHeading: '{region}',
+  empty: 'この撮り方で見られる項目はありません。真後ろからも撮ってみましょう。',
+  unknownReasonHeading: '測れなかった理由',
+  toPractice: '練習のポイントを見る',
+  referenceTap: '出典をすべて見る',
+} as const;
+
+/** S09 運動連鎖の効率（詳細） */
+export const s09 = {
+  title: '運動連鎖の効率',
+  lead: '脚 → 腰 → 胸 → 腕 → 手 の順に動きが伝わっているかを見ます。',
+  sequenceHeading: '体が動く順番',
+  sequenceHelp: '山の頂点の番号は、実際に速さが最大になった順番です。上から 1 → 2 → 3 → 4 → 5 と並ぶのが理想です。',
+  swapped: '{a}と{b}の順番が入れ替わっています',
+  gap: '{a} → {b}：{ms}ミリ秒',
+  speedHeading: '速さの受け渡し',
+  speedHelp: '矢印が太いほど、次の部位で速さが大きくなっています。',
+  speedFaster: '速くなっている',
+  speedSame: 'ほぼ同じ',
+  speedSlower: '遅くなっている',
+  legsHeading: '脚の使い方',
+  twistHeading: '腰と肩の捻り',
+  armHeading: '腕打ちの度合い',
+  relativeNote: '2D動画からの推定のため、絶対的な値ではなく、同じ撮り方での比較に使ってください。',
+  lowFps: '動く順番は、スロー撮影（60コマ/秒以上）で撮ると分かります。',
+  tapPeak: '山の頂点をタップすると、その瞬間のコマを開きます。',
+} as const;
+
+/** S10 コマ送りビューア */
+export const s10 = {
+  title: 'コマ送り',
+  displayMode: { video: '動画のみ', overlay: '骨格つき', skeleton: '骨格のみ' },
+  speed: '{rate}倍速',
+  time: '{sec}秒',
+  prevMarker: '前の注目場面',
+  nextMarker: '次の注目場面',
+  impactLabel: '打球',
+  fixImpact: '打つ瞬間を直す',
+  fixImpactHelp: '打つ瞬間のコマを選んで「決定」を押してください。結果を計算し直します。',
+  fixImpactConfirm: '決定',
+  fixImpactReset: '元の推定に戻す',
+  fixImpactDone: '打つ瞬間を直しました。結果を更新しています。',
+  commentHere: 'このコマについてコメント',
+  frameMissing: 'このコマは骨格を推定できていません。',
+  videoMissing: '動画がスマホから見つからないため、骨格だけを表示しています。',
+  sharedOnly: '共有された骨格と静止画を表示しています（動画は共有されません）。',
+  landscapeHint: '横向きにすると大きく表示できます。',
+} as const;
+
+/** S11 練習のポイント（product-spec の「改善ポイント」） */
+export const s11 = {
+  title: '練習のポイント',
+  lead: '今回の動画から、意識してほしいことを最大3つにしぼりました。',
+  whatHappens: '見えたこと',
+  why: '体への負担・効率との関係',
+  focus: '意識すること',
+  scene: '確認する場面',
+  withCoach: 'コーチと一緒に確認しましょう',
+  coachComment: 'コーチのコメント',
+  empty: '今回の範囲では、大きく見直すポイントはありません。別の方向からも撮ってみましょう。',
+  lowConfidence: '映り方が十分でなかったため、練習のポイントは出していません。撮り直すと確かな結果が出ます。',
+} as const;
+
+/** S12 過去との比較 */
+export const s12 = {
+  title: '過去と比べる',
+  pickTwo: '比べる2件を選んでください',
+  notComparable: '撮影方向が違うため比べられません',
+  columns: { previous: '前回', current: '今回', change: '変化', verdict: '判定の変化' },
+  syncedPlay: '打つ瞬間をそろえて再生',
+  lowConfidenceMark: '信頼度が低い解析を含みます',
+  empty: '同じストローク・同じ撮影方向で2回以上解析すると、比べられます。',
+  better: '目安に近づきました',
+  worse: '目安から離れました',
+  same: '大きな変化はありません',
+} as const;
+
+/** S13 共有（会員→コーチ／コーチ→会員） */
+export const s13 = {
+  titleMember: 'コーチに共有',
+  titleCoach: '会員に送る',
+  toHeading: '送り先',
+  myCoachesFirst: '担当クラスのコーチ',
+  searchStaff: 'ほかのコーチを探す',
+  maxRecipients: '送り先は{max}人まで選べます。',
+  coachRecipient: '送り先：{name}さん',
+  whatHeading: '送るもの',
+  items: {
+    pose: '骨格データ（必須）',
+    results: '数値と判定（必須）',
+    stills: '静止画（注目場面のコマ）',
+  },
+  stillsCount: '静止画 {count}枚（最大6枚）',
+  noVideo: '動画と音声は送られません。',
+  asGuardian: '保護者として送ります（{child}さんのスイング）',
+  stillsNeedConsent: '静止画を送るには、設定で「静止画を共有に含める」への同意が必要です。',
+  messageLabel: 'ひとこと（任意）',
+  messagePlaceholder: '例：最近サーブのときに肩が気になります',
+  messageMax: '{max}文字まで',
+  lowConfidence: 'この解析は信頼度が低めです。送り先にも「信頼度：低」と表示されます。',
+  send: '送る',
+  sent: '送りました',
+  revoke: '共有を取り消す',
+  revokeConfirmTitle: '共有を取り消しますか？',
+  revokeConfirmBody: 'コーチのスマホからも見えなくなり、サーバーから削除されます。コメントや書き込みも見られなくなります。',
+  errors: {
+    needLogin: '共有には、48Kテニススクールの会員ログインが必要です。',
+    queued: '通信できなかったため、送信待ちにしました。つながったら自動で送ります。',
+    cancelQueued: '送信をやめる',
+    receiveOff: '会員さんがアプリで「コーチからの送付を受け取る」をオンにすると送れます。',
+    coachInactive: 'このコーチには届かなくなりました。',
+  },
+} as const;
+
+/** S14 コーチの受信一覧 */
+export const s14 = {
+  title: '受信',
+  tabs: { unread: '未読', waiting: '返信待ち', all: 'すべて' },
+  row: '{stroke}・{date}',
+  counts: '要確認 {alert}・注意 {caution}',
+  filterMember: '会員で絞り込む',
+  filterStroke: 'ストロークで絞り込む',
+  markDone: '対応済みにする',
+  undoDone: '未対応に戻す',
+  empty: 'まだ届いた解析はありません。',
+  emptyWaiting: '返信待ちの相談はありません。',
+  offline: 'オフラインのため、最後に取得した一覧を表示しています。',
+} as const;
+
+/** S15 コメント・書き込みスレッド */
+export const s15 = {
+  title: 'やりとり',
+  summaryHeading: '解析の要約',
+  openViewer: '骨格を見る',
+  inputPlaceholder: 'コメントを書く',
+  send: '送信',
+  frameChip: '{sec}秒のコマ',
+  attachFrame: 'コマを添える',
+  maxLength: '{max}文字まで',
+  deleted: 'このコメントは削除されました',
+  deleteConfirm: 'このコメントを削除しますか？「削除されました」と表示されます。',
+  guardianBadge: '保護者',
+  coachBadge: 'コーチ',
+  emptyMember: 'コーチのコメントを待っています。',
+  emptyCoach: '最初のコメントを書きましょう。',
+  revoked: 'この共有は取り消されました。',
+  draw: {
+    open: '書き込む',
+    line: '線',
+    arrow: '矢印',
+    circle: '円',
+    angle: '角度',
+    free: '手書き',
+    color: '色',
+    undo: '元に戻す',
+    save: '書き込みを保存',
+    discard: '書き込みをやめる',
+    angleHelp: '3つの点を置くと、角度を表示します（画面上の目安です）。',
+    memos: '定型メモ',
+  },
+  coachHint: '医療的な判断（病名・治療・安静の期間など）は書かず、痛みの相談には医療機関の受診をすすめてください。',
+} as const;
+
+/** S16 設定・同意 */
+export const s16 = {
+  title: '設定',
+  account: {
+    heading: 'アカウント',
+    loggedInAs: '{name}さん（{kind}）',
+    kinds: { member: '会員', guardian: '保護者', staff: 'コーチ', guest: 'ログインなし' },
+    logout: 'ログアウト',
+    login: 'ログイン',
+  },
+  consent: {
+    heading: '同意とデータの扱い',
+    termsAgreed: '利用規約・プライバシーポリシー：{version}版に{date}同意',
+    shareFeature: 'コーチに共有する機能を使う',
+    receiveFromCoach: 'コーチからの送付を受け取る',
+    includeStills: '静止画を共有に含める',
+    includeStillsNote: '静止画には顔や背景が写ることがあります。オフにすると骨格と数値だけを送ります。',
+  },
+  child: {
+    heading: 'お子さまの設定',
+    use: '{child}さんの利用に同意する',
+    receive: 'コーチからの送付を受け取る',
+    stills: '静止画を共有に含める',
+    revokeConfirmTitle: '{child}さんの同意を外しますか？',
+    revokeConfirmBody: '{child}さんの共有はすべて取り消され、コーチからも見えなくなります。',
+  },
+  notifications: {
+    heading: '通知',
+    lineNote: 'コーチからの返信は、48Kテニススクールの LINE 公式アカウントでお知らせします。LINE で友だち追加していない、またはブロックしている場合は届きません。',
+    coachPush: 'プッシュ通知',
+  },
+  data: {
+    heading: 'データ',
+    localSummary: 'このスマホの解析：{count}件（{size}）',
+    deleteLocal: 'このスマホのデータをすべて削除',
+    deleteLocalConfirm: 'このスマホの中の解析・切り出した動画・結果をすべて削除します。元に戻せません。写真アプリの元の動画は消えません。',
+    deleteShared: '共有したデータをすべて削除（サーバー）',
+    deleteSharedConfirm: 'サーバーにある骨格・数値・静止画・書き込み・あなたのコメントをすべて削除します。コーチからも見えなくなります。元に戻せません。',
+    deleteAll: 'SwingLab のデータをすべて削除',
+    deleteAllConfirm: 'このスマホのデータと、共有したデータ（サーバー）をすべて削除します。元に戻せません。48Kテニススクールの会員登録はそのまま残ります。',
+    deleteFailed: 'サーバーのデータを削除できませんでした。つながったら自動でもう一度削除します。',
+    deleted: '削除しました。',
+    withdrawNote: 'スクールの退会は、受付またはスクールの手続きで行ってください。',
+    retention: '共有したデータは、最後の更新から2年たつと自動で削除されます。コーチのスマホに保存された会員の解析は、30日で自動で削除されます。',
+  },
+  other: {
+    guide: '撮り方ガイドをもう一度見る',
+    disclaimers: '注意事項（診断ではないこと・動画からの推定の限界）',
+    contact: 'お問い合わせ（スクールの LINE）',
+    licenses: 'ライセンス',
+    version: 'バージョン {app}（判定ルール {rules}）',
+  },
+} as const;
+
+// ───────────────────────────── 信頼度が低いとき・撮り直し案内（product-spec §6） ─────────────────────────────
+
+export const lowConfidence = {
+  medium: '一部のコマで骨格の推定が不安定でした。測れない項目が出ることがあります。',
+  lowBanner: '映り方が十分でなかったため、結果は「参考」として表示しています。',
+  lowAction: '撮り直すと確かな結果が出ます',
+  lowShare: '参考の結果も共有できます。送り先にも「信頼度：低」と表示されます。',
+  noResultTitle: '結果を出せませんでした',
+  noResultBody: '骨格を十分に推定できなかったため、間違った結果を出さないように、今回は結果を表示していません。下の点を見直して、もう一度撮ってみてください。',
+  retakeGuide: '撮り方を見る',
+  reselect: '範囲を選び直す',
+} as const;
+
+/** 撮り直し案内（S06・S07）。key は開発部が検出する状態。 */
+export const retake = {
+  notFullBody: {
+    title: '全身が映っていません',
+    body: '頭から足先まで入るように、少し離れて撮りましょう。',
+  },
+  dark: {
+    title: '暗い・逆光です',
+    body: '明るい場所で、太陽を背にして撮りましょう。',
+  },
+  viewMismatch: {
+    title: '撮影方向が違うようです',
+    body: '{view}撮った動画ですか？撮影方向を選び直してください。',
+    action: '撮影方向を選び直す',
+  },
+  cameraMoving: {
+    title: 'カメラが動いています',
+    body: 'カメラを三脚やフェンスに固定して撮りましょう。',
+  },
+  multiplePeople: {
+    title: '2人以上映っています',
+    body: '解析する人をタップで選んでください。',
+  },
+  impactUnclear: {
+    title: '打つ瞬間が分かりませんでした',
+    body: '打つ瞬間のコマを選んでください。',
+    action: 'コマを選ぶ',
+  },
+  lowFps: {
+    title: 'コマ数が少なめです',
+    body: 'スロー撮影にすると、運動連鎖の順番まで分かります。',
+  },
+  noPerson: {
+    title: '人が見つかりませんでした',
+    body: '打つ人が画面の中央に大きく映るように撮りましょう。',
+  },
+  clothing: {
+    title: '関節が見えにくい服装です',
+    body: '体に合った服で撮ると、膝や肘の位置が分かりやすくなります。',
+  },
+} as const;
+
+// ───────────────────────────── 通知 ─────────────────────────────
+
+/**
+ * LINE 通知（会員・保護者へ。courtbase の pushLine を流用）。
+ * 判定・数値・部位・画像は載せない。会員の名前や子どもの名前も載せない（LINE 画面は家族に見られることがあるため）。
+ */
+export const line = {
+  coachReplied: '【48Kテニススクール】\nコーチから、スイングの相談に返信がありました。\nSwingLab アプリで確認してください。\n{url}',
+  coachSent: '【48Kテニススクール】\nコーチから、スイングの解析が届きました。\nSwingLab アプリで確認してください。\n{url}',
+  coachRepliedChild: '【48Kテニススクール】\nコーチから、お子さまのスイングの相談に返信がありました。\nSwingLab アプリで確認してください。\n{url}',
+  coachSentChild: '【48Kテニススクール】\nコーチから、お子さまのスイングの解析が届きました。\nSwingLab アプリで確認してください。\n{url}',
+  morningDigest: '【48Kテニススクール】\nコーチから、スイングについて{count}件のお知らせがあります。\nSwingLab アプリで確認してください。\n{url}',
+} as const;
+
+/** アプリを入れていない人がリンクを開いたときの案内ページ（内容は表示しない） */
+export const openPage = {
+  title: 'SwingLab で開いてください',
+  body: 'このお知らせは SwingLab アプリで確認できます。アプリをお持ちでない方は、下のボタンから入れてください。',
+  appStore: 'App Store で見る',
+  googlePlay: 'Google Play で見る',
+  openApp: 'アプリで開く',
+} as const;
+
+/** コーチへのプッシュ通知（判定・数値は載せない） */
+export const push = {
+  shared: '{member}さんからスイングの相談が届きました',
+  commented: '{member}さんからコメントが届きました',
+  revoked: '{member}さんの共有が取り消されました',
+  analysisDone: 'スイングの解析が終わりました',
+} as const;
+
+// ───────────────────────────── コーチの定型メモ ─────────────────────────────
+
+/** S15 の書き込みに添える定型メモ（診断・医療的な言い方はしない） */
+export const coachMemos: string[] = [
+  'ここで前の膝をもう少し曲げてみましょう',
+  'このコマで、肘を肩の高さまで上げましょう',
+  '腰が回ってから、腕が出てくる順番にしましょう',
+  '打点をもう少し前・高い位置にしましょう',
+  '当たる瞬間、手首の形をこのまま保ちましょう',
+  '体の軸をまっすぐ保ったまま打ちましょう',
+  '腕の力を抜いて、体の回転で振ってみましょう',
+  'このコマの形はとてもいいです。この感じを続けましょう',
+  'この場面を、次のレッスンで一緒に確認しましょう',
+  '痛みや違和感があれば、無理をせず教えてください',
+];
+
+// ───────────────────────────── 同意文 ─────────────────────────────
+
+export const consent = {
+  termsSummaryHeading: '利用規約・プライバシーポリシーの要点',
+  termsSummary: [
+    'スイングの解析は、このスマホの中で行います。動画がアプリの外に送られることはありません。',
+    'コーチに共有を選んだときだけ、骨格データ・数値と判定・静止画（選んだ場合）・コメントを、48Kテニススクールのサーバーに保存し、選んだコーチが見られるようにします。',
+    '共有したデータは、あなたがいつでも取り消し・削除できます。最後の更新から2年たつと自動で削除されます。',
+    '結果は動きの傾向の目安で、診断ではありません。痛みがあるときは医療機関に相談してください。',
+    '痛みやけがの経歴など、健康に関する情報は入力しません。',
+    '広告や行動の追跡のためのツールは使っていません。アプリの改善のため、解析の回数などの件数だけを記録します（動画・骨格・数値の中身は送りません）。',
+  ],
+  minorNotice: '18歳未満の方は、保護者の方の同意を得てからご利用ください。ジュニア会員の分は、保護者の方のアカウントで、お子さまごとに同意していただきます。',
+  share: {
+    title: 'コーチへの共有について',
+    body: '共有すると、骨格データ・数値と判定・選んだ静止画・ひとことが、選んだコーチに届きます。動画と音声は送られません。共有はいつでも取り消せ、取り消すとサーバーから削除されます。',
+    agree: '同意して共有を使う',
+  },
+  receive: {
+    title: 'コーチからの送付を受け取る',
+    body: 'オンにすると、レッスンでコーチが撮って解析したあなたのスイングを、コーチがアプリで送れるようになります。届いた解析はあなたのものとして扱われ、いつでも削除できます。',
+  },
+  stills: {
+    title: '静止画を共有に含める',
+    body: '注目場面のコマの静止画（最大6枚）を共有に含めます。静止画には顔や背景が写ることがあります。オフにすると、骨格と数値だけを送ります。',
+  },
+  guardian: {
+    title: 'お子さまの利用への同意（保護者の方へ）',
+    body: [
+      'お子さま（18歳未満）のスイングを SwingLab で解析・共有するには、保護者の方の同意が必要です。',
+      'お子さまご本人のアカウントは作りません。解析・共有・コメントは、保護者の方のアカウントから行います。',
+      '共有したときにコーチに届くのは、骨格データ・数値と判定・ひとこと、そして保護者の方が許可した場合だけ静止画です。お子さまの静止画の共有は、初めはオフになっています。',
+      '成長期の体は負担を受けやすいことがあります。結果は診断ではありません。お子さまが痛みや違和感を口にしたときは、医療機関に相談してください。',
+      '同意はいつでも外せます。外すと、そのお子さまの共有はすべて取り消され、サーバーから削除されます。',
+    ],
+    agree: '保護者として、{child}さんの利用に同意します',
+  },
+  versionNote: '同意した規約の版と日時を記録します。内容が変わったときは、あらためて同意をお願いします。',
+} as const;
+
+/** OS の権限ダイアログの説明文（iOS Info.plist / Android） */
+export const permissions = {
+  photoLibrary: 'スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。',
+  camera: 'スイングを撮影するために使います。撮った動画はこのスマホの中で解析します。',
+  notifications: '解析が終わったときや、コーチ・会員からの返信をお知らせするために使います。',
+} as const;
+
+// ───────────────────────────── ストア掲載文 ─────────────────────────────
+
+/**
+ * ストア掲載文。カテゴリは「スポーツ」（メディカルにしない）。
+ * 使わない言葉：診断（否定文以外）・治療・予防・改善（体の）・怪我を防ぐ・安全・医師監修・リスク判定。
+ */
+export const store = {
+  nameCandidates: [
+    'SwingLab テニスのフォーム確認',
+    'SwingLab - スイング動画でフォームチェック',
+    'SwingLab for 48K',
+  ],
+  appStore: {
+    name: 'SwingLab テニスのフォーム確認', // 30文字以内
+    subtitle: 'スマホ動画で体の使い方をチェック', // 30文字以内
+    promotionalText: 'スマホで撮ったスイングから骨格を推定し、体に負担がかかりやすい動きの傾向と、脚から腕への力のつながりを確かめられます。',
+    keywords: 'テニス,フォーム,スイング,サーブ,フォアハンド,バックハンド,動画,骨格,コーチ,スクール,運動連鎖',
+    category: 'スポーツ',
+  },
+  googlePlay: {
+    title: 'SwingLab テニスのフォーム確認', // 30文字以内
+    shortDescription: 'スマホで撮ったテニスのスイングを骨格で確認。体の使い方の傾向をコーチと一緒にチェック。', // 80文字以内
+    category: 'スポーツ',
+  },
+  /** App Store・Google Play 共通の説明文 */
+  description: [
+    'SwingLab は、スマホで撮ったテニスのスイング動画から骨格を推定し、フォームの動きを確かめるアプリです。',
+    '',
+    '■ できること',
+    '・サーブ、フォアハンド、片手／両手バックハンドに対応',
+    '・研究で、肩・肘・手首・腰に負担がかかりやすいと報告されている動きの傾向を確認',
+    '・脚 → 腰 → 胸 → 腕の順に動きが伝わっているか（運動連鎖）を確認',
+    '・骨格つきのコマ送りで、気になる場面にすぐ移動',
+    '・それぞれの項目に、参考にした研究の出典と、練習のヒントを表示',
+    '・同じ撮り方の過去の動画と並べて比較',
+    '',
+    '■ 動画はスマホの外に出ません',
+    '解析はすべてスマホの中で行います。動画や音声がアプリの外に送られることはありません。',
+    '',
+    '■ 48Kテニススクールの会員の方へ',
+    '会員ログインすると、解析結果（骨格・数値・選んだ静止画）をコーチに共有し、コーチの書き込みやコメントでやりとりできます。ジュニア会員は保護者の方のアカウントからご利用いただけます。',
+    'ログインしなくても、スマホの中での解析と結果の確認はご利用いただけます。',
+    '',
+    '■ ご注意',
+    '・本アプリはフォームの確認のためのもので、医療機器ではありません。怪我や病気の診断・治療を目的としたものではありません。',
+    '・痛みや違和感があるときは、医療機関に相談してください。',
+    '・結果はスマホ1台の動画からの推定値です。撮影方向や明るさ、服装によって値が変わります。',
+    '・アプリの目安値は、研究を参考にアプリが置いた暫定の値で、研究の数値そのものではありません。',
+    '・足首のねんざなど、急な怪我はアプリの対象外です。',
+    '・18歳未満の方は、保護者の方の同意を得てからご利用ください。',
+  ].join('\n'),
+  /** スクリーンショットに重ねる短い見出し */
+  screenshotCaptions: [
+    'スイング1回分を、スマホの中で解析',
+    '体に負担がかかりやすい動きの傾向をチェック',
+    '脚から腕への力のつながりを確認',
+    '骨格つきのコマ送りで、場面にすぐ移動',
+    'コーチと同じ画面で相談（48K会員）',
+  ],
+  whatsNew: '最初のバージョンです。サーブ・フォアハンド・バックハンドの動画を解析できます。',
+} as const;
