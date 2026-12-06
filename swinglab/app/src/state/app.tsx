@@ -1,0 +1,150 @@
+/**
+ * アプリ全体の状態：ログイン（トークン・/me）、設定・同意、新しく解析するときの下書き。
+ */
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import type { Conditions } from '@/analysis/types';
+import { createApiClient, type ApiClient } from '@/api/client';
+import type { MeResponse } from '@/api/types';
+import type { Trim } from '@/lib/trim';
+import type { Subject } from '@/storage/types';
+import { DEFAULT_SETTINGS, getToken, loadSettings, saveSettings, setToken, type Settings } from '@/storage/settings';
+
+export const API_BASE_URL = process.env.EXPO_PUBLIC_COURTBASE_URL ?? '';
+
+export type Draft = {
+  videoUri: string;
+  duration: number;
+  width: number;
+  height: number;
+  trim: Trim;
+  fpsChoice: 30 | 60;
+  conditions?: Conditions;
+  subject?: Subject;
+};
+
+export type Role = 'guest' | 'member' | 'staff';
+
+type AppState = {
+  ready: boolean;
+  settings: Settings;
+  updateSettings: (patch: Partial<Settings>) => Promise<void>;
+  token: string | null;
+  me: MeResponse | null;
+  role: Role;
+  /** 保護者（子どもがいる会員） */
+  isGuardian: boolean;
+  api: ApiClient;
+  signIn: (token: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshMe: () => Promise<void>;
+  draft: Draft | null;
+  setDraft: (d: Draft | null) => void;
+  /** 一覧を読み直すきっかけ */
+  dataVersion: number;
+  bumpData: () => void;
+};
+
+const Ctx = createContext<AppState | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [token, setTokenState] = useState<string | null>(null);
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
+
+  const signOutLocal = useCallback(async () => {
+    await setToken(null);
+    setTokenState(null);
+    setMe(null);
+  }, []);
+
+  const api = useMemo(
+    () =>
+      createApiClient({
+        baseUrl: API_BASE_URL,
+        getToken: () => getToken(),
+        onUnauthorized: () => {
+          void signOutLocal();
+        },
+      }),
+    [signOutLocal],
+  );
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [s, t] = await Promise.all([loadSettings(), getToken()]);
+      if (!alive) return;
+      settingsRef.current = s;
+      setSettings(s);
+      setTokenState(t);
+      setMe(t ? (s.me ?? null) : null);
+      setReady(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
+  const updateSettings = useCallback(async (patch: Partial<Settings>) => {
+    const next: Settings = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettings(next);
+    await saveSettings(next);
+  }, []);
+
+  const refreshMe = useCallback(async () => {
+    if (!token) return;
+    try {
+      const m = await api.me();
+      setMe(m);
+      await updateSettings({ me: m, mode: m.user.kind === 'staff' ? 'staff' : 'member' });
+    } catch {
+      // オフラインなど：最後に取得したものを使う
+    }
+  }, [api, token, updateSettings]);
+
+  useEffect(() => {
+    if (token) void refreshMe();
+  }, [token, refreshMe]);
+
+  const signIn = useCallback(async (t: string) => {
+    await setToken(t);
+    setTokenState(t);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await signOutLocal();
+    await updateSettings({ me: null, mode: 'guest' });
+  }, [signOutLocal, updateSettings]);
+
+  const role: Role = token && me ? (me.user.kind === 'staff' ? 'staff' : 'member') : 'guest';
+  const value: AppState = {
+    ready,
+    settings,
+    updateSettings,
+    token,
+    me: token ? me : null,
+    role,
+    isGuardian: role === 'member' && !!me?.children?.length,
+    api,
+    signIn,
+    signOut,
+    refreshMe,
+    draft,
+    setDraft,
+    dataVersion,
+    bumpData: () => setDataVersion((v) => v + 1),
+  };
+  return <Ctx value={value}>{children}</Ctx>;
+}
+
+export function useApp(): AppState {
+  const v = use(Ctx);
+  if (!v) throw new Error('AppProvider がありません');
+  return v;
+}

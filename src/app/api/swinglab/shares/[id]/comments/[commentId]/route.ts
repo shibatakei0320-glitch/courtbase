@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { handle, json, notFound, requireAppUser } from "@/lib/swinglab/http";
 import { auditApp, visibleShareWhere } from "@/lib/swinglab/shares";
@@ -13,10 +14,9 @@ export const DELETE = handle(async (req: Request, { params }: Ctx) => {
   if (!share) throw notFound();
   const { count } = await db.swingComment.updateMany({
     where: { id: commentId, shareId: id, deletedAt: null, ...(u.kind === "member" ? { memberId: u.member.id } : { staffId: u.staff.id }) },
-    data: { deletedAt: new Date(), body: "", drawing: undefined },
+    data: { deletedAt: new Date(), body: "", drawing: Prisma.DbNull },
   });
   if (!count) throw notFound();
-  await db.$executeRaw`UPDATE "SwingComment" SET "drawing" = NULL WHERE "id" = ${commentId}`;
   await auditApp(u, "swinglab.comment.delete", id);
   return json({ ok: true });
 });
