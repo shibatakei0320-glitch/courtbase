@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "note": "caution/alert はアプリの目安値（2D姿勢推定用の暫定値）であり、論文の数値ではない。論文の数値は literatureFinding に、目安値の理由は appThresholdRationale に分けて書く。根拠の詳細は swinglab/docs/evidence.md。v1.1.0: サーブの体幹の反り・横への傾きの2つのルールは、体の向きが変わるため2D画像の角度が縮んで写り『問題なし』と誤って出るおそれがあるので、ワールド座標版の指標（metrics の status: proposed）が実装されるまで views を空にして判定を止めている（各ルールの suspended を参照）。",
+  "version": "1.2.0",
+  "note": "caution/alert はアプリの目安値（2D姿勢推定用の暫定値）であり、論文の数値ではない。論文の数値は literatureFinding に、目安値の理由は appThresholdRationale に分けて書く。根拠の詳細は swinglab/docs/evidence.md。v1.2.0: サーブの体幹の反り・横への傾きの2つのルールは、開発部がワールド座標版の指標（trunk_extension_world_max・trunk_lateral_tilt_world_max、status: catalog）を実装したため、これに切り替えて判定を再開した（v1.1.0 では2D画像の縮みのため判定停止）。ワールド座標は MediaPipe がカメラ1台の画像から推定した3D（奥行きは推定値）で、精度はマーカー式で確かめられていないため、目安値は暫定、信頼度の条件は0.7（evidence.md 11章）。",
   "metrics": [
     { "id": "front_knee_flexion_max", "status": "catalog", "computation": "contracts.md 3章のとおり" },
     { "id": "knee_extension_range", "status": "catalog", "computation": "contracts.md 3章のとおり" },
@@ -24,21 +24,21 @@
     },
     {
       "id": "trunk_extension_world_max",
-      "status": "proposed",
+      "status": "catalog",
       "unit": "deg",
       "replaces": "trunk_extension_max（サーブの判定）",
       "views": ["side", "back", "front"],
-      "computation": "ワールド座標（m、y は下向き）で、loading の始まり〜打球の各コマ i について: s = 正規化(両肩中点 − 両腰中点)、l = 右肩(12) − 左肩(11) の水平成分（y=0 にして正規化）、up = (0, −1, 0)、体の前 f = 正規化(up × l)（右手系で up × 右 = 前。MediaPipe ではカメラを向いた人の前が −z になることを確認済み）。反り ext_i = atan2(−(s·f), s·up)（deg、肩が腰より体の後ろ側にあれば正）。値 = 最大の ext_i、frame = そのコマ。details に トロフィー（loadingEndFrame）での値 と 打球での値。l の水平成分が短い（肩幅の30%未満）コマ、肩・腰4点のどれかが欠損のコマは除く。体の向き（両肩の線）を基準にするため、カメラの向きと体の回転で縮まない。体全体の後傾も含む（2D版と同じ考え方で、腰部の関節角ではない）。",
+      "computation": "ワールド座標（m、y は下向き）で、loading の始まり〜打球の各コマ i について: s = 正規化(両肩中点 − 両腰中点)、l = 右肩(12) − 左肩(11) の水平成分（y=0 にして正規化）、up = (0, −1, 0)、体の前 f = 正規化(up × l)（右手系で up × 右 = 前。MediaPipe ではカメラを向いた人の前が −z になることを確認済み）。反り ext_i = atan2(−(s·f), s·up)（deg、肩が腰より体の後ろ側にあれば正）。値 = 最大の ext_i、frame = そのコマ。details に トロフィー（loadingEndFrame）での値 と 打球での値。l の水平成分が短い（肩幅の30%未満）コマ、肩・腰4点のどれかが欠損のコマは除く。体の向き（両肩の線）を基準にするため、カメラの向きと体の回転で縮まない。体全体の後傾も含む（2D版と同じ考え方で、腰部の関節角ではない）。 v1.2.0: 開発部が実装（metrics.ts の worldTrunkAngles、テスト worldTrunk.test.ts：合成サーブの反り20°・横傾き25°を side/back/front とも ±2° で読む）。信頼度は肩・腰4点の可視度×(1−欠損率)×0.9（ワールド座標の係数）。",
       "scenes": ["loading", "acceleration", "impact"],
       "strokes": ["serve"]
     },
     {
       "id": "trunk_lateral_tilt_world_max",
-      "status": "proposed",
+      "status": "catalog",
       "unit": "deg",
       "replaces": "trunk_lateral_tilt_max（サーブの判定）",
       "views": ["side", "back", "front"],
-      "computation": "trunk_extension_world_max と同じ s・l・up を使い、横への傾き lat_i = atan2(s·l, s·up)（deg、右肩の側へ傾けば正）。値 = 区間内の |lat_i| の最大、frame = そのコマ。details に その向き（利き手側 / 非利き手側）を入れる（腰痛の既往と非利き手側への横曲げの力の関連が二次資料で報告されているため、将来の検証用）。エンジンが trunk_lateral_tilt_max の details.worldLateralTiltMax に出している値と同じ定義なので、これを独立した指標にすればよい。除外条件は trunk_extension_world_max と同じ。",
+      "computation": "trunk_extension_world_max と同じ s・l・up を使い、横への傾き lat_i = atan2(s·l, s·up)（deg、右肩の側へ傾けば正）。値 = 区間内の |lat_i| の最大、frame = そのコマ。details に その向き（利き手側 / 非利き手側）を入れる（腰痛の既往と非利き手側への横曲げの力の関連が二次資料で報告されているため、将来の検証用）。エンジンが trunk_lateral_tilt_max の details.worldLateralTiltMax に出している値と同じ定義なので、v1.2.0 で独立した指標になった。除外条件は trunk_extension_world_max と同じ。 v1.2.0: 開発部が実装（metrics.ts の worldTrunkAngles、テスト worldTrunk.test.ts：合成サーブの反り20°・横傾き25°を side/back/front とも ±2° で読む）。信頼度は肩・腰4点の可視度×(1−欠損率)×0.9（ワールド座標の係数）。",
       "scenes": ["loading", "acceleration", "impact"],
       "strokes": ["serve"]
     },
@@ -103,45 +103,33 @@
     {
       "id": "serve_trunk_extension",
       "strokes": ["serve"],
-      "views": [],
-      "suspended": {
-        "reason": "トロフィー付近では体が横を向き、反りの面がカメラの奥行き方向に回るため、真横の2D角度が縮んで写る（開発部の合成で反り20°が約5°）。縮みは値を小さくする側にしか働かず『問題なし』と誤って出るため、ワールド座標版が実装されるまで判定を止める。",
-        "plannedMetric": "trunk_extension_world_max",
-        "plannedViews": ["side", "back", "front"],
-        "plannedMinConfidence": 0.7
-      },
+      "views": ["side", "back", "front"],
       "category": "injury",
       "bodyRegion": "lower_back",
-      "metric": "trunk_extension_max",
+      "metric": "trunk_extension_world_max",
       "direction": "above",
       "caution": 25,
       "alert": 35,
-      "minConfidence": 0.6,
+      "minConfidence": 0.7,
       "evidence": ["campbell2013", "chow2009", "connolly2021"],
       "literatureFinding": "エリート思春期男子のサーブでは腰部が大きな負荷を受ける（横曲げ方向の力はランニングの約8倍）（Campbell et al. 2013）。成人男子の腰部の反りは上級群のほうが小さかった（フラットで約19.3° 対 27.5°）。反りの繰り返しは分離症の素因と考えられている（Chow et al. 2009）。一方、腰椎異常の有無で動きの大きさに差はなかった（Connolly et al. 2021）。",
-      "appThresholdRationale": "アプリの値は体幹全体（両肩中点−両腰中点）の鉛直からの反りで、論文の腰部の関節角とは測り方が違い、体ごとの傾きも含むため論文値より大きく出ると考えた。暫定値。v1.1.0 から、2D画像の角度は体の向きで縮むため使わず、体の向きを基準にしたワールド座標の反り（trunk_extension_world_max）で同じ目安値を使う予定（実装まで判定停止）。推定3Dの奥行き誤差を見込んで minConfidence は0.7にする。角度だけで怪我は予測できないため alert でも『要確認』に留め、ジュニアには痛みがあれば医療機関へ、を必ず添える。",
+      "appThresholdRationale": "アプリの値は体幹全体（両肩中点−両腰中点）の、体の向き（両肩の線）を基準にした前後の傾き（反り）で、MediaPipe の推定3D（ワールド座標）から求める。論文の腰部の関節角（下位体幹どうしの相対角）とは測り方が違い、体ごとの後傾も含むため論文値（chow2009 のフラットサーブの腰部の反りは群平均で約19.3°と27.5°）より大きく出ると考え、caution 25° / alert 35° とした。論文の数値ではなく暫定値。v1.2.0 で2D画像の角度（真横で体の向きにより縮む）からワールド座標版に切り替え、撮影方向は真横・真後ろ・正面のどれでも判定する。奥行きは1台のカメラからの推定で、ワールド座標の体幹角度をマーカー式と比べた査読論文は確認できていないため、信頼度の条件を0.7と厳しくし、目安値は据え置いた（合成データでは±2°で読めるが、実際の動画の誤差は未検証）。角度だけで怪我は予測できない（connolly2021）ため alert でも『要確認』に留め、ジュニアには痛みがあれば医療機関へ、を必ず添える。コーチのラベル付き動画で見直す。",
       "coachingCue": "腰だけを反らせず、膝の曲げ伸ばしと体全体で上に伸びる。"
     },
     {
       "id": "serve_trunk_lateral_tilt",
       "strokes": ["serve"],
-      "views": [],
-      "suspended": {
-        "reason": "サーブでは体が約90°回るため、真後ろ・正面の2D画像の左右の傾きは、トロフィー付近では横曲げではなく反りを写し、横曲げは奥行き方向に隠れる（縮んで『問題なし』になる場合と、反りを横曲げと取り違える場合の両方がある）。ワールド座標版が実装されるまで判定を止める。エンジンが details.worldLateralTiltMax に出している値と同じ定義。",
-        "plannedMetric": "trunk_lateral_tilt_world_max",
-        "plannedViews": ["side", "back", "front"],
-        "plannedMinConfidence": 0.7
-      },
+      "views": ["side", "back", "front"],
       "category": "injury",
       "bodyRegion": "lower_back",
-      "metric": "trunk_lateral_tilt_max",
+      "metric": "trunk_lateral_tilt_world_max",
       "direction": "above",
       "caution": 35,
       "alert": 45,
-      "minConfidence": 0.6,
+      "minConfidence": 0.7,
       "evidence": ["campbell2013", "chow2009"],
       "literatureFinding": "思春期のサーブで腰部の横曲げ方向の力はランニングの約8倍（Campbell et al. 2013）。腰痛の既往がある選手で非利き手側への横曲げの力が大きかった（後続論文による引用）。成人では上級群のほうが左への横曲げ角が大きかった（Chow et al. 2009）。",
-      "appThresholdRationale": "論文に角度の基準はなく、上級者ほど横曲げが大きい報告もあるため、目安を高めに置いて極端な傾きだけを拾う。体幹全体の傾きには打点に向けた体ごとの傾きが含まれる。暫定値で、コーチのラベル付き動画で見直す。v1.1.0 から、体の向き（両肩の線）を基準にしたワールド座標の横への傾き（trunk_lateral_tilt_world_max）で同じ目安値を使う予定（実装まで判定停止、minConfidence は0.7にする）。",
+      "appThresholdRationale": "アプリの値は体幹全体（両肩中点−両腰中点）の、体の向き（両肩の線）を基準にした左右への傾きの大きさ（左右どちらでも絶対値）で、MediaPipe の推定3D（ワールド座標）から求める。論文に角度の基準はなく、上級者ほど横曲げが大きい報告（chow2009）もあるため、caution 35° / alert 45° と高めに置いて極端な傾きだけを拾う。打点に向けた体ごとの傾きも含む。論文の数値ではなく暫定値。v1.2.0 で2D画像の左右の傾き（トロフィー付近では反りを横曲げとして写す）からワールド座標版に切り替え、撮影方向は真横・真後ろ・正面のどれでも判定する。奥行きは推定で実動画の誤差は未検証のため信頼度の条件は0.7。肩の線が縦に近い（水平成分が肩幅の30%未満）コマは除くので、打球で利き手側の肩が大きく上がる選手では最大値を取りこぼし、小さめに出る可能性がある。傾いた側（利き手側／非利き手側）は details に記録するが、判定には使わない（非利き手側の力と腰痛の関連は二次資料のため）。コーチのラベル付き動画で見直す。",
       "coachingCue": "横に倒れ込みすぎず、体の軸を保ったまま打点に向かう。"
     },
     {
