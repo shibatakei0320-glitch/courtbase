@@ -10,7 +10,7 @@
 .rhead h3{font-size:18px}
 .metric{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;font-size:15px}
 .metric b{font-size:22px}
-.lit{margin-top:4px;padding:10px 12px;background:#F6F4FC;border-radius:var(--r-md);font-size:14px;line-height:1.6}
+.litbox{margin-top:4px;padding:10px 12px;background:#F6F4FC;border-radius:var(--r-md);font-size:14px;line-height:1.6}
 .appg{margin-top:8px;padding:10px 12px;background:var(--surface-sunken);border-radius:var(--r-md);font-size:14px;line-height:1.6}
 .cue{margin-top:10px;font-size:15px;line-height:1.6}
 .cue b{display:block;font-size:14px;color:var(--ink-muted)}
@@ -48,6 +48,7 @@
   <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 20h16M4 20L15 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 20a7 7 0 0 0-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 </svg>
 <!--SPRITE:END-->
 <div class="phone">
@@ -85,7 +86,7 @@
       <div class="legend">
         <div><svg style="color:var(--alert)"><use href="#v-alert"/></svg><b>要確認</b>：腰</div>
         <div><svg style="color:var(--caution);--glyph:#1A1A1A"><use href="#v-caution"/></svg><b>注意</b>：肩</div>
-        <div><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg><b>判定なし</b>：手首</div>
+        <div><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg><b>測れない</b>：手首</div>
         <div><svg style="color:var(--ok)"><use href="#v-ok"/></svg><b>問題なし</b>：3か所</div>
       </div>
     </div>
@@ -100,7 +101,7 @@
         <span class="tick" style="left:0%;transform:none">0°</span><span class="tick" style="left:40%">20°</span><span class="tick" style="left:60%">30°</span><span class="tick" style="left:100%;transform:translateX(-100%)">50°</span>
       </div>
       <div class="appg"><span class="src app">アプリの目安値</span>20°以上で注意、30°以上で要確認（2D動画用にアプリが置いた値です）</div>
-      <div class="lit"><span class="src lit">論文で示されていること</span>サーブで体幹を横に大きく倒す動きは、腰への負担が大きくなる傾向が報告されています。<span class="muted">［出典：研究部 evidence.md で確定］</span></div>
+      <div class="litbox"><span class="src lit">論文で示されていること</span>サーブで体幹を横に大きく倒す動きは、腰への負担が大きくなる傾向が報告されています。<span class="muted">［出典：研究部 evidence.md で確定］</span></div>
       <div class="cue"><b>練習のヒント</b>膝を曲げて伸ばす力で「上へ」伸びるイメージ。横に倒れて高さを作らない。</div>
       <div class="row" style="margin-top:6px"><a class="linkbtn">この場面を見る（0:02.1）<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></a></div>
     </div>
@@ -120,7 +121,7 @@
 
     <!-- UNKNOWN card -->
     <div class="card vcard unknown">
-      <div class="rhead"><h3>手首</h3><span class="badge unknown"><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg>判定なし</span></div>
+      <div class="rhead"><h3>手首</h3><span class="badge unknown"><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg>測れない</span></div>
       <p class="small" style="margin-top:6px">打球の瞬間に手首がぶれて映っていて、正しく測れませんでした。明るい場所・60fps以上で撮り直すと判定できることがあります。</p>
       <div class="row" style="margin-top:6px"><a class="linkbtn">撮り方のコツ<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></a></div>
     </div>

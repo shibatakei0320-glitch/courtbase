@@ -1,27 +1,32 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
-<title>SwingLab — 結果サマリー</title><link rel="stylesheet" href="assets/swinglab.css">
+<title>SwingLab — 結果サマリー（S07）</title><link rel="stylesheet" href="assets/swinglab.css">
 <style>
-.thumb{position:relative;height:208px;border-radius:var(--r-lg);overflow:hidden;background:linear-gradient(180deg,#2F5D7C 0%,#3E7A6A 62%,#2E6B58 100%)}
-.thumb .meta{position:absolute;left:10px;bottom:10px;display:flex;gap:6px}
-.thumb .pill{background:rgba(17,24,39,.82);color:#fff;font-size:13px;font-weight:700;padding:2px 10px;border-radius:var(--r-pill)}
-.thumb .playbtn{position:absolute;right:12px;bottom:10px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center;color:var(--primary)}
-.score-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.score{background:var(--surface);border:1px solid var(--divider);border-radius:var(--r-lg);padding:14px;display:flex;flex-direction:column;gap:8px}
-.score .label{font-size:15px;font-weight:700}
-.score .big{font-size:30px;font-weight:800;line-height:1.1}
-.score .big small{font-size:15px;font-weight:700;color:var(--ink-muted)}
-.tally{display:flex;flex-direction:column;gap:4px;font-size:14px}
-.tally div{display:flex;align-items:center;gap:6px}
-.tally svg{width:18px;height:18px}
+.cond{display:flex;gap:6px;flex-wrap:wrap}
+.cond span{font-size:13px;font-weight:700;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-pill);padding:0 9px;line-height:26px;color:var(--ink-2)}
+.cond .conf{background:var(--primary-tint);border-color:#9DB3CC;color:var(--primary)}
+.notice{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;color:var(--ink-2);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:8px 12px}
+.notice svg{width:18px;height:18px;flex:none;margin-top:1px;color:var(--primary)}
+.score-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.score{background:var(--surface);border:1px solid var(--divider);border-radius:var(--r-lg);padding:12px 12px 6px;display:flex;flex-direction:column;gap:6px}
+.score .label{font-size:15px;font-weight:700;line-height:1.35}
+.tally{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.tally div{display:flex;align-items:center;gap:6px;line-height:26px}
+.tally svg{width:18px;height:18px;flex:none}
 .tally b{margin-left:auto;font-size:16px}
-.pt{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--divider)}
-.pt:first-of-type{border-top:0;padding-top:4px}
-.pt .n{width:28px;height:28px;border-radius:50%;background:var(--primary);color:#fff;font-weight:800;display:grid;place-items:center;flex:none;font-size:15px}
-.pt p{font-size:15px;line-height:1.55}
-.conf{display:flex;align-items:center;gap:10px;font-size:14px}
-.conf .bar{flex:1;height:8px;border-radius:4px;background:var(--surface-sunken);overflow:hidden}
-.conf .bar i{display:block;height:100%;width:86%;background:var(--primary)}
+.tally .zero{color:var(--ink-muted)} .tally .zero b{font-weight:400}
+.pt{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--divider)}
+.pt:first-of-type{border-top:0;padding-top:2px}
+.pt .n{width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;font-weight:800;display:grid;place-items:center;flex:none;font-size:14px}
+.pt .t{flex:1;min-width:0}
+.pt .t b{display:block;font-size:15px;line-height:1.4}
+.pt .t>span{font-size:13px;color:var(--primary);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.pt .go{color:var(--ink-muted)}
+.cat{font-size:11px;font-weight:700;color:var(--ink-2);border:1px solid var(--border);border-radius:4px;padding:0 4px;margin-right:4px;line-height:16px;display:inline-block;vertical-align:1px}
+.thumb{position:relative;height:180px;border-radius:var(--r-lg);overflow:hidden;background:linear-gradient(180deg,#2F5D7C 0%,#3E7A6A 62%,#2E6B58 100%)}
+.thumb .pill{position:absolute;left:10px;bottom:10px;background:rgba(17,24,39,.82);color:#fff;font-size:13px;font-weight:700;padding:2px 10px;border-radius:var(--r-pill)}
+.navgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nav{background:var(--surface);border:1px solid var(--divider);border-radius:var(--r-md);height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 14px;font-weight:700;font-size:15px}
 </style></head>
 <body>
 <!--SPRITE:START-->
@@ -53,19 +58,58 @@
   <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 20h16M4 20L15 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 20a7 7 0 0 0-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 </svg>
 <!--SPRITE:END-->
 <div class="phone">
   <div class="statusbar"><span>9:41</span><span>●●● 5G</span></div>
   <div class="appbar">
     <div class="back"><svg class="i"><use href="#i-back"/></svg></div>
-    <div><h1>解析結果</h1><div class="sub">サーブ・右利き・横から撮影　12月6日</div></div>
+    <div><h1>解析結果</h1><div class="sub">佐藤 さくら さん</div></div>
   </div>
-  <div class="content">
+  <div class="content" style="gap:12px">
+    <div class="cond"><span>サーブ</span><span>右利き</span><span>横から撮影</span><span>12/6</span><span class="conf">信頼度：高</span></div>
+    <div class="notice"><svg><use href="#i-info"/></svg><div>この結果は診断ではありません。痛みがあるときは医療機関に相談してください。</div></div>
+
+    <div class="score-grid">
+      <div class="score">
+        <div class="label">怪我につながり<br>やすい動き</div>
+        <div class="tally">
+          <div><svg style="color:var(--alert)"><use href="#v-alert"/></svg>要確認<b class="num">1</b></div>
+          <div><svg style="color:var(--caution);--glyph:#1A1A1A"><use href="#v-caution"/></svg>注意<b class="num">1</b></div>
+          <div><svg style="color:var(--ok)"><use href="#v-ok"/></svg>問題なし<b class="num">3</b></div>
+          <div><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg>測れない<b class="num">1</b></div>
+        </div>
+      </div>
+      <div class="score">
+        <div class="label">運動連鎖の<br>効率</div>
+        <div class="tally">
+          <div class="zero"><svg style="color:var(--alert)"><use href="#v-alert"/></svg>要確認<b class="num">0</b></div>
+          <div><svg style="color:var(--caution);--glyph:#1A1A1A"><use href="#v-caution"/></svg>注意<b class="num">1</b></div>
+          <div><svg style="color:var(--ok)"><use href="#v-ok"/></svg>問題なし<b class="num">3</b></div>
+          <div class="zero"><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg>測れない<b class="num">0</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:12px 14px">
+      <h3 style="margin-bottom:6px">優先して見てほしい3点</h3>
+      <div class="pt"><div class="n">1</div><div class="t"><b><span class="cat">怪我</span>腰：体が横に倒れすぎ</b><span>この場面を見る　0:02.10</span></div><span class="badge sm alert"><svg style="color:#fff;--glyph:var(--alert)"><use href="#v-alert"/></svg>要確認</span></div>
+      <div class="pt"><div class="n">2</div><div class="t"><b><span class="cat">怪我</span>肩：構えで肘が低め</b><span>この場面を見る　0:02.30</span></div><span class="badge sm caution" style="--glyph:#1A1A1A"><svg style="color:var(--caution)"><use href="#v-caution"/></svg>注意</span></div>
+      <div class="pt"><div class="n">3</div><div class="t"><b><span class="cat">効率</span>上腕と前腕の順番</b><span>この場面を見る　0:02.60</span></div><span class="badge sm caution" style="--glyph:#1A1A1A"><svg style="color:var(--caution)"><use href="#v-caution"/></svg>注意</span></div>
+    </div>
+
+    <div class="navgrid">
+      <div class="nav">怪我リスク詳細<svg class="i" style="width:18px"><use href="#i-chev"/></svg></div>
+      <div class="nav">効率の詳細<svg class="i" style="width:18px"><use href="#i-chev"/></svg></div>
+      <div class="nav">改善ポイント<svg class="i" style="width:18px"><use href="#i-chev"/></svg></div>
+      <div class="nav">過去と比べる<svg class="i" style="width:18px"><use href="#i-chev"/></svg></div>
+    </div>
+
     <div class="thumb">
-      <svg viewBox="0 0 358 208" width="358" height="208">
-        <rect y="150" width="358" height="58" fill="#2B5E4E"/><path d="M0 150h358" stroke="#fff" stroke-width="2" opacity=".7"/>
-        <g transform="translate(110,4) scale(.5)">
+      <svg viewBox="0 0 358 180" width="358" height="180">
+        <rect y="130" width="358" height="50" fill="#2B5E4E"/><path d="M0 130h358" stroke="#fff" stroke-width="2" opacity=".7"/>
+        <g transform="translate(115,-6) scale(.46)">
           <g fill="none" stroke-linecap="round" stroke-linejoin="round">
             <g stroke="rgba(0,0,0,.75)" stroke-width="10"><path d="M188 128L175 90L170 48M212 130L245 150L240 108M200 125L201 242M192 240L172 315L178 390M210 244L222 320L240 392M188 128H212M192 240H210M240 108L262 40"/></g>
             <g stroke="#fff" stroke-width="5"><path d="M188 128L175 90L170 48M200 125L201 242M192 240L172 315L178 390M210 244L222 320L240 392M188 128H212M192 240H210"/></g>
@@ -75,52 +119,12 @@
           <circle cx="200" cy="95" r="15" fill="#fff" stroke="rgba(0,0,0,.75)" stroke-width="4"/>
           <ellipse cx="201" cy="190" rx="34" ry="62" fill="none" stroke="#C8102E" stroke-width="6" stroke-dasharray="14 8"/>
         </g>
-        <g transform="translate(36,88)"><rect width="66" height="28" rx="14" fill="#C8102E" stroke="#fff" stroke-width="2"/><use href="#v-alert" x="6" y="5" width="18" height="18" style="color:#fff;--glyph:#C8102E"/><text x="28" y="19.5" fill="#fff" font-size="14" font-weight="700">腰</text></g>
-        <path d="M102 102L200 100" stroke="#C8102E" stroke-width="2.5" stroke-dasharray="4 3"/>
+        <g transform="translate(36,72)"><rect width="66" height="28" rx="14" fill="#C8102E" stroke="#fff" stroke-width="2"/><use href="#v-alert" x="6" y="5" width="18" height="18" style="color:#fff;--glyph:#C8102E"/><text x="28" y="19.5" fill="#fff" font-size="14" font-weight="700">腰</text></g>
+        <path d="M102 86L192 82" stroke="#C8102E" stroke-width="2.5" stroke-dasharray="4 3"/>
       </svg>
-      <div class="meta"><span class="pill">0:03.4</span><span class="pill">60fps</span></div>
-      <div class="playbtn"><svg class="i" style="width:24px;height:24px"><use href="#i-film"/></svg></div>
+      <span class="pill num">0:02.10　溜め</span>
     </div>
-
-    <div class="banner info"><svg class="i"><use href="#i-info"/></svg><div><b>見てほしいところが2つあります。</b><br>大きな心配ではなく、練習で直しやすい「動きの傾向」です。</div></div>
-
-    <div class="score-grid">
-      <div class="score">
-        <div class="label">怪我リスク</div>
-        <div class="tally">
-          <div style="color:var(--alert-ink)"><svg style="color:var(--alert)"><use href="#v-alert"/></svg><span style="color:var(--ink)">要確認</span><b class="num" style="color:var(--ink)">1</b></div>
-          <div><svg style="color:var(--caution);--glyph:#1A1A1A"><use href="#v-caution"/></svg><span>注意</span><b class="num">1</b></div>
-          <div><svg style="color:var(--ok)"><use href="#v-ok"/></svg><span>問題なし</span><b class="num">3</b></div>
-          <div><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg><span>判定なし</span><b class="num">1</b></div>
-        </div>
-        <a class="linkbtn">くわしく<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></a>
-      </div>
-      <div class="score">
-        <div class="label">運動連鎖の効率</div>
-        <div class="big num">72<small> / 100</small></div>
-        <span class="badge sm caution" style="--glyph:#1A1A1A"><svg style="color:var(--caution)"><use href="#v-caution"/></svg>注意</span>
-        <div class="small muted">肩→肘の順番が<br>入れ替わり気味</div>
-        <a class="linkbtn">くわしく<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></a>
-      </div>
-    </div>
-
-    <div class="section-title">改善ポイント</div>
-    <div class="card">
-      <div class="pt"><div class="n">1</div><div class="stack" style="gap:6px">
-        <div class="row wrap"><b>腰の横への傾き</b><span class="badge sm alert"><svg style="color:#fff;--glyph:var(--alert)"><use href="#v-alert"/></svg>要確認</span></div>
-        <p>トスの後、体が横に大きく倒れています。膝の曲げ伸ばしで上に伸びるイメージを。</p>
-        <a class="linkbtn" style="min-height:32px">この場面を見る（0:02.1）</a></div></div>
-      <div class="pt"><div class="n">2</div><div class="stack" style="gap:6px">
-        <div class="row wrap"><b>肘の高さ</b><span class="badge sm caution"><svg style="color:var(--caution);--glyph:#1A1A1A"><use href="#v-caution"/></svg>注意</span></div>
-        <p>構え（トロフィー）で肘が肩の線より少し下がっています。</p>
-        <a class="linkbtn" style="min-height:32px">この場面を見る（0:02.3）</a></div></div>
-    </div>
-
-    <div class="card stack">
-      <div class="conf"><span class="muted">撮影の信頼度</span><div class="bar"><i></i></div><b class="num">高い</b></div>
-      <p class="caption muted">スマホ1台の動画からの推定です。角度は撮影の向きで変わります。</p>
-    </div>
-    <p class="caption muted" style="padding:0 4px">この結果は動きの傾向の目安で、診断ではありません。痛みや違和感があるときは医療機関に相談してください。</p>
+    <p class="caption muted" style="padding:0 4px">スマホ1台の動画からの推定です。角度は撮影の向きで変わります。</p>
   </div>
   <div class="bottombar">
     <div class="btn"><svg class="i"><use href="#i-film"/></svg>コマ送り</div>

@@ -16,7 +16,12 @@
 .tool{width:48px;height:48px;border-radius:12px;background:#323B46;color:#fff;display:grid;place-items:center}
 .tool.on{background:#FF6BE6;color:#1A1F26}
 .tool svg{width:24px;height:24px}
-.tools .lbl{color:#C9D1DA;font-size:13px;margin-left:auto;text-align:right;line-height:1.35}
+.sw{margin-left:auto;display:flex;gap:6px}.sw i{width:22px;height:22px;border-radius:50%;display:block;border:2px solid #1A1F26}.sw i.on{box-shadow:0 0 0 2px #fff}
+.disp{display:flex;align-items:center;gap:8px;padding:10px 16px 0;background:var(--video-bg)}
+.seg3{display:flex;background:#323B46;border-radius:10px;padding:3px;flex:1}
+.seg3 span{flex:1;text-align:center;color:#C9D1DA;font-size:13px;font-weight:700;line-height:34px;border-radius:8px}
+.seg3 .on{background:#fff;color:#1A1F26}
+.jump{height:40px;padding:0 10px;border-radius:10px;background:#323B46;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;gap:2px}
 .scrub{padding:8px 16px 4px;background:var(--video-bg);color:#fff}
 .marks{position:relative;height:30px}
 .mk{position:absolute;top:2px;transform:translateX(-50%)}
@@ -68,6 +73,7 @@
   <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 20h16M4 20L15 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 20a7 7 0 0 0-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 </svg>
 <!--SPRITE:END-->
 <div class="phone">
@@ -100,22 +106,22 @@
       <path d="M205 250V150" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>
       <path d="M205 180A70 70 0 0 0 179.5 184.8" fill="none" stroke="rgba(0,0,0,.75)" stroke-width="7"/>
       <path d="M205 180A70 70 0 0 0 179.5 184.8" fill="none" stroke="#FF4D5E" stroke-width="4"/>
-      <g transform="translate(40,184)">
-        <rect width="108" height="30" rx="15" fill="#C8102E" stroke="#fff" stroke-width="2"/>
+      <g transform="translate(22,184)">
+        <rect width="124" height="30" rx="15" fill="#C8102E" stroke="#fff" stroke-width="2"/>
         <use href="#v-alert" x="7" y="6" width="18" height="18" style="color:#fff;--glyph:#C8102E"/>
         <text x="29" y="20.5" fill="#fff" font-size="14" font-weight="700">腰の傾き 34°</text>
       </g>
-      <path d="M148 199L176 194" stroke="#FF4D5E" stroke-width="2.5"/>
+      <path d="M146 199L176 194" stroke="#FF4D5E" stroke-width="2.5"/>
       <!-- Coach annotations (magenta, with dark halo) -->
       <g fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path d="M222 140c10 18 4 36-14 40-20 4-34-8-32-24 2-14 20-24 34-22 8 1 12 6 14 10" stroke="rgba(0,0,0,.6)" stroke-width="7"/>
         <path d="M222 140c10 18 4 36-14 40-20 4-34-8-32-24 2-14 20-24 34-22 8 1 12 6 14 10" stroke="#FF6BE6" stroke-width="3.5"/>
-        <path d="M262 250C270 210 268 170 252 120M244 134l8-16 12 12" stroke="rgba(0,0,0,.6)" stroke-width="7"/>
-        <path d="M262 250C270 210 268 170 252 120M244 134l8-16 12 12" stroke="#FF6BE6" stroke-width="3.5"/>
+        <path d="M300 260C308 220 306 180 290 130M282 144l8-16 12 12" stroke="rgba(0,0,0,.6)" stroke-width="7"/>
+        <path d="M300 260C308 220 306 180 290 130M282 144l8-16 12 12" stroke="#FF6BE6" stroke-width="3.5"/>
       </g>
       <g font-size="15" font-weight="800" paint-order="stroke" stroke="rgba(0,0,0,.75)" stroke-width="4" fill="#FF6BE6">
-        <text x="232" y="196">肘をもう少し上に</text>
-        <text x="274" y="262">上へ伸びる</text>
+        <text x="228" y="104">肘をもう少し上に</text>
+        <text x="282" y="284">上へ伸びる</text>
       </g>
     </svg>
     <div class="phase">溜め（トロフィー）</div>
@@ -128,15 +134,19 @@
     <div class="tool"><svg><use href="#i-arrow"/></svg></div>
     <div class="tool"><svg><use href="#i-angle"/></svg></div>
     <div class="tool"><svg><use href="#i-undo"/></svg></div>
-    <div class="lbl">書き込みは<br>このコマに保存</div>
+    <div class="sw"><i style="background:#FF6BE6" class="on"></i><i style="background:#4CC9F0"></i><i style="background:#B7F34A"></i></div>
   </div>
 
+  <div class="disp">
+    <div class="seg3"><span>動画のみ</span><span class="on">骨格つき</span><span>骨格のみ</span></div>
+    <div class="jump"><svg class="i" style="width:16px;height:16px"><use href="#i-back"/></svg>注目<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></div>
+  </div>
   <div class="scrub">
     <!-- attention markers sit above the track; same icon+color as verdicts -->
     <div class="marks">
-      <div class="mk" style="left:60%"><svg style="color:#FF4D5E;--glyph:#1A1F26"><use href="#v-alert"/></svg></div>
-      <div class="mk" style="left:66%"><svg style="color:#F2A900;--glyph:#1A1F26"><use href="#v-caution"/></svg></div>
-      <div class="mk" style="left:74%"><svg style="color:#F2A900;--glyph:#1A1F26"><use href="#v-caution"/></svg></div>
+      <div class="mk" style="left:58%"><svg style="color:#FF4D5E;--glyph:#1A1F26"><use href="#v-alert"/></svg></div>
+      <div class="mk" style="left:66.5%"><svg style="color:#F2A900;--glyph:#1A1F26"><use href="#v-caution"/></svg></div>
+      <div class="mk" style="left:75%"><svg style="color:#F2A900;--glyph:#1A1F26"><use href="#v-caution"/></svg></div>
       <div class="mk" style="left:88%;top:4px"><svg style="color:#FF6BE6;width:18px;height:18px"><use href="#i-chat"/></svg></div>
     </div>
     <div class="track">
@@ -144,9 +154,9 @@
       <div class="seg" style="left:30%;width:calc(34% - 2px)"></div>
       <div class="seg" style="left:64%;width:calc(16% - 2px)"></div>
       <div class="seg" style="left:80%;width:20%"></div>
-      <div class="done" style="width:61%"></div>
+      <div class="done" style="width:58%"></div>
       <div class="imp" style="left:80%"></div>
-      <div class="thumb" style="left:61%"></div>
+      <div class="thumb" style="left:58%"></div>
     </div>
     <div class="phases"><span style="left:15%">構え</span><span style="left:47%">溜め</span><span style="left:71%">加速</span><span style="left:80%;color:#FFD400;font-weight:700;top:0">打球</span><span style="left:92%">フォロー</span></div>
   </div>
@@ -154,7 +164,7 @@
     <div class="cbtn"><svg><use href="#i-prev"/></svg>1コマ</div>
     <div class="cbtn play"><svg style="width:28px;height:28px"><use href="#i-play"/></svg></div>
     <div class="cbtn">1コマ<svg><use href="#i-next"/></svg></div>
-    <div class="cbtn num">0.25×</div>
+    <div class="cbtn num">1/4倍</div>
   </div>
 
   <div class="sheet">
