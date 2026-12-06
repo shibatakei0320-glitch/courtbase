@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { handle, json, requireAppUser } from "@/lib/swinglab/http";
 import { auditApp, familyIds } from "@/lib/swinglab/shares";
+import { assertCanWrite } from "@/lib/swinglab/consent";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export const DELETE = handle(async (req: Request) => {
   const u = await requireAppUser(req);
+  assertCanWrite(u); // 18歳未満の子ども本人のトークンでは消せない（保護者のアカウントで消す。端末内のデータはアプリ側で消せる）
   if (u.kind === "member") {
     const ids = await familyIds(u.member.id);
     const [shares, comments] = await db.$transaction([

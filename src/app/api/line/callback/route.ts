@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { verifyLineCode } from "@/lib/line";
 import { createMemberSession, LINE_PENDING_COOKIE, sign } from "@/lib/member-auth";
 import { appUrl } from "@/lib/url";
-import { APP_REDIRECT_COOKIE, issueAuthCode, redirectToApp, readAppRedirect } from "@/lib/swinglab/auth";
+import { APP_REDIRECT_COOKIE, issueAuthCode, readAppLogin, redirectToApp } from "@/lib/swinglab/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,15 +12,17 @@ export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
   const [savedState, nonce] = (req.cookies.get("pl_line_state")?.value ?? "").split(".");
-  // SwingLab アプリからのログイン（/api/swinglab/auth/line/start）なら、結果をアプリ（swinglab://）へ返す
-  const app = readAppRedirect(req.cookies.get(APP_REDIRECT_COOKIE)?.value);
+  // SwingLab アプリからのログイン（/api/swinglab/auth/line/start → /api/line/login?app=1）なら、結果をアプリ（swinglab://）へ返す。
+  // アプリ用 Cookie は /api/line/login で LINE の state と結びつけてある（結びついていないものは使わない）
+  const appLogin = readAppLogin(req.cookies.get(APP_REDIRECT_COOKIE)?.value);
+  const app = appLogin?.lineState ? appLogin : null;
   const toApp = (params: Record<string, string>) => {
-    const r = redirectToApp(app!, params);
+    const r = redirectToApp(app!.redirect, { ...params, ...(app!.appState ? { state: app!.appState } : {}) });
     r.cookies.delete(APP_REDIRECT_COOKIE);
     r.cookies.delete("pl_line_state");
     return r;
   };
-  if (!code || !state || !savedState || state !== savedState || !nonce) {
+  if (!code || !state || !savedState || state !== savedState || !nonce || (app && app.lineState !== state)) {
     if (app) return toApp({ error: "state" });
     return NextResponse.redirect(`${base}/my/login?error=state`);
   }
@@ -37,7 +39,8 @@ export async function GET(req: NextRequest) {
     // アプリからは新規登録しない（β）。会員でなければ・退会済みならエラーで戻す
     if (!member) return toApp({ error: "not_member" });
     if (member.status === "WITHDRAWN") return toApp({ error: "withdrawn" });
-    return toApp({ code: await issueAuthCode(member.id) });
+    // 18歳未満の本人でもコードは出す（閲覧のみ。共有・コメントなどの書き込みは API 側で 403）
+    return toApp({ code: await issueAuthCode(member.id, app.challenge) });
   }
   let res: NextResponse;
   if (member && member.status !== "WITHDRAWN") {
@@ -56,5 +59,6 @@ export async function GET(req: NextRequest) {
     });
   }
   res.cookies.delete("pl_line_state");
+  if (appLogin) res.cookies.delete(APP_REDIRECT_COOKIE);
   return res;
 }

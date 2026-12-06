@@ -3,6 +3,7 @@ import { canManage } from "@/lib/auth";
 import { forbidden, handle, json, notFound, requireAppUser } from "@/lib/swinglab/http";
 import { auditApp, familyIds, flags, fullName, visibleShareWhere } from "@/lib/swinglab/shares";
 import { coachRecipients, pushToStaff } from "@/lib/swinglab/notify";
+import { assertCanWrite } from "@/lib/swinglab/consent";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -79,6 +80,7 @@ export const DELETE = handle(async (req: Request, { params }: Ctx) => {
     select: { id: true, memberId: true, coachId: true, toFacility: true, createdByStaffId: true, member: { select: { lastName: true, firstName: true } } },
   });
   if (u.kind === "member") {
+    assertCanWrite(u); // 18歳未満の子ども本人は取り消せない（保護者が行う）
     if (!s || !(await familyIds(u.member.id)).includes(s.memberId)) throw notFound();
     const recipients = s.createdByStaffId ? [] : await coachRecipients(s);
     await db.swingShare.delete({ where: { id } });

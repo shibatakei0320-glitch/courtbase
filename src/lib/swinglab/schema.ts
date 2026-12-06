@@ -48,13 +48,34 @@ const still = z
       .refine((s) => BASE64.test(s), "base64 ではありません")
       .transform((s) => Buffer.from(s, "base64"))
       .refine((b) => b.length <= MAX_STILL_BYTES, "静止画は1枚200KBまでです")
-      .refine((b) => b.length > 4 && b[0] === 0xff && b[1] === 0xd8, "JPEG ではありません"),
+      .refine((b) => b.length > 4 && b[0] === 0xff && b[1] === 0xd8, "JPEG ではありません")
+      // メタデータ（EXIF の位置情報など）を消せない形の JPEG は受け付けない（そのまま保存しない）
+      .transform((b, ctx) => {
+        const clean = stripJpegMetadata(b);
+        if (!clean) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "JPEG の形式が想定外のため受け付けられません" });
+          return z.NEVER;
+        }
+        return clean;
+      }),
   })
   .strict();
 
+/** 解析結果の中の文字列1つの上限・入れ子の深さの上限（base64 の動画・音声・画像を紛れ込ませない） */
+export const MAX_RESULT_STRING = 2000;
+export const MAX_RESULT_DEPTH = 12;
+function resultShapeOk(v: unknown, depth = 0): boolean {
+  if (depth > MAX_RESULT_DEPTH) return false;
+  if (typeof v === "string") return v.length <= MAX_RESULT_STRING;
+  if (v === null || typeof v === "number" || typeof v === "boolean") return true;
+  if (Array.isArray(v)) return v.every((x) => resultShapeOk(x, depth + 1));
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).every(([k, x]) => k.length <= 200 && resultShapeOk(x, depth + 1));
+  return false;
+}
 const jsonObject = z
   .record(z.unknown())
-  .refine((v) => Buffer.byteLength(JSON.stringify(v)) <= MAX_RESULT_BYTES, "解析結果が大きすぎます");
+  .refine((v) => Buffer.byteLength(JSON.stringify(v)) <= MAX_RESULT_BYTES, "解析結果が大きすぎます")
+  .refine((v) => resultShapeOk(v), `解析結果に長すぎる文字列（${MAX_RESULT_STRING}字超）か深すぎる入れ子があります`);
 
 export const createShareSchema = z
   .object({
@@ -97,7 +118,8 @@ export const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
-export const exchangeSchema = z.object({ code: z.string().min(20).max(200) }).strict();
+/** PKCE の codeVerifier（43〜128文字）は必須。形の誤りも 400 invalid_code にそろえる（route 側） */
+export const exchangeSchema = z.object({ code: z.string().min(20).max(200), codeVerifier: z.string().min(1).max(128) }).strict();
 export const staffLoginSchema = z.object({ email: z.string().trim().max(254), password: z.string().max(128) }).strict();
 export const pushTokenSchema = z
   .object({
@@ -122,22 +144,25 @@ export function summarizeResult(result: Record<string, unknown>) {
   };
 }
 
-/** JPEG から APP1（EXIF・XMP の位置情報など）と APP13 を取り除く */
-export function stripJpegMetadata(buf: Buffer): Buffer {
-  if (buf[0] !== 0xff || buf[1] !== 0xd8) return buf;
+/**
+ * JPEG から APP1（EXIF・XMP の位置情報など）・APP13（IPTC）・COM（コメント）を取り除く。
+ * 想定外の形（SOS までのセグメントが読めない）なら null を返す（呼び出し側で拒否する）
+ */
+export function stripJpegMetadata(buf: Buffer): Buffer | null {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
   const parts: Buffer[] = [buf.subarray(0, 2)];
   let i = 2;
   while (i + 4 <= buf.length) {
-    if (buf[i] !== 0xff) return buf; // 想定外の形：そのまま（大きさは検証済み）
+    if (buf[i] !== 0xff) return null;
     const marker = buf[i + 1];
     if (marker === 0xda) {
       parts.push(buf.subarray(i));
       return Buffer.concat(parts);
     }
     const len = buf.readUInt16BE(i + 2);
-    if (len < 2 || i + 2 + len > buf.length) return buf;
-    if (marker !== 0xe1 && marker !== 0xed) parts.push(buf.subarray(i, i + 2 + len));
+    if (len < 2 || i + 2 + len > buf.length) return null;
+    if (marker !== 0xe1 && marker !== 0xed && marker !== 0xfe) parts.push(buf.subarray(i, i + 2 + len));
     i += 2 + len;
   }
-  return buf;
+  return null;
 }

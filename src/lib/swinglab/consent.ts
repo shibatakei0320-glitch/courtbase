@@ -3,6 +3,7 @@ import type { Member, SwingConsent } from "@prisma/client";
 import { z } from "zod";
 import { db } from "../db";
 import { ApiError } from "./http";
+import type { AppUser } from "./auth";
 
 /*
  * SwingLab の同意（CEO決定：brief.md）
@@ -69,3 +70,15 @@ export const putConsentSchema = z
     guardianConsent: z.boolean().optional(),
   })
   .strict();
+
+/*
+ * 18歳未満の子ども本人のトークン（CEO決定 S2／P2、仕様4.5）：アプリでは閲覧のみ
+ * - 見る（一覧・本体・同意の確認）と既読はできる。ログアウトもできる
+ * - 共有の作成・取り消し、コメントの作成・削除、同意の変更、データの削除は 403 junior_read_only（保護者のアカウントで行う）
+ */
+export const isReadOnlyMember = (u: AppUser) => u.kind === "member" && isMinor(u.member);
+export function assertCanWrite(u: AppUser) {
+  if (isReadOnlyMember(u)) {
+    throw new ApiError(403, "junior_read_only", "18歳未満の方のアカウントでは見ることだけができます。共有やコメントは保護者の方のアカウントから行ってください");
+  }
+}

@@ -788,12 +788,14 @@ model SwingAppToken {
 
 /// 会員のLINEログイン後にアプリへ渡す一回限りのコード（5分）。id はコードの SHA-256
 model SwingAuthCode {
-  id        String    @id
-  memberId  String
-  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
+  id            String    @id
+  memberId      String
+  member        Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// PKCE の code_challenge（S256）。exchange で code_verifier を確かめる
+  codeChallenge String?
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
 }
 
 /// 1回の解析（1スイング）の共有。持ち主は会員（memberId）

@@ -3,9 +3,9 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { familyMember } from "@/lib/family";
 import { ApiError, forbidden, handle, json, MAX_BODY_BYTES, readJson, requireAppUser } from "@/lib/swinglab/http";
-import { createShareSchema, listQuerySchema, stripJpegMetadata, summarizeResult } from "@/lib/swinglab/schema";
+import { createShareSchema, listQuerySchema, summarizeResult } from "@/lib/swinglab/schema";
 import { auditApp, flags, fullName, visibleWhere } from "@/lib/swinglab/shares";
-import { consentOf, consentRequired } from "@/lib/swinglab/consent";
+import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +14,12 @@ export const dynamic = "force-dynamic";
  * POST /api/swinglab/shares
  * 会員（保護者）→ コーチ：memberId は自分か子どもだけ。coachId を省くと施設（在籍中のスタッフ）宛て
  * コーチ → 会員：memberId の会員に送る（持ち主は会員、作成者としてコーチを記録）
- * 動画・音声は受け付けない（決めた項目以外は 400）。静止画は最大6枚・各200KB
+ * 動画・音声は受け付けない（決めた項目以外は 400）。静止画は最大6枚・各200KB（メタデータはスキーマで除去）
+ * 18歳未満の子ども本人のトークンは 403 junior_read_only（保護者のアカウントから共有する）
  */
 export const POST = handle(async (req: Request) => {
   const u = await requireAppUser(req);
+  assertCanWrite(u);
   const input = await readJson(req, createShareSchema, MAX_BODY_BYTES);
   const summary = summarizeResult(input.result);
   const now = new Date();
@@ -63,7 +65,7 @@ export const POST = handle(async (req: Request) => {
       note: input.note || null,
       ...summary,
       ...(u.kind === "member" ? { memberReadAt: now } : {}),
-      stills: { create: input.stills.map((s, order) => ({ t: s.t, jpeg: new Uint8Array(stripJpegMetadata(s.jpegBase64)), order })) },
+      stills: { create: input.stills.map((s, order) => ({ t: s.t, jpeg: new Uint8Array(s.jpegBase64), order })) },
     },
     select: { id: true, coachId: true, toFacility: true, memberId: true },
   });

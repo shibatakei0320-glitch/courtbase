@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { forbidden, handle, json, notFound, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { createCommentSchema } from "@/lib/swinglab/schema";
 import { auditApp, fullName, visibleShareWhere } from "@/lib/swinglab/shares";
-import { consentOf, consentRequired } from "@/lib/swinglab/consent";
+import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,7 @@ type Ctx = { params: Promise<{ id: string }> };
  */
 export const POST = handle(async (req: Request, { params }: Ctx) => {
   const u = await requireAppUser(req);
+  assertCanWrite(u); // 18歳未満の子ども本人はコメントしない（閲覧のみ）
   const { id } = await params;
   const input = await readJson(req, createCommentSchema, 256 * 1024);
   const share = await db.swingShare.findFirst({

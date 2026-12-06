@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { familyMember } from "@/lib/family";
 import { ApiError, forbidden, handle, json, notFound, readJson, requireAppUser } from "@/lib/swinglab/http";
-import { consentOf, effective, isMinor, putConsentSchema } from "@/lib/swinglab/consent";
+import { assertCanWrite, consentOf, effective, isMinor, putConsentSchema } from "@/lib/swinglab/consent";
 import { auditApp } from "@/lib/swinglab/shares";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ export const GET = handle(async (req: NextRequest) => {
 export const PUT = handle(async (req: Request) => {
   const u = await requireAppUser(req);
   if (u.kind !== "member") throw forbidden("同意の設定は会員（保護者）のものです");
+  assertCanWrite(u);
   const input = await readJson(req, putConsentSchema);
   const m = await familyMember(u.member, input.memberId);
   if (!m) throw notFound();
