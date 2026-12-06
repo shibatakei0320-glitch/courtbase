@@ -75,13 +75,13 @@
 
 ### 4.2 詳細画面（S08・S09）の1項目の並び
 1. `title` ＋ 判定バッジ（`verdictLabel`）＋ 部位（`bodyRegionLabel`）
-2. 注意・要確認：`whatWeSaw`／問題なし：`okText`／測れない：`unknownReason.*`
+2. 注意・要確認：`whatWeSaw`／問題なし：`okText`／測れない：`unknownReasonText[reason]`（§7。コードごとの Record）
 3. 値のメーター：`guide.yourValue`・`guide.estimated`・アプリの目安（4.3）
-4. 「論文で分かっていること」の枠：`whyItMatters`（rules.json の `literatureFinding` を元にやさしく書いたもの）と出典（`references` の `verified: true` のみ）
-5. 「アプリの目安の置き方」の枠：rules.json の `appThresholdRationale`（研究部の文をそのまま。会員向けに言い換えが必要になったら申し送り）
+4. 「論文で分かっていること」の枠（`guide.literatureHeading`）：`whyItMatters`（rules.json の `literatureFinding` を元にやさしく書いたもの）と出典（`references` の `verified: true` のみ）
+5. 「アプリの目安」の枠（`guide.heading`）：`guide.below`/`guide.above` ＋ `guide.provisional`。**rules.json の `appThresholdRationale`・`literatureFinding` の原文は会員・保護者の画面に出さない**（CEO決定。原文は §4.4 のコーチの「根拠を見る」欄だけ）。`guide.appRationaleHeading` は会員の画面では使わない
 6. 「練習のヒント」：`tryThis`
 7. ジュニアの腰のルール：`juniorNote`
-8. コーチの画面だけ：`coachNote`（折りたたみ）
+8. コーチの画面だけ：`coachNote`（折りたたみ）と「根拠を見る」欄（§4.4）
 
 ### 4.3 アプリの目安の文
 - `guide.below`：「{caution}{unit}未満で『注意』、{alert}{unit}未満で『要確認』」（direction: below）
@@ -89,7 +89,32 @@
 - caution・alert の値も `metricVars` と同じ整え方で入れる（例：0.1 → 10%）。
 - 目安の近く（product-spec §6.3）：`guide.nearThreshold`
 
-### 4.4 その他
+### 4.4 コーチ向け「根拠を見る」欄（`evidence`）
+
+コーチの画面だけ。S08・S09 の各項目の下に折りたたみで置く。会員・保護者の画面には出さない。
+
+並び：`open`（ボタン）→ `coachOnly` → 「論文の知見」（`literatureHeading`・`literatureLead`・rules.json の `literatureFinding` 原文）→ 「アプリの目安とその理由」（`thresholdHeading`・`thresholdLead`・`thresholdValues`・`minConfidence`・`thresholdReasonLabel`＋ `appThresholdRationale` 原文）→ 「参考文献」（`referencesHeading`・`referencesLead`・文献ごとに `referenceLine` と `doi`/`pmid`/`pmcid`。`verified: true` だけ。0件なら `noReferences`）→ `memberTalk`
+
+| キー | 文言 |
+|---|---|
+| open | 根拠を見る |
+| close | 根拠を閉じる |
+| coachOnly | コーチ向けの欄です。研究部がまとめた原文をそのまま表示しています。会員・保護者の画面には表示されません。 |
+| literatureHeading | 論文の知見 |
+| literatureLead | 研究で報告されていることです。対象者や測り方（3Dモーションキャプチャなど）がアプリと違うため、ここの数値をアプリの目安や会員の値とそのまま比べないでください。 |
+| thresholdHeading | アプリの目安とその理由 |
+| thresholdLead | アプリが2D動画用に置いた暫定の目安と、その置き方の理由です。論文の数値そのものではありません。48K会員のβで、コーチがラベルを付けた実際の動画と照らして見直します。 |
+| thresholdValues | 目安：{guide}（{guide} に `guide.below`/`guide.above` を整えたもの） |
+| minConfidence | この項目の信頼度が{value}未満のときは判定しません（「測れない」と表示）。 |
+| thresholdReasonLabel | 目安の置き方 |
+| referencesHeading | 参考文献 |
+| referencesLead | 実在を確認した文献（DOI または PMID で確認）だけを載せています。 |
+| referenceLine | {authors}（{year}）. {title}. {journal} {volume}({issue}):{pages}.（ない項目は記号ごと省く） |
+| doi / pmid / pmcid | DOI：{doi}／PMID：{pmid}／PMCID：{pmcid} |
+| noReferences | この項目に結びつけた、確認済みの文献はまだありません。 |
+| memberTalk | 会員・保護者への説明には、画面の「論文で分かっていること」と「練習のヒント」の文をお使いください。 |
+
+### 4.5 その他
 - `serve_low_knee_flexion` と `serve_low_knee_flexion_elbow` は同じ指標。画面で1つにまとめるときは肩の見出しを使い、肘の `whyItMatters` を続けて出す。
 - 総合点は出さない。件数は `s07.categoryCounts`、信頼度「低」は `s07.referenceCount`。
 - LINE 通知には判定・数値・部位・画像・会員や子どもの名前を載せない（LINE 画面は家族に見られることがある）。
@@ -599,6 +624,9 @@
 | speedFaster | 速くなっている |
 | speedSame | ほぼ同じ |
 | speedSlower | 遅くなっている |
+| speedRatio | ×{ratio}（小数1桁） |
+| ratioNote | ×比は同じ動画の中での相対的な比です。（比を出すときは必ず添える。CEO決定） |
+| ratioHelp | 「×1.4」は、前の部位より1.4倍速くなっているという意味です。同じ動画の中での相対的な比なので、ほかの人や撮り方の違う動画の値とは比べられません。速さの絶対値（km/h など）は表示しません。 |
 | legsHeading | 脚の使い方 |
 | twistHeading | 腰と肩の捻り |
 | armHeading | 腕打ちの度合い |
@@ -845,6 +873,34 @@
 | impact | 打つ瞬間のコマが分からなかったため、測れませんでした。コマ送りで打つ瞬間を選んでください。 |
 | viewsJoiner | ・ |
 
+### unknownReasonText / unknownReasonShort（エンジンの理由コードごと）
+
+型 `UnknownReasonCode` ＝ `types.ts` の `UnknownReason` ＋ `RuleJudgement['reason']`（`low_confidence`・`global_low_confidence`）。`Record` なので、開発部がコードを足すと ja.ts が型エラーになり漏れが分かる。差し込みは `view_not_supported` の {views}・{current} だけ。
+
+| コード | 文（unknownReasonText） | 短い札（unknownReasonShort） |
+|---|---|---|
+| view_not_supported | この項目は{views}から撮った動画で測れます。今回の撮影方向（{current}）では測れません。 | この撮影方向では測れません |
+| no_world_landmarks | この項目は体の奥行き（3D）の推定が必要ですが、今回の動画では奥行きを推定できなかったため、測れませんでした。全身が大きく映るように撮ると、測れることがあります。 | 奥行きを推定できませんでした |
+| missing_landmarks | この項目に必要な関節が、体やラケットに隠れたり画面から外れたりしていたため、測れませんでした。 | 関節が映っていません |
+| phase_not_found | 値を読む場面（打つ瞬間や溜めの終わり）のコマを決められなかったため、測れませんでした。コマ送りで打つ瞬間を選ぶと、測れることがあります。 | 場面が決まりませんでした |
+| low_fps | コマ数が少ない動画のため、測れませんでした。スロー撮影（60コマ/秒以上）がおすすめです。 | コマ数が足りません |
+| not_implemented | この項目は、今のバージョンのアプリではまだ測れません。 | まだ測れない項目です |
+| low_confidence | この項目に必要な関節の映り方が十分でなかったため、間違った結果を出さないように、判定していません。 | 映り方が十分でありません |
+| global_low_confidence | 動画全体で骨格を十分に推定できなかったため、判定を出していません。撮り直すと確かな結果が出ます。 | 映り方が十分でありません |
+
+### confidenceNoteText / confidenceNoteShort（信頼度の注記。`AnalysisConfidence.notes`）
+
+S07 の信頼度の札をタップしたとき・S13 の共有前などに出す。差し込みなし。`impact_manual` は品質の問題ではなく記録。
+
+| コード | 文（confidenceNoteText） | 短い札（confidenceNoteShort） |
+|---|---|---|
+| low_fps | コマ数が少なめの動画です（60コマ/秒未満）。体が動く順番など、速い動きは測れないか、ずれることがあります。スロー撮影がおすすめです。 | コマ数が少なめ |
+| many_missing_frames | 人を見つけられないコマが多くありました。そのあたりの値は確かさが下がります。打つ人が画面の中央に大きく映るように撮りましょう。 | 人が映らないコマが多い |
+| low_visibility | 肩・肘・手首・膝などの関節が、はっきり映っていないコマが多くありました。明るさや服装、体やラケットの重なりが影響します。 | 関節が見えにくい |
+| no_world_landmarks | 体の奥行き（3D）を推定できなかったため、画面上の角度（2D）だけで見ています。奥行きが必要な項目は測れません。 | 奥行きの推定なし |
+| short_track | 切り出した範囲が短いため、構えから振り終わりまでがそろっていないことがあります。打つ前後を少し長めに切り出してください。 | 切り出しが短い |
+| impact_manual | 打つ瞬間は、手で選んだコマを使っています。 | 打つ瞬間を手で修正 |
+
 ## 8. 注意書き（`disclaimers`）
 
 | キー | 文言 |
@@ -865,6 +921,8 @@
 ## 9. 通知
 
 ### LINE（会員・保護者へ。判定・数値・部位・画像・名前を載せない）
+
+再確認済み（2026-12）：5文とも差し込みは `{url}`（と `morningDigest` の件数 `{count}`）だけ。会員・子どもの名前、判定（要確認・注意など）、数値、部位、ストロークの種類は含まない。`{url}` も名前や判定が読み取れない形（推測できない ID のリンク）にすること（開発部へ）。
 
 | キー | 文言 |
 |---|---|
@@ -927,11 +985,27 @@
 
 ### OSの権限の説明文（`permissions`）
 
+- `ios.*` は app.json の `expo.ios.infoPlist`（または expo-image-picker などのプラグインの `photosPermission`・`cameraPermission`・`microphonePermission`）に開発部が転記する。使わない権限のキーは転記しない。
+- iOS の通知と、Android の権限（写真・動画、カメラ、通知）は OS の画面に説明文を出せない。OS の画面の直前に、アプリ内で `prePrompt.*` を出す（Android の拒否後の再表示にも使う）。
+- `photoLibrary`・`camera`・`notifications` は旧キー（互換のため残す）。
+
 | キー | 文言 |
 |---|---|
-| photoLibrary | スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。 |
-| camera | スイングを撮影するために使います。撮った動画はこのスマホの中で解析します。 |
-| notifications | 解析が終わったときや、コーチ・会員からの返信をお知らせするために使います。 |
+| ios.NSPhotoLibraryUsageDescription | スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。 |
+| ios.NSCameraUsageDescription | アプリからスイングを撮影するために使います。撮った動画はこのスマホの中で解析し、アプリの外には送りません。 |
+| ios.NSMicrophoneUsageDescription | アプリからスイングを動画で撮影するときに使います。音声は解析に使わず、コーチに共有するときも送りません。 |
+| ios.NSPhotoLibraryAddUsageDescription | アプリで撮影したスイングの動画を、写真アプリに保存するために使います。（保存しないなら不要） |
+| prePrompt.photoLibrary.title | 動画を選ぶために、写真へのアクセスを許可してください |
+| prePrompt.photoLibrary.body | スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。 |
+| prePrompt.camera.title | 撮影のために、カメラを許可してください |
+| prePrompt.camera.body | アプリからスイングを撮影するために使います。撮った動画はこのスマホの中で解析し、アプリの外には送りません。 |
+| prePrompt.notifications.title | お知らせを受け取りますか？ |
+| prePrompt.notifications.body | 解析が終わったときや、コーチ・会員からの返信をお知らせするために使います。お知らせには、判定や数値は載せません。 |
+| prePrompt.allow / later | 許可する／あとで |
+| denied.photoLibrary | 写真へのアクセスが許可されていません。設定アプリから SwingLab の写真へのアクセスを許可してください。 |
+| denied.camera | カメラが許可されていません。設定アプリから SwingLab のカメラを許可するか、カメラアプリで撮ってから動画を選んでください。 |
+| denied.notifications | 通知がオフになっています。お知らせを受け取るには、設定アプリから SwingLab の通知をオンにしてください。 |
+| denied.openSettings | 設定を開く |
 
 ## 12. ストア掲載文（`store`）
 
@@ -984,3 +1058,5 @@ SwingLab は、スマホで撮ったテニスのスイング動画から骨格�
 - 会員向けの文言（`coachNote` 以外）に「危険」「異常」「治療（否定の注意書き以外）」「予防」「治す」「防ぐ」「〜症です」「リスク判定」「医師監修」がないこと、「診断」は否定の形だけであること。
 - `whyItMatters` で出典に挙げた文献は、すべて rules.json の `references` で `verified: true` のもの。
 - `tsc --strict` で ja.ts が型エラーなし。
+- （2026-12 追加）`unknownReasonText`・`unknownReasonShort`・`confidenceNoteText`・`confidenceNoteShort` は `types.ts` の型を `import type` した `Record` で、`tsc --strict`（`npx tsc --noEmit`）が通ること。node の型の取り除きで ja.ts を読み込み、理由コード8件・注記コード6件がそろうことを確認。
+- （2026-12 追加）`line.*` の差し込みが `{url}`・`{count}` だけで、名前・判定・数値・部位を含まないこと。新しく足した文言に使わない言葉がないこと。

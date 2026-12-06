@@ -2,12 +2,15 @@
  * SwingLab 日本語の文言（ライティング部）。
  * 方針と言い換え表: swinglab/docs/copy.md（全文言の一覧も copy.md にある。食い違ったらこのファイルが正）。
  * 依存なしの純粋な TypeScript。enum・namespace など型以外の TS 構文は使わない（node の型の取り除きで読めるように）。
+ * 解析エンジンの型だけを `import type` で読む（実行時には消える）。理由コード・注記コードの文言を Record にして、漏れを型で分かるようにするため。
  *
  * 約束
  * - 診断しない：「〜の傾向があります」「〜につながりやすい動き」まで。病名で言い切らない。
  * - 論文の数値とアプリの目安値を混ぜない：whyItMatters に出す数値は論文の値だけ。アプリの目安は guide.* の文で別に出す。
  * - 「危険」「異常」「診断（否定以外）」「治療」「予防」「治す」「防ぐ」は使わない。
  */
+
+import type { ConfidenceNote, RuleJudgement, UnknownReason } from '../analysis/types';
 
 // ───────────────────────────── 小さなヘルパー ─────────────────────────────
 
@@ -247,7 +250,12 @@ export const guide = {
   estimated: '2D動画からの推定値',
   provisional: '目安はアプリが2D動画用に置いた暫定の値で、論文の数値ではありません。コーチと実際の動画で確かめながら見直していきます。',
   nearThreshold: '目安の近くです。撮り方や1回ごとの違いで判定が変わることがあります。',
+  /** 会員にも出す枠。中身は rules[id].whyItMatters（literatureFinding の原文は出さない） */
   literatureHeading: '論文で分かっていること',
+  /**
+   * 会員の画面では使わない（CEO決定：appThresholdRationale の原文はコーチの「根拠を見る」欄だけ）。
+   * 会員の「アプリの目安」の枠は heading ＋ below/above ＋ provisional で組む。コーチの欄は evidence.* を使う。
+   */
   appRationaleHeading: 'アプリの目安の置き方',
   referencesHeading: '出典',
   practiceHeading: '練習のヒント',
@@ -596,6 +604,107 @@ export const unknownReason = {
   viewsJoiner: '・',
 } as const;
 
+/**
+ * 解析エンジンが返す「測れなかった理由」のコード。
+ * MetricValue.reason・ChainResult.reason（UnknownReason）と、RuleJudgement.reason（＋low_confidence / global_low_confidence）の全部。
+ */
+export type UnknownReasonCode = UnknownReason | NonNullable<RuleJudgement['reason']>;
+
+/**
+ * 測れなかった理由（コードごと）。S08・S09 の「測れなかった理由」、S12 の比較表などに出す。
+ * - view_not_supported だけ差し込みあり：{views}（rules.json の views を viewShortLabel にして unknownReason.viewsJoiner でつなぐ）、{current}（viewShortLabel）。
+ * - ほかは差し込みなし（どの指標・運動連鎖の図にもそのまま使える）。
+ * - 関節が分かるときは unknownReason.hidden、fps が分かるときは unknownReason.fps に差し替えてもよい。
+ */
+export const unknownReasonText: Record<UnknownReasonCode, string> = {
+  view_not_supported: unknownReason.view,
+  no_world_landmarks:
+    'この項目は体の奥行き（3D）の推定が必要ですが、今回の動画では奥行きを推定できなかったため、測れませんでした。全身が大きく映るように撮ると、測れることがあります。',
+  missing_landmarks:
+    'この項目に必要な関節が、体やラケットに隠れたり画面から外れたりしていたため、測れませんでした。',
+  phase_not_found:
+    '値を読む場面（打つ瞬間や溜めの終わり）のコマを決められなかったため、測れませんでした。コマ送りで打つ瞬間を選ぶと、測れることがあります。',
+  low_fps: 'コマ数が少ない動画のため、測れませんでした。スロー撮影（60コマ/秒以上）がおすすめです。',
+  not_implemented: 'この項目は、今のバージョンのアプリではまだ測れません。',
+  low_confidence:
+    'この項目に必要な関節の映り方が十分でなかったため、間違った結果を出さないように、判定していません。',
+  global_low_confidence:
+    '動画全体で骨格を十分に推定できなかったため、判定を出していません。撮り直すと確かな結果が出ます。',
+};
+
+/** 測れなかった理由の短い札（一覧・比較表・タグ用）。 */
+export const unknownReasonShort: Record<UnknownReasonCode, string> = {
+  view_not_supported: 'この撮影方向では測れません',
+  no_world_landmarks: '奥行きを推定できませんでした',
+  missing_landmarks: '関節が映っていません',
+  phase_not_found: '場面が決まりませんでした',
+  low_fps: 'コマ数が足りません',
+  not_implemented: 'まだ測れない項目です',
+  low_confidence: '映り方が十分でありません',
+  global_low_confidence: '映り方が十分でありません',
+};
+
+/**
+ * 信頼度の注記（AnalysisConfidence.notes）。S07 の信頼度の札をタップしたとき・S13 の共有前などに出す。
+ * 差し込みなし。impact_manual は品質の問題ではなく「手で直した」ことの記録。
+ */
+export const confidenceNoteText: Record<ConfidenceNote, string> = {
+  low_fps:
+    'コマ数が少なめの動画です（60コマ/秒未満）。体が動く順番など、速い動きは測れないか、ずれることがあります。スロー撮影がおすすめです。',
+  many_missing_frames:
+    '人を見つけられないコマが多くありました。そのあたりの値は確かさが下がります。打つ人が画面の中央に大きく映るように撮りましょう。',
+  low_visibility:
+    '肩・肘・手首・膝などの関節が、はっきり映っていないコマが多くありました。明るさや服装、体やラケットの重なりが影響します。',
+  no_world_landmarks:
+    '体の奥行き（3D）を推定できなかったため、画面上の角度（2D）だけで見ています。奥行きが必要な項目は測れません。',
+  short_track:
+    '切り出した範囲が短いため、構えから振り終わりまでがそろっていないことがあります。打つ前後を少し長めに切り出してください。',
+  impact_manual: '打つ瞬間は、手で選んだコマを使っています。',
+};
+
+/** 信頼度の注記の短い札（S07 の信頼度の札の横・S14 の一覧用）。 */
+export const confidenceNoteShort: Record<ConfidenceNote, string> = {
+  low_fps: 'コマ数が少なめ',
+  many_missing_frames: '人が映らないコマが多い',
+  low_visibility: '関節が見えにくい',
+  no_world_landmarks: '奥行きの推定なし',
+  short_track: '切り出しが短い',
+  impact_manual: '打つ瞬間を手で修正',
+};
+
+// ───────────────────────────── 根拠を見る（コーチだけ） ─────────────────────────────
+
+/**
+ * コーチの画面だけに出す「根拠を見る」欄（S08・S09 の各項目の下、折りたたみ）。
+ * CEO決定：rules.json の literatureFinding・appThresholdRationale の原文はここにだけ出す。会員・保護者の画面には出さない。
+ * 並び：open → coachOnly → literature（原文）→ threshold（guide.below/above ＋ minConfidence ＋ 原文）→ references → memberTalk
+ */
+export const evidence = {
+  open: '根拠を見る',
+  close: '根拠を閉じる',
+  coachOnly: 'コーチ向けの欄です。研究部がまとめた原文をそのまま表示しています。会員・保護者の画面には表示されません。',
+  literatureHeading: '論文の知見',
+  literatureLead:
+    '研究で報告されていることです。対象者や測り方（3Dモーションキャプチャなど）がアプリと違うため、ここの数値をアプリの目安や会員の値とそのまま比べないでください。',
+  thresholdHeading: 'アプリの目安とその理由',
+  thresholdLead:
+    'アプリが2D動画用に置いた暫定の目安と、その置き方の理由です。論文の数値そのものではありません。48K会員のβで、コーチがラベルを付けた実際の動画と照らして見直します。',
+  /** 目安の値は guide.below / guide.above を metricVars で整えて使う */
+  thresholdValues: '目安：{guide}',
+  /** {value} は 0〜1 の minConfidence をそのまま（例：0.6） */
+  minConfidence: 'この項目の信頼度が{value}未満のときは判定しません（「測れない」と表示）。',
+  thresholdReasonLabel: '目安の置き方',
+  referencesHeading: '参考文献',
+  referencesLead: '実在を確認した文献（DOI または PMID で確認）だけを載せています。',
+  /** 1件の書き方。ない項目は空にして前後の記号ごと省く（開発部で整形） */
+  referenceLine: '{authors}（{year}）. {title}. {journal} {volume}({issue}):{pages}.',
+  doi: 'DOI：{doi}',
+  pmid: 'PMID：{pmid}',
+  pmcid: 'PMCID：{pmcid}',
+  noReferences: 'この項目に結びつけた、確認済みの文献はまだありません。',
+  memberTalk: '会員・保護者への説明には、画面の「論文で分かっていること」と「練習のヒント」の文をお使いください。',
+} as const;
+
 // ───────────────────────────── 注意書き ─────────────────────────────
 
 export const disclaimers = {
@@ -882,6 +991,12 @@ export const s09 = {
   speedFaster: '速くなっている',
   speedSame: 'ほぼ同じ',
   speedSlower: '遅くなっている',
+  /** 矢印に添える比（例：×1.4）。{ratio} は小数1桁 */
+  speedRatio: '×{ratio}',
+  /** 比を出すときは必ず添える（CEO決定） */
+  ratioNote: '×比は同じ動画の中での相対的な比です。',
+  ratioHelp:
+    '「×1.4」は、前の部位より1.4倍速くなっているという意味です。同じ動画の中での相対的な比なので、ほかの人や撮り方の違う動画の値とは比べられません。速さの絶対値（km/h など）は表示しません。',
   legsHeading: '脚の使い方',
   twistHeading: '腰と肩の捻り',
   armHeading: '腕打ちの度合い',
@@ -1221,11 +1336,51 @@ export const consent = {
   versionNote: '同意した規約の版と日時を記録します。内容が変わったときは、あらためて同意をお願いします。',
 } as const;
 
-/** OS の権限ダイアログの説明文（iOS Info.plist / Android） */
+/**
+ * OS の権限の説明文。
+ * - ios.*：app.json の expo.ios.infoPlist（または expo-image-picker 等のプラグイン設定）に開発部が転記する。キー名は Info.plist のまま。
+ *   使わない権限のキーは転記しない（例：写真への保存をしないなら NSPhotoLibraryAddUsageDescription は不要）。
+ * - iOS の通知と Android の権限（写真・動画、カメラ、通知）は OS の画面に説明文を出せないため、
+ *   OS の画面の直前にアプリ内で prePrompt.* を出す（Android は拒否後の再表示＝shouldShowRequestPermissionRationale にも使う）。
+ * - photoLibrary / camera / notifications は prePrompt の本文と同じ（旧キー。互換のため残す）。
+ */
 export const permissions = {
   photoLibrary: 'スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。',
   camera: 'スイングを撮影するために使います。撮った動画はこのスマホの中で解析します。',
   notifications: '解析が終わったときや、コーチ・会員からの返信をお知らせするために使います。',
+  ios: {
+    NSPhotoLibraryUsageDescription:
+      'スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。',
+    NSCameraUsageDescription:
+      'アプリからスイングを撮影するために使います。撮った動画はこのスマホの中で解析し、アプリの外には送りません。',
+    NSMicrophoneUsageDescription:
+      'アプリからスイングを動画で撮影するときに使います。音声は解析に使わず、コーチに共有するときも送りません。',
+    NSPhotoLibraryAddUsageDescription:
+      'アプリで撮影したスイングの動画を、写真アプリに保存するために使います。',
+  },
+  prePrompt: {
+    photoLibrary: {
+      title: '動画を選ぶために、写真へのアクセスを許可してください',
+      body: 'スイングの動画を選んで、このスマホの中で骨格を推定するために使います。動画がアプリの外に送られることはありません。',
+    },
+    camera: {
+      title: '撮影のために、カメラを許可してください',
+      body: 'アプリからスイングを撮影するために使います。撮った動画はこのスマホの中で解析し、アプリの外には送りません。',
+    },
+    notifications: {
+      title: 'お知らせを受け取りますか？',
+      body: '解析が終わったときや、コーチ・会員からの返信をお知らせするために使います。お知らせには、判定や数値は載せません。',
+    },
+    allow: '許可する',
+    later: 'あとで',
+  },
+  /** 拒否されたあとに機能を使おうとしたとき */
+  denied: {
+    photoLibrary: '写真へのアクセスが許可されていません。設定アプリから SwingLab の写真へのアクセスを許可してください。',
+    camera: 'カメラが許可されていません。設定アプリから SwingLab のカメラを許可するか、カメラアプリで撮ってから動画を選んでください。',
+    notifications: '通知がオフになっています。お知らせを受け取るには、設定アプリから SwingLab の通知をオンにしてください。',
+    openSettings: '設定を開く',
+  },
 } as const;
 
 // ───────────────────────────── ストア掲載文 ─────────────────────────────
