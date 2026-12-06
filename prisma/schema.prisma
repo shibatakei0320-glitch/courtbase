@@ -87,6 +87,12 @@ model Staff {
   payments     Payment[]
   auditLogs    AuditLog[]
   lineMessages LineMessage[]
+
+  swingTokens        SwingAppToken[]
+  swingSharesCreated SwingShare[]     @relation("SwingShareCreator")
+  swingSharesCoach   SwingShare[]     @relation("SwingShareCoach")
+  swingComments      SwingComment[]
+  swingPushTokens    SwingPushToken[]
 }
 
 model Session {
@@ -173,6 +179,12 @@ model Member {
   children     Member[]        @relation("Family")
   trials       Trial[]
   classWaits   ClassWaitlist[]
+
+  swingTokens   SwingAppToken[]
+  swingCodes    SwingAuthCode[]
+  swingShares   SwingShare[]    @relation("SwingShareOwner")
+  swingShared   SwingShare[]    @relation("SwingShareSharer")
+  swingComments SwingComment[]
 }
 
 model MemberSession {
@@ -752,4 +764,113 @@ model ClassWaitlist {
   createdAt   DateTime    @default(now())
 
   @@unique([classId, memberId])
+}
+
+// ───────────── SwingLab（スイング解析アプリ）の共有・コメント ─────────────
+// 動画・音声は保存しない。共有の中身（骨格・数値・静止画）は本人が「共有」を選んだものだけ。
+// 最終更新から2年で自動削除（/api/cron/remind）。
+
+/// アプリ用のログイントークン（Authorization: Bearer）。id は乱数トークンの SHA-256
+model SwingAppToken {
+  id        String   @id
+  memberId  String?
+  member    Member?  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  staffId   String?
+  staff     Staff?   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([memberId])
+  @@index([staffId])
+}
+
+/// 会員のLINEログイン後にアプリへ渡す一回限りのコード（5分）。id はコードの SHA-256
+model SwingAuthCode {
+  id        String    @id
+  memberId  String
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+/// 1回の解析（1スイング）の共有。持ち主は会員（memberId）
+model SwingShare {
+  id               String    @id @default(cuid())
+  memberId         String // 持ち主（ジュニアは子ども本人）
+  member           Member    @relation("SwingShareOwner", fields: [memberId], references: [id], onDelete: Cascade)
+  sharedByMemberId String? // 会員が共有したとき：共有した本人または保護者
+  sharedByMember   Member?   @relation("SwingShareSharer", fields: [sharedByMemberId], references: [id], onDelete: SetNull)
+  createdByStaffId String? // コーチが会員に送ったとき
+  createdByStaff   Staff?    @relation("SwingShareCreator", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  coachId          String? // 共有先コーチ（会員が選んだコーチ、またはコーチが送ったときはそのコーチ）
+  toFacility       Boolean   @default(false) // 会員がコーチを選ばずに共有：在籍中のスタッフ全員が見られる
+  coach            Staff?    @relation("SwingShareCoach", fields: [coachId], references: [id], onDelete: SetNull)
+  stroke           String // serve | forehand | backhand_one | backhand_two
+  hand             String // right | left
+  view             String // side | back | front
+  recordedAt       DateTime
+  result           Json // 解析結果（AnalysisResult）
+  track            Json // 間引いた PoseTrack
+  note             String?
+  alertCount       Int       @default(0)
+  cautionCount     Int       @default(0)
+  confidence       String? // high | medium | low
+  lastMemberAt     DateTime? // 会員側の最後の書き込み（共有・コメント）
+  lastCoachAt      DateTime? // コーチ側の最後の書き込み
+  memberReadAt     DateTime?
+  coachReadAt      DateTime?
+  lineNotifiedAt   DateTime? // 会員へのLINE通知（10分以内の連投はまとめる）
+  lineDeferred     Boolean   @default(false) // 夜間のため翌朝まとめて送る
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  stills   SwingStill[]
+  comments SwingComment[]
+
+  @@index([memberId])
+  @@index([coachId])
+  @@index([updatedAt])
+}
+
+/// 注目場面の静止画（JPEG、最大6枚・各200KB）
+model SwingStill {
+  id      String     @id @default(cuid())
+  shareId String
+  share   SwingShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  t       Float
+  jpeg    Bytes
+  order   Int        @default(0)
+
+  @@index([shareId])
+}
+
+/// コメント（コーチは書き込みつき可）。削除は deletedAt（本文は消す）
+model SwingComment {
+  id        String     @id @default(cuid())
+  shareId   String
+  share     SwingShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  memberId  String? // 会員（保護者）が書いたとき
+  member    Member?    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  staffId   String? // コーチが書いたとき
+  staff     Staff?     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  body      String
+  t         Float?
+  drawing   Json?
+  deletedAt DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([shareId])
+}
+
+/// コーチ端末の Expo Push トークン
+model SwingPushToken {
+  id        String   @id @default(cuid())
+  staffId   String
+  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([staffId])
 }

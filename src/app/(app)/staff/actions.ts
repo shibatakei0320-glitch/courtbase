@@ -63,7 +63,7 @@ export async function updateStaff(_: ActionState, fd: FormData): Promise<ActionS
   if (target.role === "OWNER" && (role !== "OWNER" || !active) && (await ownersLeftAfter(id)) === 0) return { error: "有効なオーナーが最低1名必要です" };
   await db.$transaction([
     db.staff.update({ where: { id }, data: { name: str(fd, "name") || target.name, role, active } }),
-    ...(active ? [] : [db.session.deleteMany({ where: { staffId: id } })]),
+    ...(active ? [] : [db.session.deleteMany({ where: { staffId: id } }), db.swingAppToken.deleteMany({ where: { staffId: id } })]),
   ]);
   await audit(me.id, "staff.update", target.email, `${role} ${active ? "有効" : "無効"}`);
   revalidatePath("/staff");
@@ -81,6 +81,7 @@ export async function resetStaffPassword(_: ActionState, fd: FormData): Promise<
   await db.$transaction([
     db.staff.update({ where: { id }, data: { passwordHash: await hashPassword(pw), mustChangePassword: true, failedLoginCount: 0, lockedUntil: null } }),
     db.session.deleteMany({ where: { staffId: id } }),
+    db.swingAppToken.deleteMany({ where: { staffId: id } }), // SwingLab アプリのログインも解除
   ]);
   await audit(me.id, "staff.password_reset", target.email);
   return { ok: `仮パスワードを発行しました: ${pw}` };
@@ -93,7 +94,9 @@ export async function forceLogout(_: ActionState, fd: FormData): Promise<ActionS
   const g = guard(me, target.role);
   if (g) return { error: g };
   const { count } = await db.session.deleteMany({ where: { staffId: id, NOT: { id: me.sessionId } } });
+  // SwingLab アプリのログインも解除（自分自身の強制ログアウトでも、アプリは解除する）
+  const app = await db.swingAppToken.deleteMany({ where: { staffId: id } });
   await audit(me.id, "staff.force_logout", target.email);
   revalidatePath("/staff");
-  return { ok: `${count}件のセッションを無効化しました` };
+  return { ok: `${count + app.count}件のセッションを無効化しました` };
 }

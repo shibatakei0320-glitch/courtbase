@@ -4,17 +4,12 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { createSession, destroySession, getCurrentStaff } from "@/lib/auth";
 import { hashPassword, validatePassword, verifyPassword } from "@/lib/password";
+import { checkStaffPassword } from "@/lib/staff-login";
 import { newToken, sha256 } from "@/lib/tokens";
 import { sendMail } from "@/lib/mail";
 import { audit } from "@/lib/audit";
 import { appUrl } from "@/lib/url";
 import { str, type ActionState } from "@/lib/action";
-
-const MAX_FAILS = 5;
-const LOCK_MIN = 15;
-// ユーザー列挙対策: 存在しないメール時も同程度の時間をかける
-let dummyHash: Promise<string> | null = null;
-const getDummyHash = () => (dummyHash ??= hashPassword("dummy-password-0"));
 
 function safeNext(next: string) {
   return next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
@@ -25,25 +20,10 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
   const password = str(fd, "password");
   if (!email || !password) return { error: "メールアドレスとパスワードを入力してください" };
 
-  const staff = await db.staff.findUnique({ where: { email } });
-  if (!staff || !staff.active) {
-    await verifyPassword(password, await getDummyHash());
-    return { error: "メールアドレスまたはパスワードが正しくありません" };
-  }
-  if (staff.lockedUntil && staff.lockedUntil > new Date()) {
-    return { error: `ログイン試行回数が上限に達しました。しばらく時間をおいて再度お試しください` };
-  }
-  if (!(await verifyPassword(password, staff.passwordHash))) {
-    const fails = staff.failedLoginCount + 1;
-    const locked = fails >= MAX_FAILS;
-    await db.staff.update({
-      where: { id: staff.id },
-      data: { failedLoginCount: locked ? 0 : fails, lockedUntil: locked ? new Date(Date.now() + LOCK_MIN * 60_000) : null },
-    });
-    await audit(staff.id, locked ? "login.locked" : "login.failed", staff.email);
-    return { error: "メールアドレスまたはパスワードが正しくありません" };
-  }
-  await db.staff.update({ where: { id: staff.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
+  const r = await checkStaffPassword(email, password);
+  if (!r.ok && r.reason === "locked") return { error: `ログイン試行回数が上限に達しました。しばらく時間をおいて再度お試しください` };
+  if (!r.ok) return { error: "メールアドレスまたはパスワードが正しくありません" };
+  const { staff } = r;
   await createSession(staff.id);
   await audit(staff.id, "login.success", staff.email);
   redirect(staff.mustChangePassword ? "/password" : safeNext(str(fd, "next")));
