@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<title>SwingLab — 怪我リスク詳細</title><link rel="stylesheet" href="assets/swinglab.css">
+<style>
+.mapcard{display:flex;gap:2px;align-items:center;padding:12px 10px}
+.legend{display:flex;flex-direction:column;gap:10px;font-size:14px;flex:1;white-space:nowrap}
+.legend div{display:flex;align-items:center;gap:6px}
+.legend svg{width:18px;height:18px}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rhead h3{font-size:18px}
+.metric{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;font-size:15px}
+.metric b{font-size:22px}
+.lit{margin-top:4px;padding:10px 12px;background:#F6F4FC;border-radius:var(--r-md);font-size:14px;line-height:1.6}
+.appg{margin-top:8px;padding:10px 12px;background:var(--surface-sunken);border-radius:var(--r-md);font-size:14px;line-height:1.6}
+.cue{margin-top:10px;font-size:15px;line-height:1.6}
+.cue b{display:block;font-size:14px;color:var(--ink-muted)}
+.mini{display:flex;align-items:center;justify-content:space-between;padding:14px 16px}
+.mini .l{display:flex;flex-direction:column}
+.mini .l b{font-size:16px} .mini .l span{font-size:14px;color:var(--ink-muted)}
+</style></head>
+<body>
+<!--SPRITE:START-->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Verdict icons: shape = currentColor, glyph = var(--glyph) -->
+  <symbol id="v-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M6.8 12.4l3.4 3.4 7-7.2" fill="none" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="v-caution" viewBox="0 0 24 24"><path d="M12 1.8L23 21.5H1z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 8.5v6.2" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.2" r="1.5" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-alert" viewBox="0 0 24 24"><path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4z" fill="currentColor"/><path d="M12 6v7.5" stroke="var(--glyph,#fff)" stroke-width="2.8" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.7" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.4"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.4" fill="currentColor"/></symbol>
+  <!-- UI icons (stroke, currentColor) -->
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M17 5L9 12l8 7z" fill="currentColor"/><rect x="5" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M7 5l8 7-8 7z" fill="currentColor"/><rect x="16.4" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6.5h14V13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z M13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5L6 5h12l2.5 8.5V19h-17zM3.5 13.5h5l1.2 2.5h4.6l1.2-2.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.2-4 4.2-6 8-6s6.8 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 11.5 9 16M4.5 11.5H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-circle" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="7" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19L18 6M10 6h8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 20h16M4 20L15 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 20a7 7 0 0 0-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+<!--SPRITE:END-->
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span>●●● 5G</span></div>
+  <div class="appbar">
+    <div class="back"><svg class="i"><use href="#i-back"/></svg></div>
+    <div><h1>怪我リスク</h1><div class="sub">サーブ・右利き・横から撮影</div></div>
+  </div>
+  <div class="content">
+    <div class="card mapcard">
+      <!-- Body region map: front silhouette, region markers = verdict icon + short label -->
+      <svg width="190" height="285" viewBox="0 0 200 300" style="flex:none" aria-label="体の部位マップ">
+        <g fill="#E3E7EA" stroke="#9AA4AE" stroke-width="1.5">
+          <circle cx="100" cy="32" r="20"/>
+          <path d="M70 62h60l10 8 18 62-12 4-18-52v56l6 54-10 66H110l-10-60-10 60H76l-10-66 6-54V88L54 136l-12-4 18-62z"/>
+        </g>
+        <!-- dominant (right) arm hint -->
+        <path d="M140 70l18 62-12 4-18-52" fill="#FFF3B0" stroke="#9AA4AE" stroke-width="1.5"/>
+        <!-- markers: shoulder(caution), elbow(ok), wrist(unknown), lower back(alert), hip(ok), knee(ok) -->
+        <g>
+          <circle cx="140" cy="72" r="14" fill="#fff" stroke="#BF7A00" stroke-width="3"/><use href="#v-caution" x="131" y="62" width="18" height="18" style="color:#BF7A00;--glyph:#1A1A1A"/>
+          <circle cx="153" cy="112" r="12" fill="#fff" stroke="#00806A" stroke-width="2"/><use href="#v-ok" x="145" y="104" width="16" height="16" style="color:#00806A"/>
+          <circle cx="160" cy="146" r="12" fill="#fff" stroke="#6B7280" stroke-width="2" stroke-dasharray="3 2"/><use href="#v-unknown" x="152" y="138" width="16" height="16" style="color:#6B7280"/>
+          <circle cx="100" cy="128" r="17" fill="#C8102E" stroke="#fff" stroke-width="3"/><use href="#v-alert" x="89" y="117" width="22" height="22" style="color:#fff;--glyph:#C8102E"/>
+          <circle cx="100" cy="166" r="12" fill="#fff" stroke="#00806A" stroke-width="2"/><use href="#v-ok" x="92" y="158" width="16" height="16" style="color:#00806A"/>
+          <circle cx="83" cy="228" r="12" fill="#fff" stroke="#00806A" stroke-width="2"/><use href="#v-ok" x="75" y="220" width="16" height="16" style="color:#00806A"/>
+        </g>
+        <g font-size="13" font-weight="700" fill="#111827">
+          <text x="148" y="56">肩</text><text x="168" y="116">肘</text><text x="174" y="150">手首</text>
+          <text x="50" y="133">腰</text><path d="M64 128h16" stroke="#C8102E" stroke-width="2"/>
+          <text x="40" y="170">股関節</text><text x="56" y="232">膝</text>
+        </g>
+        <text x="100" y="296" font-size="12" fill="#4B5563" text-anchor="middle">黄色＝利き腕（右）</text>
+      </svg>
+      <div class="legend">
+        <div><svg style="color:var(--alert)"><use href="#v-alert"/></svg><b>要確認</b>：腰</div>
+        <div><svg style="color:var(--caution);--glyph:#1A1A1A"><use href="#v-caution"/></svg><b>注意</b>：肩</div>
+        <div><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg><b>判定なし</b>：手首</div>
+        <div><svg style="color:var(--ok)"><use href="#v-ok"/></svg><b>問題なし</b>：3か所</div>
+      </div>
+    </div>
+
+    <!-- ALERT card -->
+    <div class="card vcard alert">
+      <div class="rhead"><h3>腰（体幹の横への傾き）</h3><span class="badge alert"><svg style="color:#fff;--glyph:var(--alert)"><use href="#v-alert"/></svg>要確認</span></div>
+      <div class="metric"><span class="muted">トス〜打球での最大の傾き</span><b class="num">34°</b></div>
+      <div class="meter">
+        <div class="zone ok" style="left:0;width:40%"></div><div class="zone caution" style="left:40%;width:20%"></div><div class="zone alert" style="left:60%;width:40%"></div>
+        <div class="pin" style="left:68%"><b class="num">34°</b></div>
+        <span class="tick" style="left:0%;transform:none">0°</span><span class="tick" style="left:40%">20°</span><span class="tick" style="left:60%">30°</span><span class="tick" style="left:100%;transform:translateX(-100%)">50°</span>
+      </div>
+      <div class="appg"><span class="src app">アプリの目安値</span>20°以上で注意、30°以上で要確認（2D動画用にアプリが置いた値です）</div>
+      <div class="lit"><span class="src lit">論文で示されていること</span>サーブで体幹を横に大きく倒す動きは、腰への負担が大きくなる傾向が報告されています。<span class="muted">［出典：研究部 evidence.md で確定］</span></div>
+      <div class="cue"><b>練習のヒント</b>膝を曲げて伸ばす力で「上へ」伸びるイメージ。横に倒れて高さを作らない。</div>
+      <div class="row" style="margin-top:6px"><a class="linkbtn">この場面を見る（0:02.1）<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></a></div>
+    </div>
+
+    <!-- CAUTION card -->
+    <div class="card vcard caution">
+      <div class="rhead"><h3>肩（構えでの肘の高さ）</h3><span class="badge caution" style="--glyph:#1A1A1A"><svg style="color:var(--caution)"><use href="#v-caution"/></svg>注意</span></div>
+      <div class="metric"><span class="muted">肘が肩の線より下がった量</span><b class="num">0.12</b></div>
+      <div class="meter">
+        <div class="zone ok" style="left:0;width:33%"></div><div class="zone caution" style="left:33%;width:34%"></div><div class="zone alert" style="left:67%;width:33%"></div>
+        <div class="pin" style="left:40%"><b class="num">0.12</b></div>
+        <span class="tick" style="left:0;transform:none">0</span><span class="tick" style="left:33%">0.10</span><span class="tick" style="left:67%">0.20</span><span class="tick" style="left:100%;transform:translateX(-100%)">0.30</span>
+      </div>
+      <p class="caption muted">体幹の長さを1としたときの比率です。</p>
+      <div class="row" style="margin-top:2px"><a class="linkbtn">この場面を見る（0:02.3）<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></a></div>
+    </div>
+
+    <!-- UNKNOWN card -->
+    <div class="card vcard unknown">
+      <div class="rhead"><h3>手首</h3><span class="badge unknown"><svg style="color:var(--unknown)"><use href="#v-unknown"/></svg>判定なし</span></div>
+      <p class="small" style="margin-top:6px">打球の瞬間に手首がぶれて映っていて、正しく測れませんでした。明るい場所・60fps以上で撮り直すと判定できることがあります。</p>
+      <div class="row" style="margin-top:6px"><a class="linkbtn">撮り方のコツ<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></a></div>
+    </div>
+
+    <div class="section-title">問題なし</div>
+    <div class="card" style="padding:0">
+      <div class="mini"><div class="l"><b>肘</b><span>打球時の肘の曲がり 18°</span></div><span class="badge sm ok"><svg style="color:var(--ok)"><use href="#v-ok"/></svg>問題なし</span></div>
+      <div class="mini" style="border-top:1px solid var(--divider)"><div class="l"><b>膝</b><span>前脚の膝の曲げ 38°</span></div><span class="badge sm ok"><svg style="color:var(--ok)"><use href="#v-ok"/></svg>問題なし</span></div>
+      <div class="mini" style="border-top:1px solid var(--divider)"><div class="l"><b>股関節</b><span>骨盤と肩のひねり差 32°</span></div><span class="badge sm ok"><svg style="color:var(--ok)"><use href="#v-ok"/></svg>問題なし</span></div>
+    </div>
+    <p class="caption muted" style="padding:0 4px">動きの傾向の目安で、診断ではありません。痛みや違和感があるときは医療機関に相談してください。</p>
+  </div>
+  <div class="bottombar">
+    <div class="btn primary"><svg class="i"><use href="#i-share"/></svg>コーチに相談する</div>
+  </div>
+</div>
+</body></html>
