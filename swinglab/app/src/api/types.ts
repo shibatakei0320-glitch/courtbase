@@ -6,7 +6,16 @@ import type { AnalysisResult, Hand, PoseTrack, Stroke, View } from '../analysis/
 
 export type UserKind = 'member' | 'staff';
 
-export type ApiUser = { kind: UserKind; id: string; name: string; role?: string };
+export type ApiUser = {
+  kind: UserKind;
+  id: string;
+  name: string;
+  role?: string;
+  /** 会員：18歳未満の本人 */
+  minor?: boolean;
+  /** 会員：閲覧のみ（子ども本人の LINE。共有・コメント・取り消し・データ削除・同意の変更は 403 junior_read_only） */
+  readOnly?: boolean;
+};
 export type ApiPerson = { id: string; name: string };
 
 export type AuthResponse = { token: string; expiresAt?: string; user: ApiUser };
@@ -144,6 +153,9 @@ export type ApiErrorCode =
   | 'invalid_code'
   | 'invalid_coach'
   | 'invalid_member'
+  | 'invalid_pkce'
+  | 'invalid_state'
+  | 'junior_read_only'
   | 'too_large'
   | 'network'
   | 'not_configured'

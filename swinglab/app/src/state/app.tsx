@@ -5,7 +5,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 
 import type { Conditions } from '@/analysis/types';
 import { createApiClient, type ApiClient } from '@/api/client';
-import type { MeResponse } from '@/api/types';
+import type { ApiUser, MeResponse } from '@/api/types';
 import type { Trim } from '@/lib/trim';
 import type { Subject } from '@/storage/types';
 import { DEFAULT_SETTINGS, getToken, loadSettings, saveSettings, setToken, type Settings } from '@/storage/settings';
@@ -35,7 +35,12 @@ type AppState = {
   /** 保護者（子どもがいる会員） */
   isGuardian: boolean;
   api: ApiClient;
-  signIn: (token: string) => Promise<void>;
+  /** user（exchange の戻り）を渡すと、/me を待たずに閲覧のみ・18歳未満を反映する */
+  signIn: (token: string, user?: ApiUser) => Promise<void>;
+  /** 閲覧のみのアカウント（18歳未満の本人。共有・コメント・取り消し・サーバーのデータ削除はできない） */
+  readOnly: boolean;
+  /** 18歳未満の本人 */
+  isMinor: boolean;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
   draft: Draft | null;
@@ -112,8 +117,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (token) void Promise.resolve().then(refreshMe);
   }, [token, refreshMe]);
 
-  const signIn = useCallback(async (t: string) => {
+  const signIn = useCallback(async (t: string, user?: ApiUser) => {
     await setToken(t);
+    if (user) setMe((prev) => (prev && prev.user.id === user.id ? { ...prev, user } : { user }));
     setTokenState(t);
   }, []);
 
@@ -131,6 +137,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     me: token ? me : null,
     role,
     isGuardian: role === 'member' && !!me?.children?.length,
+    readOnly: role === 'member' && me?.user.readOnly === true,
+    isMinor: role === 'member' && me?.user.minor === true,
     api,
     signIn,
     signOut,

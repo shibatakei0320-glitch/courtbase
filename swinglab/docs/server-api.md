@@ -12,7 +12,7 @@ contracts.md §6 の実装説明。すべて JSON。認証は `Authorization: Be
 |---|---|---|
 | 400 | `invalid_input`（`issues: [{path, message}]` つき）/ `invalid_json` / `invalid_code` / `invalid_coach` / `invalid_member` / `invalid_pkce` / `invalid_state` | 入力の誤り |
 | 401 | `unauthorized` / `invalid_credentials` | 未ログイン・トークン失効 / メール・パスワード違い |
-| 403 | `forbidden` / `must_change_password` / `withdrawn` / `consent_required` / `junior_read_only` | 権限がない（`junior_read_only`：18歳未満の本人のトークンでの書き込み） |
+| 403 | `forbidden` / `must_change_password` / `withdrawn` / `consent_required` / `junior_read_only` / `not_coach` | 権限がない（`junior_read_only`：18歳未満の本人のトークンでの書き込み） |
 | 404 | `not_found` | 無い、または見る権限がない（存在を知らせない） |
 | 413 | `too_large` | 本文が大きすぎる（共有は 4MB まで） |
 | 423 | `locked`（`lockedUntil` つき） | スタッフのログイン5回失敗で15分ロック中 |
@@ -91,7 +91,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 ```
 → `201 { "id": "cmx…" }`
 - 会員：`memberId` は自分か子どもだけ（他人は `403`）。`coachId` は `/me` の `coaches` の範囲だけ（それ以外は `400 invalid_coach`）。`coachId` を省くと**施設宛て**（見られるのは担当クラスを持つスタッフ＝コーチとオーナーだけ。プッシュは在籍クラスの担当コーチへ）。18歳未満の本人のトークンは `403 junior_read_only`。
-- コーチ：`memberId` の会員へ送る（持ち主は会員、作成者＝自分、`coachId`＝自分）。会員（ジュニアは保護者）の LINE に通知。
+- コーチ：`memberId` の会員へ送る（持ち主は会員、作成者＝自分、`coachId`＝自分）。送れるのはオーナーと有効なクラスの担当コーチだけ（CEO決定。範囲外のスタッフは `403 not_coach`）。会員（ジュニアは保護者）の LINE に通知。
 - 検証：本文は決めた項目のみ（`video`・`audio` など他の項目があれば `400`）。`stills` は最大6枚・各200KB・JPEG のみ（EXIF などの APP1/APP13 と COM はサーバーで取り除く。セグメントが読めない想定外の形の JPEG は `400`）。`track` は最大900コマ・33点、各コマに決めた項目のみ。`result` は 512KB まで、中の文字列は1つ2,000字まで・入れ子は12段まで（超えると `400`。base64 の動画・音声・画像を入れさせない）。`note` 500字。本文全体 4MB（上限を超えた時点で読むのをやめる）。
 - `result.overall.counts.alert/caution` と `result.confidence.level` を一覧用に取り出して保存。
 
@@ -128,7 +128,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 ```json
 { "body": "膝をもう少し曲げてみましょう", "t": 0.5, "drawing": { "color": "cyan", "strokes": [[[0.1, 0.2], [0.3, 0.4]]] } }
 ```
-→ `201 { id, createdAt }`。`body` 2,000字。`drawing` はコーチのみ（会員は `403`）。座標は 0〜1 の画像正規化座標、`strokes` は最大50本・各2,000点。
+→ `201 { id, createdAt }`。スタッフはオーナーと有効なクラスの担当コーチだけ書ける（範囲外は `403 not_coach`。見る権限がなければ先に `404`。自分のコメントの削除は範囲外になっても可）。`body` 2,000字。`drawing` はコーチのみ（会員は `403`）。座標は 0〜1 の画像正規化座標、`strokes` は最大50本・各2,000点。
 
 `DELETE /api/swinglab/shares/:id/comments/:commentId`（追加）→ 自分のコメントだけ消せる（「削除されました」として残る）。
 

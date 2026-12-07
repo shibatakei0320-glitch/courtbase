@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { familyMember } from "@/lib/family";
 import { ApiError, forbidden, handle, json, MAX_BODY_BYTES, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { createShareSchema, listQuerySchema, summarizeResult } from "@/lib/swinglab/schema";
-import { auditApp, flags, fullName, swingCoachWhere, visibleWhere } from "@/lib/swinglab/shares";
+import { assertSwingCoach, auditApp, flags, fullName, swingCoachWhere, visibleWhere } from "@/lib/swinglab/shares";
 import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
@@ -41,6 +41,7 @@ export const POST = handle(async (req: Request) => {
     owner = m;
     data = { sharedByMemberId: u.member.id, coachId: input.coachId ?? null, toFacility: !input.coachId, lastMemberAt: now };
   } else {
+    await assertSwingCoach(u.staff.id); // 担当クラスを持つコーチとオーナーだけ（範囲外は 403 not_coach）
     const m = await db.member.findUnique({
       where: { id: input.memberId },
       select: { id: true, lastName: true, firstName: true, status: true, birthDate: true, guardianId: true },

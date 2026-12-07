@@ -93,12 +93,15 @@ export function createApiClient(opts: ApiClientOptions) {
   const enc = encodeURIComponent;
 
   return {
-    /** 会員の LINE ログインを始める URL（ブラウザで開く） */
-    lineStartUrl(redirect = 'swinglab://auth'): string {
-      return `${base}/api/swinglab/auth/line/start?redirect=${enc(redirect)}`;
+    /** 会員の LINE ログインを始める URL（ブラウザで開く）。PKCE（S256）と state が必須（server-api.md） */
+    lineStartUrl(pkce: { challenge: string; state: string }, redirect = 'swinglab://auth'): string {
+      return (
+        `${base}/api/swinglab/auth/line/start?redirect=${enc(redirect)}` +
+        `&code_challenge=${enc(pkce.challenge)}&code_challenge_method=S256&state=${enc(pkce.state)}`
+      );
     },
-    exchangeCode(code: string) {
-      return request<AuthResponse>('POST', '/api/swinglab/auth/exchange', { code }, false);
+    exchangeCode(code: string, codeVerifier: string) {
+      return request<AuthResponse>('POST', '/api/swinglab/auth/exchange', { code, codeVerifier }, false);
     },
     staffLogin(email: string, password: string) {
       return request<AuthResponse>('POST', '/api/swinglab/auth/staff', { email, password }, false);
@@ -166,6 +169,11 @@ export function codeFromRedirect(url: string): string | null {
 /** swinglab://auth?error=not_member など（LINE ログインの失敗） */
 export function errorFromRedirect(url: string): string | null {
   return queryParam(url, 'error');
+}
+
+/** swinglab://auth?...&state=...（ログインを始めたときに送った state） */
+export function stateFromRedirect(url: string): string | null {
+  return queryParam(url, 'state');
 }
 
 function queryParam(url: string, key: string): string | null {

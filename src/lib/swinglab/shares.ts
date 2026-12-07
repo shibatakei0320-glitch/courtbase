@@ -4,6 +4,7 @@ import { db } from "../db";
 import { familyOf } from "../family";
 import { audit } from "../audit";
 import type { AppUser } from "./auth";
+import { ApiError } from "./http";
 
 /*
  * 共有の見える範囲（product-spec §4.5）
@@ -24,6 +25,12 @@ export async function familyIds(memberId: string) {
  */
 /** SwingLab の「コーチ」＝在籍中で、オーナーか有効なクラスの担当（/me の coaches・共有の coachId もこの範囲：CEO決定 S6） */
 export const swingCoachWhere: Prisma.StaffWhereInput = { active: true, OR: [{ role: "OWNER" }, { classes: { some: { active: true } } }] };
+
+/** スタッフの送付（コーチ→会員）とコメントは swingCoachWhere の範囲だけ（CEO決定）。範囲外は 403 not_coach */
+export async function assertSwingCoach(staffId: string) {
+  const ok = await db.staff.findFirst({ where: { AND: [{ id: staffId }, swingCoachWhere] }, select: { id: true } });
+  if (!ok) throw new ApiError(403, "not_coach", "SwingLab で送付・コメントできるのは、担当クラスを持つコーチとオーナーです");
+}
 
 export async function canSeeFacilityShares(staff: { id: string; role: string }): Promise<boolean> {
   if (staff.role === "OWNER") return true;

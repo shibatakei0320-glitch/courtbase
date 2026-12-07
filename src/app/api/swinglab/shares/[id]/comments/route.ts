@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { forbidden, handle, json, notFound, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { createCommentSchema } from "@/lib/swinglab/schema";
-import { auditApp, fullName, visibleShareWhere } from "@/lib/swinglab/shares";
+import { assertSwingCoach, auditApp, fullName, visibleShareWhere } from "@/lib/swinglab/shares";
 import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
@@ -30,6 +30,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     },
   });
   if (!share) throw notFound();
+  if (u.kind === "staff") await assertSwingCoach(u.staff.id); // 担当クラスを持つコーチとオーナーだけ（範囲外は 403 not_coach）
   if (u.kind === "member" && input.drawing) throw forbidden("書き込みはコーチのみです");
   if (u.kind === "staff" && share.createdByStaffId) {
     // コーチから送った解析へのコメントは、会員が「コーチからの送付を受け取る」をオンにしているときだけ

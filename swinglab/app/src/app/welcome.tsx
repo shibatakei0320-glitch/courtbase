@@ -5,12 +5,12 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, codeFromRedirect, errorFromRedirect } from '@/api/client';
-import type { ApiErrorCode } from '@/api/types';
+import { codeFromRedirect, errorFromRedirect, stateFromRedirect } from '@/api/client';
 import { Body, Button, Card, CheckRow, H1, Meta, Notice, Screen } from '@/components/ui';
 import { consent, disclaimers, s01 } from '@/copy/ja';
 import { loginErrorText } from '@/lib/apiErrors';
 import { useApp } from '@/state/app';
+import { beginLineLogin, completeLineLogin } from '@/state/lineLogin';
 import { TERMS_VERSION } from '@/storage/settings';
 import { colors, spacing, typography } from '@/theme';
 
@@ -28,14 +28,16 @@ export default function Welcome() {
     setError(null);
     setBusy(true);
     try {
-      const res = await WebBrowser.openAuthSessionAsync(api.lineStartUrl('swinglab://auth'), 'swinglab://auth');
+      const pkce = await beginLineLogin();
+      const res = await WebBrowser.openAuthSessionAsync(api.lineStartUrl(pkce, 'swinglab://auth'), 'swinglab://auth');
       if (res.type !== 'success') return;
-      const err = errorFromRedirect(res.url);
-      if (err) throw new ApiError(err as ApiErrorCode, 400);
-      const code = codeFromRedirect(res.url);
-      if (!code) throw new Error('no code');
-      const auth = await api.exchangeCode(code);
-      await signIn(auth.token);
+      // state が一致したときだけ、{ code, codeVerifier } で交換する（PKCE）
+      const auth = await completeLineLogin(api, {
+        code: codeFromRedirect(res.url),
+        state: stateFromRedirect(res.url),
+        error: errorFromRedirect(res.url),
+      });
+      await signIn(auth.token, auth.user);
       await agree('member');
       // 規約の版と日時をサーバーにも記録する（同意の証跡）
       await api.putConsent({ termsVersion: TERMS_VERSION }).catch(() => undefined);
