@@ -93,11 +93,21 @@ async function main() {
     /<\/script/gi,
     '<\\/script',
   );
+  // MediaPipe の利用統計の宛先を消す（ゲート3 D6）。実行時は net-guard.js と CSP でも止めるので、ここは三重目の保険。
+  // 宛先が見つからない（tasks-vision の版が変わった）ときは警告だけ出す（net-guard と CSP は効く）。
+  const TELEMETRY_URL = 'https://odml.pa.googleapis.com/v1/log';
+  const telemetryHits = bundle.split(TELEMETRY_URL).length - 1;
+  const patchedBundle = bundle.split(TELEMETRY_URL).join('about:blank#swinglab-telemetry-disabled');
+  if (telemetryHits === 0) log('warning: MediaPipe の利用統計の宛先が見つかりませんでした（net-guard と CSP で止めます）');
+  else log(`disabled MediaPipe telemetry endpoint (${telemetryHits} place)`);
+  if (/odml\.pa\.googleapis\.com/.test(patchedBundle)) log('warning: odml.pa.googleapis.com がまだ残っています');
+  const guard = readFileSync(join(root, 'src', 'pose', 'web', 'net-guard.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
   const version = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')).version;
-  const wrapped = `(function(){var module={exports:{}};var exports=module.exports;\n${bundle}\n;window.MPVision=module.exports;})();`;
+  const wrapped = `(function(){var module={exports:{}};var exports=module.exports;\n${patchedBundle}\n;window.MPVision=module.exports;})();`;
   const html = template
     .replace('/*__TASKS_VISION_VERSION__*/', JSON.stringify(version))
     .replace('/*__MODEL_FILE__*/', JSON.stringify(modelFile))
+    .replace('/*__NET_GUARD__*/', () => guard)
     .replace('/*__VISION_BUNDLE__*/', () => wrapped)
     .replace('/*__POSE_RUNNER__*/', () => runner);
   writeFileSync(join(outDir, 'pose.html'), html);
@@ -122,7 +132,11 @@ async function main() {
 
   writeFileSync(
     manifestPath,
-    JSON.stringify({ tasksVision: version, model: modelFile, modelUrl, modelSha256: hash, builtAt: new Date().toISOString() }, null, 2),
+    JSON.stringify(
+      { tasksVision: version, model: modelFile, modelUrl, modelSha256: hash, telemetryDisabled: telemetryHits > 0, builtAt: new Date().toISOString() },
+      null,
+      2,
+    ),
   );
   log('done');
 }

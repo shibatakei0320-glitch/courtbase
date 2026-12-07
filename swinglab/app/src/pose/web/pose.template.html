@@ -3,11 +3,20 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<!--
+  外への通信をすべて止める（ゲート3 D6：解析は端末内で完結。MediaPipe の利用統計 odml.pa.googleapis.com も送らない）。
+  読むのは同じフォルダの file:（WASM・モデル・動画）と、それを包んだ blob: だけ。
+  'unsafe-eval' / 'wasm-unsafe-eval' は WASM の実行に、'unsafe-inline' は1枚に埋め込んだスクリプトに要る。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file: blob:; worker-src file: blob:; connect-src file: blob: data:; media-src file: blob:; img-src file: blob: data:; style-src 'unsafe-inline'; font-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'" />
 <title>SwingLab pose</title>
 <style>html,body{margin:0;background:#000;color:#888;font:12px sans-serif}video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}</style>
 <!-- このファイルは scripts/build-pose-assets.mjs が生成する（直接編集しない）。元: src/pose/web/ -->
 </head>
 <body>
+<script>
+/*__NET_GUARD__*/
+</script>
 <script>
 window.SWINGLAB_POSE_BUILD = { tasksVision: /*__TASKS_VISION_VERSION__*/, modelFile: /*__MODEL_FILE__*/ };
 </script>
