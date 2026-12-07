@@ -57,7 +57,8 @@
     "pose:assets": "node scripts/build-pose-assets.mjs",
     "pose:verify": "node scripts/verify-pose-web.cjs",
     "postinstall": "node scripts/build-pose-assets.mjs",
-    "eas-build-post-install": "node scripts/build-pose-assets.mjs --strict"
+    "eas-build-post-install": "node scripts/build-pose-assets.mjs --strict",
+    "pose:verify-network": "node scripts/verify-pose-web.cjs --network-only"
   },
   "private": true
 }

@@ -47,7 +47,7 @@ export default function ThreadViewer() {
 
 function Body({ share, initialT }: { share: ReturnType<typeof useShare>; initialT: number | null }) {
   const detail = share.detail!;
-  const { api, role } = useApp();
+  const { api, role, canCoach } = useApp();
   const { height } = useWindowDimensions();
   const { track, result } = detail;
   const total = track.frames.length;
@@ -133,7 +133,7 @@ function Body({ share, initialT }: { share: ReturnType<typeof useShare>; initial
               title={s10.commentHere}
               onPress={() => router.replace({ pathname: '/thread/[id]', params: { id: detail.id, t: String(nowT) } })}
             />
-            {isCoach ? <Button title={missing.s15.openDraw} onPress={() => setDrawing(true)} /> : null}
+            {isCoach && canCoach ? <Button title={missing.s15.openDraw} onPress={() => setDrawing(true)} /> : null}
           </>
         ) : (
           <View style={{ gap: spacing.md }}>

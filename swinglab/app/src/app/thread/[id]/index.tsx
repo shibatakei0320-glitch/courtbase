@@ -16,6 +16,7 @@ import { apiErrorText } from '@/lib/apiErrors';
 import { formatDateTime, formatSec } from '@/lib/format';
 import { MAX_COMMENT } from '@/lib/share';
 import { useApp } from '@/state/app';
+import { WriteBlockedNote } from '@/components/writeBlock';
 import { useShare } from '@/state/useShare';
 import { addShareToRecord, listAnalyses } from '@/storage/analyses';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -67,7 +68,7 @@ export default function Thread() {
       : detail.memberName
     : (detail.coach?.name ?? (detail.toFacility ? missing.s13.toFacility : s15.title));
   const comments = detail.comments;
-  const canRevoke = !isCoach && detail.from !== 'staff';
+  const canRevoke = !isCoach && detail.from !== 'staff' && !app.writeBlock;
 
   const send = async () => {
     const body = text.trim();
@@ -122,6 +123,9 @@ export default function Thread() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
         <Screen
           footer={
+            app.writeBlock ? (
+              <WriteBlockedNote block={app.writeBlock} action="comment" />
+            ) : (
             <View style={{ gap: spacing.xs }}>
               {attachT != null ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -159,6 +163,7 @@ export default function Thread() {
               </View>
               {text.length > MAX_COMMENT * 0.9 ? <Meta>{fmt(s15.maxLength, { max: MAX_COMMENT })}</Meta> : null}
             </View>
+            )
           }
         >
           {offline ? <Notice tone="warn">{common.offlineNote}</Notice> : null}
@@ -173,6 +178,7 @@ export default function Thread() {
               {detail.counts.caution ? <VerdictBadge level={low ? 'reference' : 'caution'} count={detail.counts.caution} small /> : null}
               {detail.confidence ? <Meta>{confidenceLabel[detail.confidence]}</Meta> : null}
             </View>
+            <Meta>{s15.notDiagnosis}</Meta>
             {detail.note ? (
               <View style={{ backgroundColor: colors.memberTint, borderRadius: radius.md, padding: spacing.md }}>
                 <Text style={[typography.body, { color: colors.ink }]}>{detail.note}</Text>
@@ -187,6 +193,7 @@ export default function Thread() {
             <Bubble key={c.id} c={c} onLongPress={() => removeComment(c)} onFrame={() => openViewer(c.t)} />
           ))}
           {canRevoke ? <Button kind="link" title={s13.revoke} onPress={revoke} /> : null}
+          {!isCoach && detail.from !== 'staff' && app.writeBlock === 'junior' ? <WriteBlockedNote block="junior" action="revoke" /> : null}
         </Screen>
       </KeyboardAvoidingView>
     </>

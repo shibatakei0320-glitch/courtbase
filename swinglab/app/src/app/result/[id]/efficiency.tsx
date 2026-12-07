@@ -11,13 +11,14 @@ import { disclaimers, fmt, s07, s09, segmentHelp, segmentLabel, unknownReasonTex
 import { chainChartModel, SEGMENT_COPY_KEY, speedRows } from '@/lib/chain';
 import { confidenceTier, countLevels, isJuniorSubject } from '@/lib/present';
 import { useApp } from '@/state/app';
+import { WriteBlockedNote } from '@/components/writeBlock';
 import { useRecord } from '@/state/useRecord';
 import { colors, typography } from '@/theme';
 
 export default function Efficiency() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { record, loading } = useRecord(id);
-  const { role } = useApp();
+  const { role, writeBlock, isMinor } = useApp();
   if (loading || !record) return <Loading />;
   const { result, track } = record;
   const tier = confidenceTier(result);
@@ -34,10 +35,14 @@ export default function Efficiency() {
         footer={
           <>
             <Button kind="secondary" title={s07.buttons.viewer} onPress={() => goFrame(result.phases.impactFrame)} />
-            <Button
-              title={role === 'staff' ? s07.buttons.shareCoach : s07.buttons.share}
-              onPress={() => router.push({ pathname: '/result/[id]/share', params: { id } })}
-            />
+            {writeBlock ? (
+              <WriteBlockedNote block={writeBlock} action="share" />
+            ) : (
+              <Button
+                title={role === 'staff' ? s07.buttons.shareCoach : s07.buttons.share}
+                onPress={() => router.push({ pathname: '/result/[id]/share', params: { id } })}
+              />
+            )}
           </>
         }
       >
@@ -84,7 +89,7 @@ export default function Efficiency() {
             rules={defaultRules}
             tier={tier}
             isCoach={role === 'staff'}
-            isJunior={isJuniorSubject(record.subject, role)}
+            isJunior={isJuniorSubject(record.subject, role, isMinor)}
             onScene={onScene}
           />
         ))}

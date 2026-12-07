@@ -24,6 +24,7 @@ export type Draft = {
 };
 
 export type Role = 'guest' | 'member' | 'staff';
+export type WriteBlock = null | 'junior' | 'not_coach';
 
 type AppState = {
   ready: boolean;
@@ -41,6 +42,13 @@ type AppState = {
   readOnly: boolean;
   /** 18歳未満の本人 */
   isMinor: boolean;
+  /** スタッフ：会員への送付・コメント・書き込みができるか（オーナーか担当クラスのあるコーチ。サーバーが未対応で無いときは true） */
+  canCoach: boolean;
+  /**
+   * 共有・コメント・取り消しができない理由。null ならできる。
+   * 'junior'：18歳未満の本人（閲覧のみ）、'not_coach'：担当クラスのないスタッフ
+   */
+  writeBlock: WriteBlock;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
   draft: Draft | null;
@@ -129,6 +137,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [signOutLocal, updateSettings]);
 
   const role: Role = token && me ? (me.user.kind === 'staff' ? 'staff' : 'member') : 'guest';
+  const readOnly = role === 'member' && me?.user.readOnly === true;
+  const canCoach = role === 'staff' && me?.user.canCoach !== false;
   const value: AppState = {
     ready,
     settings,
@@ -137,8 +147,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     me: token ? me : null,
     role,
     isGuardian: role === 'member' && !!me?.children?.length,
-    readOnly: role === 'member' && me?.user.readOnly === true,
+    readOnly,
     isMinor: role === 'member' && me?.user.minor === true,
+    canCoach,
+    writeBlock: readOnly ? 'junior' : role === 'staff' && !canCoach ? 'not_coach' : null,
     api,
     signIn,
     signOut,

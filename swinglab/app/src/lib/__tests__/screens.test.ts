@@ -35,7 +35,7 @@ import {
   unknownText,
   valueText,
 } from '../present';
-import { base64Bytes, buildShareRequest, MAX_STILL_BYTES, ShareValidationError, stillCandidates } from '../share';
+import { base64Bytes, buildShareRequest, looksLikeJpeg, MAX_STILL_BYTES, resultShape, ShareValidationError, stillCandidates } from '../share';
 import { frameAtTime, roundTrack, skeletonEdges, thinTrack } from '../track';
 import { defaultTrim, moveTrim, retakeReasons, TRIM_MAX_SEC, TRIM_MIN_SEC, trimValid } from '../trim';
 
@@ -464,5 +464,40 @@ describe('ゲート3 D1・D3：確かめ待ちのルールと「問題なし」�
     expect(c.reference).toBe(2);
     const raw = [...r.injuryRisks, ...r.efficiency];
     expect(c.alert).toBe(raw.filter((x) => x.level === 'alert').length - 2);
+  });
+});
+
+describe('共有の本文の事前チェック（サーバーの 400 を避ける）・D10', () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 0xff, 0xd9]).toString('base64');
+  it('JPEG の形（SOI で始まり EOI で終わる）だけを通す', () => {
+    expect(looksLikeJpeg(jpeg)).toBe(true);
+    for (let pad = 0; pad < 3; pad++) {
+      const b = Buffer.from([0xff, 0xd8, 0xff, ...Array(pad).fill(7), 0xff, 0xd9]).toString('base64');
+      expect(looksLikeJpeg(b)).toBe(true);
+    }
+    expect(looksLikeJpeg(Buffer.from('\x89PNG....').toString('base64'))).toBe(false);
+    expect(looksLikeJpeg(Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]).toString('base64'))).toBe(false);
+  });
+
+  it('result の文字列の長さ・入れ子の深さ。本物の結果はサーバーの制限（2,000字・12段）に収まる', () => {
+    expect(resultShape({ a: { b: ['x'.repeat(5)] } })).toEqual({ maxString: 5, depth: 3 });
+    const shape = resultShape(result);
+    expect(shape.maxString).toBeLessThanOrEqual(2000);
+    expect(shape.depth).toBeLessThanOrEqual(12);
+  });
+
+  it('JPEG でない静止画・長すぎる文字列の result は送る前に止める。件数は確かめ待ちを reference に数える', () => {
+    const rec = record();
+    expect(() => buildShareRequest(rec, { memberId: 'm', stills: [{ t: 0, jpegBase64: 'iVBORw0KGgo=' }] })).toThrow(ShareValidationError);
+    const long = record({ result: { ...result, engineVersion: 'x'.repeat(2001) } });
+    expect(() => buildShareRequest(long, { memberId: 'm', stills: [] })).toThrow(ShareValidationError);
+    const body = buildShareRequest(rec, { memberId: 'm', stills: [{ t: 0, jpegBase64: jpeg }] });
+    expect((body.result.overall.counts as Record<string, number>).reference).toBeTypeOf('number');
+  });
+
+  it('D10：18歳未満の本人（user.minor）の自分の解析はジュニア扱い', () => {
+    expect(isJuniorSubject({ kind: 'self' }, 'member')).toBe(false);
+    expect(isJuniorSubject({ kind: 'self' }, 'member', true)).toBe(true);
+    expect(isJuniorSubject(undefined, 'member', true)).toBe(true);
   });
 });

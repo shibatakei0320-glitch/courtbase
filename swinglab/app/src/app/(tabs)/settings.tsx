@@ -7,7 +7,7 @@ import { Linking, Text, View } from 'react-native';
 import { defaultRules } from '@/analysis/defaultRules';
 import { confirmAsync, notify } from '@/components/confirm';
 import { Body, Button, Card, H2, Meta, NavRow, Notice, Screen, ToggleRow } from '@/components/ui';
-import { common, consent, fmt, s16 } from '@/copy/ja';
+import { common, consent, fmt, juniorSelf, s16 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { apiErrorText } from '@/lib/apiErrors';
 import { formatBytes, formatDateTime } from '@/lib/format';
@@ -95,7 +95,7 @@ export default function Settings() {
   const deleteAll = async () => {
     if (!(await confirmAsync(s16.data.deleteAll, s16.data.deleteAllConfirm, common.delete, true))) return;
     setBusy('all');
-    if (token) await deleteServer();
+    if (token && !app.readOnly) await deleteServer();
     await deleteAllLocal();
     app.bumpData();
     setSummary(await storageSummary());
@@ -138,7 +138,9 @@ export default function Settings() {
         {role === 'member' && me ? (
           <>
             {consentError ? <Notice tone="warn">{missing.consent.loadFailed}</Notice> : null}
-            {self ? (
+            {app.readOnly ? (
+              <Notice>{juniorSelf.consent}</Notice>
+            ) : self ? (
               <>
                 <ToggleRow
                   label={s16.consent.receiveFromCoach}
@@ -213,9 +215,17 @@ export default function Settings() {
         <H2>{s16.data.heading}</H2>
         <Body>{fmt(s16.data.localSummary, { count: summary.count, size: formatBytes(summary.bytes) })}</Body>
         <Meta>{s16.data.retention}</Meta>
+        {app.readOnly ? <Meta>{juniorSelf.deleteLocal}</Meta> : null}
         <Button kind="secondary" title={s16.data.deleteLocal} onPress={deleteLocal} />
-        {token ? <Button kind="secondary" title={s16.data.deleteShared} onPress={deleteShared} busy={busy === 'shared'} /> : null}
-        <Button kind="danger" title={s16.data.deleteAll} onPress={deleteAll} busy={busy === 'all'} />
+        {app.readOnly ? (
+          // 18歳未満の本人：サーバーのデータ削除は保護者のアカウントから（サーバーも 403 junior_read_only）
+          <Notice>{juniorSelf.deleteShared}</Notice>
+        ) : (
+          <>
+            {token ? <Button kind="secondary" title={s16.data.deleteShared} onPress={deleteShared} busy={busy === 'shared'} /> : null}
+            <Button kind="danger" title={s16.data.deleteAll} onPress={deleteAll} busy={busy === 'all'} />
+          </>
+        )}
         <Meta>{s16.data.withdrawNote}</Meta>
       </Card>
 

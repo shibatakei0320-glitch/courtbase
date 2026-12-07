@@ -39,7 +39,17 @@ const pendingVerification = {
   reference: pendingVerificationCopy.reference,
 } as const;
 
+/**
+ * 【仮置き・ライティング部へ】担当クラスのないスタッフ（/me の user.canCoach: false、403 not_coach）。
+ * 送付・コメント・書き込みのボタンの代わりに出す。ja.ts に正式な文言が入ったら置き換える。
+ */
+const notCoach = {
+  share: '担当クラスがないため、会員への送付はできません。担当クラスが付くと送れるようになります。',
+  comment: '担当クラスがないため、この会員へのコメント・書き込みはできません。',
+} as const;
+
 export const missing = {
+  notCoach,
   pendingVerification,
   s04: {
     fpsHeading: s04.fpsHeading,

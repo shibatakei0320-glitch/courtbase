@@ -11,15 +11,16 @@ import { Body, Button, Card, Loading, Meta, NavRow, Notice, Screen, styles as ui
 import { bodyRegionLabel, common, confidenceDescription, disclaimers, fmt, lowConfidence, s07 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { formatClock } from '@/lib/format';
-import { categoryCounts, confidenceTier, manyUnknown, priorityItems, showAllClear, sumCounts } from '@/lib/present';
+import { categoryCounts, confidenceTier, hasPendingVerification, manyUnknown, priorityItems, showAllClear, sumCounts } from '@/lib/present';
 import { useApp } from '@/state/app';
+import { WriteBlockedNote } from '@/components/writeBlock';
 import { useRecord } from '@/state/useRecord';
 import { colors, radius, spacing, typography, verdict } from '@/theme';
 
 export default function Summary() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { record, loading } = useRecord(id);
-  const { role } = useApp();
+  const { role, writeBlock } = useApp();
   const [thumbW, setThumbW] = useState(0);
 
   if (loading) return <Loading />;
@@ -53,11 +54,15 @@ export default function Summary() {
         footer={
           <>
             <Button kind="secondary" title={s07.buttons.viewer} icon={<Icon name="film" color={colors.primary} />} onPress={() => goViewer()} />
-            <Button
-              title={role === 'staff' ? s07.buttons.shareCoach : s07.buttons.share}
-              icon={<Icon name="share" color={colors.inkInverse} />}
-              onPress={() => router.push({ pathname: '/result/[id]/share', params: { id } })}
-            />
+            {writeBlock ? (
+              <WriteBlockedNote block={writeBlock} action="share" />
+            ) : (
+              <Button
+                title={role === 'staff' ? s07.buttons.shareCoach : s07.buttons.share}
+                icon={<Icon name="share" color={colors.inkInverse} />}
+                onPress={() => router.push({ pathname: '/result/[id]/share', params: { id } })}
+              />
+            )}
           </>
         }
       >
@@ -83,8 +88,12 @@ export default function Summary() {
           <CountCard category="efficiency" counts={counts.efficiency} onPress={() => router.push({ pathname: '/result/[id]/efficiency', params: { id } })} />
         </View>
         {counts.injury.reference + counts.efficiency.reference > 0 ? (
-          <Meta>{fmt(s07.referenceCount, { count: counts.injury.reference + counts.efficiency.reference })}</Meta>
+          <>
+            <Meta>{fmt(s07.referenceCount, { count: counts.injury.reference + counts.efficiency.reference })}</Meta>
+            <Meta>{s07.referenceHelp}</Meta>
+          </>
         ) : null}
+        {hasPendingVerification(result) ? <Meta>{s07.pendingNote}</Meta> : null}
         {showAllClear(sumCounts(counts.injury, counts.efficiency), tier) ? (
           <Card>
             <Body>{fmt(s07.allClear, { unknown: unknownTotal })}</Body>

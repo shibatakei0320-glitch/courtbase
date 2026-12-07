@@ -8,8 +8,8 @@
  */
 (function () {
   'use strict';
-  var LOCAL = /^(file|blob|data|about):/i;
-  var blocked = (window.__swinglabBlocked = window.__swinglabBlocked || []);
+  const LOCAL = /^(file|blob|data|about):/i;
+  const blocked = (window.__swinglabBlocked = window.__swinglabBlocked || []);
 
   function abs(u) {
     try {
@@ -27,7 +27,7 @@
   }
 
   if (typeof window.fetch === 'function') {
-    var origFetch = window.fetch.bind(window);
+    const origFetch = window.fetch.bind(window);
     window.fetch = function (input, init) {
       if (!isLocal(input)) {
         note('fetch', input);
@@ -38,7 +38,7 @@
   }
 
   if (typeof XMLHttpRequest === 'function') {
-    var origOpen = XMLHttpRequest.prototype.open;
+    const origOpen = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function (method, url) {
       if (!isLocal(url)) {
         note('xhr', url);

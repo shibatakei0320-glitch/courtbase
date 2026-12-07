@@ -15,6 +15,8 @@ export type ApiUser = {
   minor?: boolean;
   /** 会員：閲覧のみ（子ども本人の LINE。共有・コメント・取り消し・データ削除・同意の変更は 403 junior_read_only） */
   readOnly?: boolean;
+  /** スタッフ：会員への送付・コメントができるか（false のとき送付・コメントは 403 not_coach） */
+  canCoach?: boolean;
 };
 export type ApiPerson = { id: string; name: string };
 
@@ -156,6 +158,7 @@ export type ApiErrorCode =
   | 'invalid_pkce'
   | 'invalid_state'
   | 'junior_read_only'
+  | 'not_coach'
   | 'too_large'
   | 'network'
   | 'not_configured'

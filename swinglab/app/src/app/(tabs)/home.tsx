@@ -4,8 +4,8 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { AnalysisRow } from '@/components/analysisList';
-import { Body, Button, Card, Chip, H2, Meta, Screen, styles as ui } from '@/components/ui';
-import { fmt, common, s02 } from '@/copy/ja';
+import { Body, Button, Card, Chip, H2, Meta, Notice, Screen, styles as ui } from '@/components/ui';
+import { fmt, common, juniorSelf, s02 } from '@/copy/ja';
 import { listForProfile, subjectKey } from '@/lib/compare';
 import { flushOutbox } from '@/state/outbox';
 import { useApp } from '@/state/app';
@@ -46,6 +46,7 @@ export default function Home() {
     <Screen
       footer={<Button title={s02.newAnalysis} onPress={() => router.push(app.settings.guideSeen ? '/new/import' : '/guide')} />}
     >
+      {app.readOnly ? <Notice>{juniorSelf.viewOnly}</Notice> : null}
       {isGuardian ? (
         <View style={{ gap: 6 }}>
           <Meta>{s02.profileSwitch}</Meta>

@@ -18,6 +18,7 @@ import { formatSec } from '@/lib/format';
 import { confidenceTier } from '@/lib/present';
 import { buildShareRequest, MAX_NOTE, MAX_STILLS, stillCandidates } from '@/lib/share';
 import { useApp } from '@/state/app';
+import { WriteBlockedNote } from '@/components/writeBlock';
 import { makeStills } from '@/state/stills';
 import { useRecord } from '@/state/useRecord';
 import { addShareToRecord, newId, pushOutbox } from '@/storage/analyses';
@@ -86,6 +87,18 @@ export default function Share() {
   if (loading || !record) return <Loading />;
   const preparing = includeStills && stills === null;
   const title = role === 'staff' ? s13.titleCoach : s13.titleMember;
+
+  // 18歳未満の本人・担当クラスのないスタッフは共有できない（サーバーも 403）
+  if (token && app.writeBlock) {
+    return (
+      <>
+        <Stack.Screen options={{ title }} />
+        <Screen>
+          <WriteBlockedNote block={app.writeBlock} action="share" />
+        </Screen>
+      </>
+    );
+  }
 
   if (!token) {
     return (
@@ -162,8 +175,11 @@ export default function Share() {
         }
         return;
       }
-      if (e instanceof ApiError && e.code === 'invalid_coach') setError(s13.errors.coachInactive);
-      else setError(apiErrorText(e));
+      if (e instanceof ApiError && e.code === 'invalid_coach') {
+        // 送り先のコーチが範囲外になった（担当の変更など）：/me を読み直して、選び直してもらう
+        setError(s13.errors.coachInactive);
+        void app.refreshMe();
+      } else setError(apiErrorText(e)); // 403 not_coach・junior_read_only はサーバーの message をそのまま
     } finally {
       setBusy(false);
     }

@@ -89,6 +89,11 @@ export function metaCounts(result: Pick<AnalysisResult, 'injuryRisks' | 'efficie
   return c;
 }
 
+/** 確かめ待ちのルール（サーブの腰の2ルール）が結果に入っているか（S07 の pendingNote） */
+export function hasPendingVerification(result: Pick<AnalysisResult, 'injuryRisks' | 'efficiency'>): boolean {
+  return allJudgements(result).some((j) => isPendingVerification(j) && !(j.level === 'unknown' && j.reason));
+}
+
 export function sumCounts(a: Counts, b: Counts): Counts {
   return {
     alert: a.alert + b.alert,
@@ -342,8 +347,12 @@ export function verifiedReferences(rules: Pick<RulesFile, 'references'>, ids: st
     .filter((r): r is Reference => !!r && r.verified === true);
 }
 
-/** ジュニアか（保護者の子ども、またはコーチが選んだジュニア会員。ログインなしは年齢が分からないので出す側に倒す） */
-export function isJuniorSubject(subject: Subject | undefined, role: 'guest' | 'member' | 'staff'): boolean {
+/**
+ * ジュニアか（保護者の子ども、またはコーチが選んだジュニア会員。ログインなしは年齢が分からないので出す側に倒す）。
+ * isMinor：ログインした本人が18歳未満（/me の user.minor）。本人の解析（self）でもジュニアとして扱う（qa D10）。
+ */
+export function isJuniorSubject(subject: Subject | undefined, role: 'guest' | 'member' | 'staff', isMinor = false): boolean {
+  if (isMinor && role === 'member' && (!subject || subject.kind === 'self')) return true;
   if (!subject) return role === 'guest';
   if (subject.kind === 'child') return true;
   if (subject.kind === 'member') return subject.junior !== false;

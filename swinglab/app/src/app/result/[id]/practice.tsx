@@ -10,13 +10,14 @@ import { common, fmt, rules as ruleCopy, s07, s11 } from '@/copy/ja';
 import { formatClock } from '@/lib/format';
 import { confidenceTier, displayLevel, isJuniorSubject, judgementText, juniorNoteFor, priorityItems, ruleTitle } from '@/lib/present';
 import { useApp } from '@/state/app';
+import { WriteBlockedNote } from '@/components/writeBlock';
 import { useRecord } from '@/state/useRecord';
 import { colors, radius, spacing, typography } from '@/theme';
 
 export default function Practice() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { record, loading } = useRecord(id);
-  const { role, api, token } = useApp();
+  const { role, api, token, writeBlock, isMinor } = useApp();
   const [coachComments, setCoachComments] = useState<ShareComment[]>([]);
   const shareId = record?.shares.find((s) => !s.revoked)?.id;
 
@@ -36,17 +37,21 @@ export default function Practice() {
   const { result } = record;
   const tier = confidenceTier(result);
   const items = priorityItems(result);
-  const junior = isJuniorSubject(record.subject, role);
+  const junior = isJuniorSubject(record.subject, role, isMinor);
 
   return (
     <>
       <Stack.Screen options={{ title: s11.title }} />
       <Screen
         footer={
-          <Button
-            title={role === 'staff' ? s07.buttons.shareCoach : s11.withCoach}
-            onPress={() => router.push({ pathname: '/result/[id]/share', params: { id } })}
-          />
+          writeBlock ? (
+            <WriteBlockedNote block={writeBlock} action="share" />
+          ) : (
+            <Button
+              title={role === 'staff' ? s07.buttons.shareCoach : s11.withCoach}
+              onPress={() => router.push({ pathname: '/result/[id]/share', params: { id } })}
+            />
+          )
         }
       >
         <Body>{s11.lead}</Body>
@@ -105,6 +110,7 @@ export default function Practice() {
             ))}
           </Card>
         ) : null}
+        <Meta>{s11.notDiagnosis}</Meta>
       </Screen>
     </>
   );
