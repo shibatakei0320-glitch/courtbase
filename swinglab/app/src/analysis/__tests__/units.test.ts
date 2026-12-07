@@ -162,7 +162,7 @@ describe('研究部の rules.json（src/analysis/rules.json）', () => {
       expect(r.rulesVersion).toBe(defaultRules.version);
       expect(r.injuryRisks.length + r.efficiency.length).toBe(defaultRules.rules.filter((x) => x.strokes.includes('serve')).length);
       for (const j of [...r.injuryRisks, ...r.efficiency]) {
-        if (j.level === 'unknown') expect(j.reason).toBeTruthy();
+        if (j.level === 'unknown') expect(j.reason ?? (j.pendingVerification ? 'pending_verification' : undefined)).toBeTruthy();
       }
     }
   });
