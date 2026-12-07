@@ -21,6 +21,11 @@ import {
   confidenceTier,
   countLevels,
   displayLevel,
+  effectiveLevel,
+  isPendingVerification,
+  judgementText,
+  metaCounts,
+  showAllClear,
   displayOf,
   guideText,
   isJuniorSubject,
@@ -35,6 +40,7 @@ import { frameAtTime, roundTrack, skeletonEdges, thinTrack } from '../track';
 import { defaultTrim, moveTrim, retakeReasons, TRIM_MAX_SEC, TRIM_MIN_SEC, trimValid } from '../trim';
 
 const SIDE = { stroke: 'serve', hand: 'right', view: 'side' } as const;
+const BACK_SERVE = { stroke: 'serve', hand: 'right', view: 'back' } as const;
 const track = idealServe();
 const result = analyzeSwing(track, SIDE, defaultRules);
 const stiff = analyzeSwing(stiffKneeServe(), SIDE, defaultRules);
@@ -88,10 +94,10 @@ const record = (over: Partial<AnalysisRecord> = {}): AnalysisRecord => ({
 
 describe('S07 表示：信頼度・件数・優先3点', () => {
   it('信頼度「低」では要確認・注意を「参考」に弱める', () => {
-    expect(displayLevel('alert', 'low')).toBe('reference');
-    expect(displayLevel('caution', 'low')).toBe('reference');
-    expect(displayLevel('ok', 'low')).toBe('ok');
-    expect(displayLevel('alert', 'high')).toBe('alert');
+    expect(displayLevel(j({ level: 'alert' }), 'low')).toBe('reference');
+    expect(displayLevel(j({ level: 'caution' }), 'low')).toBe('reference');
+    expect(displayLevel(j({ level: 'ok' }), 'low')).toBe('ok');
+    expect(displayLevel(j({ level: 'alert' }), 'high')).toBe('alert');
     const c = countLevels([j({ level: 'alert' }), j({ level: 'caution' }), j({ level: 'unknown' })], 'low');
     expect(c).toMatchObject({ alert: 0, caution: 0, reference: 2, unknown: 1 });
   });
@@ -404,5 +410,59 @@ describe('表示の書式', () => {
     expect(formatClock(2.134)).toBe('0:02.13');
     expect(formatClock(62.5)).toBe('1:02.50');
     expect(formatSec(1.236)).toBe('1.24');
+  });
+});
+
+describe('ゲート3 D1・D3：確かめ待ちのルールと「問題なし」の出し方', () => {
+  const waist = (over: Partial<RuleJudgement>) => j({ ruleId: 'serve_trunk_extension', metric: 'trunk_extension_world_max', ...over });
+
+  it('確かめ待ちのルールの注意・要確認は、信頼度が高くても「参考」', () => {
+    expect(displayLevel(waist({ level: 'alert', pendingVerification: true }), 'high')).toBe('reference');
+    expect(displayLevel(waist({ level: 'caution', pendingVerification: true }), 'medium')).toBe('reference');
+  });
+
+  it('古い結果（pendingVerification なし）の腰の「問題なし」は、ruleId で「測れない（確認中）」にする', () => {
+    const old = waist({ level: 'ok', value: 10 });
+    expect(isPendingVerification(old)).toBe(true);
+    expect(effectiveLevel(old)).toBe('unknown');
+    expect(displayLevel(old, 'high')).toBe('unknown');
+    expect(judgementText(old, SIDE, defaultRules)).toBe(missing.pendingVerification.text);
+    // rules.json で解除された（false）結果は従来どおり
+    expect(displayLevel(waist({ level: 'ok', pendingVerification: false }), 'high')).toBe('ok');
+  });
+
+  it('目安内（unknown・理由なし）は確認中の文、理由があればその理由の文', () => {
+    expect(judgementText(waist({ level: 'unknown', pendingVerification: true }), SIDE, defaultRules)).toBe(missing.pendingVerification.text);
+    expect(judgementText(waist({ level: 'unknown', pendingVerification: true, reason: 'low_confidence' }), SIDE, defaultRules)).toBe(
+      unknownReasonText.low_confidence,
+    );
+  });
+
+  it('参考の文には「参考」の添え書きが付く。優先の3点には入れない', () => {
+    expect(judgementText(waist({ level: 'alert', value: 40, pendingVerification: true }), SIDE, defaultRules)).toContain(
+      missing.pendingVerification.reference,
+    );
+    const r = analyzeSwing(idealServe({ view: 'back' }, { trunkExtensionMax: 40, trunkLateralTiltMax: 50 }), BACK_SERVE, defaultRules);
+    const prio = priorityItems(withConfidence(r, 'high'));
+    expect(prio.some((x) => x.ruleId === 'serve_trunk_extension' || x.ruleId === 'serve_trunk_lateral_tilt')).toBe(false);
+  });
+
+  it('D3：問題なしが0件・信頼度が低・参考があるときは「目立つ傾向は見つかりませんでした」を出さない', () => {
+    const zero = { alert: 0, caution: 0, reference: 0, ok: 0 };
+    expect(showAllClear(zero, 'high')).toBe(false);
+    expect(showAllClear({ ...zero, ok: 3 }, 'high')).toBe(true);
+    expect(showAllClear({ ...zero, ok: 3 }, 'medium')).toBe(true);
+    expect(showAllClear({ ...zero, ok: 3 }, 'low')).toBe(false);
+    expect(showAllClear({ ...zero, ok: 3 }, 'none')).toBe(false);
+    expect(showAllClear({ ...zero, ok: 3, reference: 1 }, 'high')).toBe(false);
+    expect(showAllClear({ ...zero, ok: 3, caution: 1 }, 'high')).toBe(false);
+  });
+
+  it('一覧の件数（metaCounts）は、確かめ待ちの注意・要確認を reference に数える', () => {
+    const r = analyzeSwing(idealServe({ view: 'back' }, { trunkExtensionMax: 40, trunkLateralTiltMax: 50 }), BACK_SERVE, defaultRules);
+    const c = metaCounts(r);
+    expect(c.reference).toBe(2);
+    const raw = [...r.injuryRisks, ...r.efficiency];
+    expect(c.alert).toBe(raw.filter((x) => x.level === 'alert').length - 2);
   });
 });

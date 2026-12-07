@@ -78,6 +78,17 @@ export function showAllClear(counts: Pick<Counts, 'alert' | 'caution' | 'referen
   return counts.alert + counts.caution + counts.reference === 0 && counts.ok > 0;
 }
 
+/** 一覧（AnalysisMeta.counts）用の件数。確かめ待ちの注意・要確認は reference に数える（信頼度の段階は見ない） */
+export function metaCounts(result: Pick<AnalysisResult, 'injuryRisks' | 'efficiency'>) {
+  const c = { alert: 0, caution: 0, ok: 0, unknown: 0, reference: 0 };
+  for (const j of allJudgements(result)) {
+    const level = effectiveLevel(j);
+    if ((level === 'alert' || level === 'caution') && isPendingVerification(j)) c.reference++;
+    else c[level]++;
+  }
+  return c;
+}
+
 export function sumCounts(a: Counts, b: Counts): Counts {
   return {
     alert: a.alert + b.alert,
