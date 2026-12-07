@@ -65,7 +65,7 @@ export default function Practice() {
                 <Text style={[typography.heading, { color: colors.ink, flex: 1 }]}>
                   {i + 1}. {ruleTitle(j.ruleId)}
                 </Text>
-                <VerdictBadge level={displayLevel(j.level, tier)} small />
+                <VerdictBadge level={displayLevel(j, tier)} small />
               </View>
               <Text style={[typography.label, { color: colors.ink2 }]}>{s11.whatHappens}</Text>
               <Body>{judgementText(j, result.conditions, defaultRules)}</Body>

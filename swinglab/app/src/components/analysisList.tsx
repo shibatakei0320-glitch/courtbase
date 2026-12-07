@@ -4,6 +4,7 @@ import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 
 import { common, fmt, s02, strokeLabel, viewLabel } from '@/copy/ja';
 import { daysLeft, formatDateTime } from '@/lib/format';
+import { showAllClear } from '@/lib/present';
 import { deleteAnalysis } from '@/storage/analyses';
 import { COACH_RETENTION_DAYS, type AnalysisMeta } from '@/storage/types';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -45,7 +46,11 @@ export function AnalysisRow({ meta, showDaysLeft, onDeleted }: { meta: AnalysisM
       <View style={ui.wrap}>
         {meta.counts.alert > 0 ? <VerdictBadge level={low ? 'reference' : 'alert'} count={meta.counts.alert} small /> : null}
         {meta.counts.caution > 0 ? <VerdictBadge level={low ? 'reference' : 'caution'} count={meta.counts.caution} small /> : null}
-        {meta.counts.alert + meta.counts.caution === 0 ? <VerdictBadge level="ok" count={meta.counts.ok} small /> : null}
+        {meta.counts.reference ? <VerdictBadge level="reference" count={meta.counts.reference} small /> : null}
+        {/* 問題なしは、信頼度が低以外で、注意・要確認・参考が0件、問題なしが1件以上のときだけ（ゲート3 D3） */}
+        {showAllClear({ ...meta.counts, reference: meta.counts.reference ?? 0 }, meta.confidenceLevel) ? (
+          <VerdictBadge level="ok" count={meta.counts.ok} small />
+        ) : null}
         {meta.shares.some((s) => !s.revoked) ? <Chip label={s02.badgeShared} style={st.tag} /> : null}
         {meta.hasReply ? <Chip label={s02.badgeReplied} style={[st.tag, { borderColor: colors.coach }]} /> : null}
       </View>

@@ -2,6 +2,7 @@
  * 解析結果を画面に出す形に整える（React Native に依存しない純粋な関数。単体テストあり）。
  * 文言はライティング部の ja.ts、判定ルールは研究部の rules.json を読むだけ。
  */
+import { OK_WITHHELD_RULE_IDS } from '../analysis/rules';
 import type {
   AnalysisResult,
   BodyRegion,
@@ -38,8 +39,25 @@ export function confidenceTier(result: Pick<AnalysisResult, 'confidence'>): Conf
   return result.confidence.level;
 }
 
-export function displayLevel(level: Level, tier: ConfidenceTier): DisplayLevel {
-  if (tier === 'low' && (level === 'alert' || level === 'caution')) return 'reference';
+type LevelOf = Pick<RuleJudgement, 'level' | 'ruleId' | 'pendingVerification'>;
+
+/**
+ * 実機での確かめ待ちのルールか（ゲート3 D1）。エンジン 0.2.0 以降は判定に入っている。
+ * それより前に保存・共有された結果（項目が無い）は ruleId で判断する。
+ */
+export function isPendingVerification(j: Pick<RuleJudgement, 'ruleId' | 'pendingVerification'>): boolean {
+  return j.pendingVerification ?? OK_WITHHELD_RULE_IDS.includes(j.ruleId);
+}
+
+/** 画面で使う判定：確かめ待ちのルールは、古い結果の「問題なし」も「測れない（確認中）」として扱う */
+export function effectiveLevel(j: LevelOf): Level {
+  return j.level === 'ok' && isPendingVerification(j) ? 'unknown' : j.level;
+}
+
+/** 画面上の判定。信頼度「低」と、確かめ待ちのルールの要確認・注意は「参考」 */
+export function displayLevel(j: LevelOf, tier: ConfidenceTier): DisplayLevel {
+  const level = effectiveLevel(j);
+  if ((level === 'alert' || level === 'caution') && (tier === 'low' || isPendingVerification(j))) return 'reference';
   return level;
 }
 
@@ -47,8 +65,27 @@ export type Counts = Record<DisplayLevel, number>;
 
 export function countLevels(list: RuleJudgement[], tier: ConfidenceTier): Counts {
   const c: Counts = { alert: 0, caution: 0, ok: 0, unknown: 0, reference: 0 };
-  for (const j of list) c[displayLevel(j.level, tier)]++;
+  for (const j of list) c[displayLevel(j, tier)]++;
   return c;
+}
+
+/**
+ * 「目立つ傾向は見つかりませんでした」を出してよいか（ゲート3 D3、product-spec §6.3）。
+ * 信頼度が低・結果なしのとき、問題なしが1件もないとき、注意・要確認・参考が1件でもあるときは出さない。
+ */
+export function showAllClear(counts: Pick<Counts, 'alert' | 'caution' | 'reference' | 'ok'>, tier: ConfidenceTier): boolean {
+  if (tier === 'low' || tier === 'none') return false;
+  return counts.alert + counts.caution + counts.reference === 0 && counts.ok > 0;
+}
+
+export function sumCounts(a: Counts, b: Counts): Counts {
+  return {
+    alert: a.alert + b.alert,
+    caution: a.caution + b.caution,
+    reference: a.reference + b.reference,
+    ok: a.ok + b.ok,
+    unknown: a.unknown + b.unknown,
+  };
 }
 
 export function categoryCounts(result: AnalysisResult): Record<RuleCategory, Counts> {
@@ -70,7 +107,8 @@ export function priorityItems(result: AnalysisResult, max = 3): RuleJudgement[] 
   if (tier === 'low' || tier === 'none') return [];
   const flagged = allJudgements(result)
     .map((j, i) => ({ j, i }))
-    .filter(({ j }) => j.level === 'alert' || j.level === 'caution')
+    // 確かめ待ち（参考）のルールは優先の3点に入れない（S08 の一覧には「参考」で出る）
+    .filter(({ j }) => (j.level === 'alert' || j.level === 'caution') && !isPendingVerification(j))
     .sort(
       (a, b) =>
         (a.j.level === 'alert' ? 0 : 1) - (b.j.level === 'alert' ? 0 : 1) ||
@@ -95,7 +133,7 @@ export function regionLevels(list: RuleJudgement[], tier: ConfidenceTier): Parti
   const out: Partial<Record<BodyRegion, DisplayLevel>> = {};
   for (const j of list) {
     if (j.bodyRegion === 'whole_chain') continue;
-    const d = displayLevel(j.level, tier);
+    const d = displayLevel(j, tier);
     const cur = out[j.bodyRegion];
     if (cur === undefined || LEVEL_RANK[d] > LEVEL_RANK[cur]) out[j.bodyRegion] = d;
   }
@@ -106,7 +144,7 @@ export function regionLevels(list: RuleJudgement[], tier: ConfidenceTier): Parti
 export function manyUnknown(result: AnalysisResult): boolean {
   const all = allJudgements(result);
   if (!all.length) return false;
-  return all.filter((j) => j.level === 'unknown').length * 2 >= all.length;
+  return all.filter((j) => effectiveLevel(j) === 'unknown').length * 2 >= all.length;
 }
 
 // ───────── 文言 ─────────
@@ -152,19 +190,23 @@ export function guideText(j: Pick<RuleJudgement, 'metric' | 'direction' | 'cauti
 /** 「何が見えたか」：注意・要確認は whatWeSaw、問題なしは okText、測れないは理由 */
 export function judgementText(j: RuleJudgement, cond: Conditions, rules: RulesFile): string {
   const copy = ruleCopy[j.ruleId];
-  if (j.level === 'unknown') return unknownText(j, cond, rules);
+  const level = effectiveLevel(j);
+  if (level === 'unknown') return unknownText(j, cond, rules);
   if (!copy) return '';
-  if (j.level === 'ok') return copy.okText;
+  if (level === 'ok') return copy.okText;
   const v = valueVars(j.metric, j.value);
-  return fmt(copy.whatWeSaw, v ?? {});
+  const text = fmt(copy.whatWeSaw, v ?? {});
+  return isPendingVerification(j) ? `${text}\n${missing.pendingVerification.reference}` : text;
 }
 
 /** 測れない理由の文（理由コード → ja.ts の unknownReasonText。撮影方向は views を差し込む） */
 export function unknownText(
-  j: Pick<RuleJudgement, 'ruleId' | 'reason'>,
+  j: Pick<RuleJudgement, 'ruleId' | 'reason'> & Partial<Pick<RuleJudgement, 'pendingVerification'>>,
   cond: Pick<Conditions, 'view'>,
   rules: Pick<RulesFile, 'rules'>,
 ): string {
+  // 目安内だが確かめ待ちで「問題なし」を出さないとき（理由コードは付かない）
+  if (!j.reason && isPendingVerification(j)) return missing.pendingVerification.text;
   const reason = (j.reason ?? 'missing_landmarks') as UnknownReasonCode;
   if (reason === 'not_implemented' && rules.rules.find((r) => r.id === j.ruleId)?.suspended) return missing.suspended;
   if (reason === 'view_not_supported') {

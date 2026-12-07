@@ -3,7 +3,7 @@
  */
 import type { AnalysisResult, Level, RuleJudgement } from '../analysis/types';
 import { COACH_RETENTION_DAYS, type AnalysisMeta, type Subject } from '../storage/types';
-import { allJudgements, confidenceTier } from './present';
+import { allJudgements, confidenceTier, isPendingVerification } from './present';
 
 export function subjectKey(s: Subject): string {
   if (s.kind === 'self') return 'self';
@@ -66,7 +66,9 @@ export function compareRows(previous: AnalysisResult, current: AnalysisResult): 
       const d = c.value - p.value;
       arrow = Math.abs(d) < tol ? 'flat' : d > 0 ? 'up' : 'down';
     }
-    if (p && c && p.level !== 'unknown' && c.level !== 'unknown') {
+    // 確かめ待ちのルール（ゲート3 D1）は、良くなった・悪くなったを言わない（値の矢印だけ）
+    const pending = (p && isPendingVerification(p)) || (c && isPendingVerification(c));
+    if (p && c && !pending && p.level !== 'unknown' && c.level !== 'unknown') {
       if (SEVERITY[c.level] < SEVERITY[p.level]) change = 'better';
       else if (SEVERITY[c.level] > SEVERITY[p.level]) change = 'worse';
       else if (arrow === 'flat' || arrow == null) change = 'same';

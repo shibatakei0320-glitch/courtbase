@@ -179,7 +179,7 @@ function ViewerBody({
           <View style={{ gap: spacing.xs }}>
             {hereRules.map((j) => (
               <View key={j.ruleId} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <VerdictBadge level={displayLevel(j.level, tier)} small />
+                <VerdictBadge level={displayLevel(j, tier)} small />
                 <Text style={[typography.bodySmall, { color: colors.inkInverse, flex: 1 }]}>{ruleTitle(j.ruleId)}</Text>
               </View>
             ))}

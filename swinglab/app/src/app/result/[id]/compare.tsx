@@ -185,7 +185,7 @@ function CompareTable({ pair }: { pair: [AnalysisRecord, AnalysisRecord] }) {
             <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
               <View style={{ flex: 1, gap: spacing.xs }}>
                 <Meta>{s12.columns.previous}</Meta>
-                {p ? <VerdictBadge level={displayLevel(p.level, tierP)} small /> : <Meta>—</Meta>}
+                {p ? <VerdictBadge level={displayLevel(p, tierP)} small /> : <Meta>—</Meta>}
                 <Text style={[typography.label, { color: colors.ink }]}>{p ? valueText(r.metric, p.value) : '—'}</Text>
               </View>
               <Text style={[typography.value, { color: colors.ink2 }]} accessibilityLabel={s12.columns.change}>
@@ -193,7 +193,7 @@ function CompareTable({ pair }: { pair: [AnalysisRecord, AnalysisRecord] }) {
               </Text>
               <View style={{ flex: 1, gap: spacing.xs }}>
                 <Meta>{s12.columns.current}</Meta>
-                {c ? <VerdictBadge level={displayLevel(c.level, tierC)} small /> : <Meta>—</Meta>}
+                {c ? <VerdictBadge level={displayLevel(c, tierC)} small /> : <Meta>—</Meta>}
                 <Text style={[typography.label, { color: colors.ink }]}>{c ? valueText(r.metric, c.value) : '—'}</Text>
               </View>
             </View>

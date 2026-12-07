@@ -11,7 +11,7 @@ import { Body, Button, Card, Loading, Meta, NavRow, Notice, Screen, styles as ui
 import { bodyRegionLabel, common, confidenceDescription, disclaimers, fmt, lowConfidence, s07 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { formatClock } from '@/lib/format';
-import { categoryCounts, confidenceTier, manyUnknown, priorityItems } from '@/lib/present';
+import { categoryCounts, confidenceTier, manyUnknown, priorityItems, showAllClear, sumCounts } from '@/lib/present';
 import { useApp } from '@/state/app';
 import { useRecord } from '@/state/useRecord';
 import { colors, radius, spacing, typography, verdict } from '@/theme';
@@ -34,7 +34,6 @@ export default function Summary() {
   const tier = confidenceTier(result);
   const counts = categoryCounts(result);
   const prio = priorityItems(result);
-  const flagged = counts.injury.alert + counts.injury.caution + counts.efficiency.alert + counts.efficiency.caution;
   const unknownTotal = counts.injury.unknown + counts.efficiency.unknown;
   const hasAlert = counts.injury.alert + counts.efficiency.alert > 0;
   const goViewer = (frame?: number, extra: Record<string, string> = {}) =>
@@ -83,8 +82,10 @@ export default function Summary() {
           <CountCard category="injury" counts={counts.injury} onPress={() => router.push({ pathname: '/result/[id]/injury', params: { id } })} />
           <CountCard category="efficiency" counts={counts.efficiency} onPress={() => router.push({ pathname: '/result/[id]/efficiency', params: { id } })} />
         </View>
-        {tier === 'low' ? <Meta>{fmt(s07.referenceCount, { count: counts.injury.reference + counts.efficiency.reference })}</Meta> : null}
-        {flagged === 0 && tier !== 'low' ? (
+        {counts.injury.reference + counts.efficiency.reference > 0 ? (
+          <Meta>{fmt(s07.referenceCount, { count: counts.injury.reference + counts.efficiency.reference })}</Meta>
+        ) : null}
+        {showAllClear(sumCounts(counts.injury, counts.efficiency), tier) ? (
           <Card>
             <Body>{fmt(s07.allClear, { unknown: unknownTotal })}</Body>
           </Card>

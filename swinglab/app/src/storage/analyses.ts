@@ -3,7 +3,7 @@
  */
 import type { AnalysisResult } from '../analysis/types';
 import { expiredForCoach } from '../lib/compare';
-import { confidenceTier } from '../lib/present';
+import { confidenceTier, effectiveLevel, isPendingVerification } from '../lib/present';
 import { deleteFileUri, readJson, removeKey, wipeAnalysesStorage, writeJson } from './kv';
 import type { AnalysisMeta, AnalysisRecord, LocalShare, OutboxItem } from './types';
 
@@ -16,8 +16,12 @@ export function newId(): string {
 }
 
 export function countsOf(result: AnalysisResult): AnalysisMeta['counts'] {
-  const c = { alert: 0, caution: 0, ok: 0, unknown: 0 };
-  for (const j of [...result.injuryRisks, ...result.efficiency]) c[j.level]++;
+  const c = { alert: 0, caution: 0, ok: 0, unknown: 0, reference: 0 };
+  for (const j of [...result.injuryRisks, ...result.efficiency]) {
+    const level = effectiveLevel(j);
+    if ((level === 'alert' || level === 'caution') && isPendingVerification(j)) c.reference++;
+    else c[level]++;
+  }
   return c;
 }
 

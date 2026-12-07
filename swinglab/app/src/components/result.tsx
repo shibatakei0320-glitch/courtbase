@@ -27,6 +27,7 @@ import { formatClock, formatMonthDay } from '@/lib/format';
 import {
   displayLevel,
   displayOf,
+  effectiveLevel,
   guideText,
   judgementText,
   juniorNoteFor,
@@ -137,7 +138,7 @@ export function PriorityList({
               <Button kind="link" title={fmt(common.seeSceneAt, { time: formatClock(j.t) })} onPress={() => onScene(j)} />
             ) : null}
           </View>
-          <VerdictBadge level={displayLevel(j.level, tier)} small />
+          <VerdictBadge level={displayLevel(j, tier)} small />
         </View>
       ))}
     </Card>
@@ -226,7 +227,7 @@ export function AppGuideBox({ j }: { j: RuleJudgement }) {
         <Text style={[typography.tag, { color: colors.appGuideInk }]}>{guide.heading}</Text>
       </View>
       <Text style={[typography.bodySmall, { color: colors.ink }]}>{guideText(j)}</Text>
-      {nearThreshold(j) && j.level !== 'unknown' ? <Meta>{guide.nearThreshold}</Meta> : null}
+      {nearThreshold(j) && effectiveLevel(j) !== 'unknown' ? <Meta>{guide.nearThreshold}</Meta> : null}
       <Meta>{guide.provisional}</Meta>
     </View>
   );
@@ -308,7 +309,7 @@ export function RuleCard({
   /** 問題なしの行など、短く出すとき */
   compact?: boolean;
 }) {
-  const level = displayLevel(j.level, tier);
+  const level = displayLevel(j, tier);
   const copy = ruleCopy[j.ruleId];
   const junior = juniorNoteFor(j.ruleId, isJunior);
   const accent = level === 'unknown' ? undefined : level === 'reference' ? verdict.caution.border : verdict[level].color;
@@ -351,7 +352,7 @@ export function RuleCard({
           <Text style={[typography.bodySmall, { color: colors.ink }]}>{junior}</Text>
         </View>
       ) : null}
-      {j.t != null && onScene && j.level !== 'unknown' ? (
+      {j.t != null && onScene && effectiveLevel(j) !== 'unknown' ? (
         <Button kind="link" title={fmt(common.seeSceneAt, { time: formatClock(j.t) })} onPress={() => onScene(j)} />
       ) : null}
       {isCoach && !compact ? <EvidencePanel j={j} rules={rules} /> : null}

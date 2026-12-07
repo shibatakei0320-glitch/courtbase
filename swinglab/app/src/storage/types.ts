@@ -23,7 +23,8 @@ export type AnalysisMeta = {
   /** 'coach' の端末で作ったもの（会員の解析は30日で消す） */
   device: 'member' | 'coach' | 'guest';
   conditions: Conditions;
-  counts: { alert: number; caution: number; ok: number; unknown: number };
+  /** reference：確かめ待ちのルールの注意・要確認（ゲート3 D1、画面では「参考」）。古い一覧には無い */
+  counts: { alert: number; caution: number; ok: number; unknown: number; reference?: number };
   confidenceLevel: 'high' | 'medium' | 'low' | 'none';
   shares: LocalShare[];
   hasReply?: boolean;
