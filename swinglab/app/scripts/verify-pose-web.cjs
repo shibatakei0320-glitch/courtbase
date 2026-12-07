@@ -7,6 +7,11 @@
  *        [--golden expected_pose_landmarks.prototxt]   # 先頭コマを MediaPipe の正解データと比較
  *        [--out track.json]                             # 最後の動画の PoseTrack を保存
  *        [--delegate CPU|GPU]
+ *        [--network-only]                               # 動画なしで「外への通信が0件」だけを確かめる
+ *
+ * 外への通信（ゲート3 D6）：ページの全リクエストを記録し、file: / blob: / data: / about: 以外が1件でもあれば失敗にする。
+ * 最後に推定器を閉じ（MediaPipe はこのとき利用統計を送ろうとする）、さらにページの中から外の宛先へ
+ * fetch / XHR / sendBeacon / 画像 / WebSocket を試して、どれも外へ出ないことを確かめる。
  *
  * Playwright は `require('playwright')` で読み込む（グローバル導入でも可）。
  * --allow-file-access-from-files は react-native-webview の allowFileAccessFromFileURLs と同じ条件。
@@ -17,7 +22,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 function parseArgs(argv) {
-  const out = { videos: [], fps: 30, golden: null, out: null, delegate: undefined };
+  const out = { videos: [], fps: 30, golden: null, out: null, delegate: undefined, networkOnly: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--video') out.videos.push(argv[++i]);
@@ -25,6 +30,7 @@ function parseArgs(argv) {
     else if (a === '--golden') out.golden = argv[++i];
     else if (a === '--out') out.out = argv[++i];
     else if (a === '--delegate') out.delegate = argv[++i];
+    else if (a === '--network-only') out.networkOnly = true;
   }
   return out;
 }
@@ -47,11 +53,20 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const html = path.resolve(__dirname, '..', 'assets', 'pose', 'pose.html');
   if (!fs.existsSync(html)) throw new Error('assets/pose/pose.html がありません。npm run pose:assets を先に実行してください。');
-  if (!args.videos.length) throw new Error('--video を指定してください');
+  if (!args.videos.length && !args.networkOnly) throw new Error('--video（または --network-only）を指定してください');
 
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ args: ['--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  // 外への通信の記録（CSP や net-guard で止まったものは、そもそもリクエストにならない）
+  const external = [];
+  const LOCAL = /^(file|blob|data|about):/i;
+  page.on('request', (req) => {
+    if (!LOCAL.test(req.url())) external.push(`${req.method()} ${req.url()}`);
+  });
+  // 万一外へ出ようとしても、テスト環境から実際には送らない（記録だけは上でとる）
+  await context.route(/^(?!file:|blob:|data:|about:)/i, (route) => route.abort());
   const consoleErrors = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
@@ -120,6 +135,52 @@ async function main() {
   }
 
   if (args.out && lastTrack) fs.writeFileSync(args.out, JSON.stringify(lastTrack));
+
+  // ---- 外への通信が0件か（ゲート3 D6） ----
+  const probe = await page.evaluate(async () => {
+    const r = {};
+    window.SwingLabPose.dispose(); // MediaPipe の利用統計のロガーが flush する
+    await new Promise((res) => setTimeout(res, 300));
+    const target = 'https://odml.pa.googleapis.com/v1/log';
+    try {
+      await fetch(target, { method: 'POST', body: 'x' });
+      r.fetch = 'sent';
+    } catch (e) {
+      r.fetch = 'blocked';
+    }
+    try {
+      const x = new XMLHttpRequest();
+      x.open('POST', target);
+      x.send('x');
+      r.xhr = 'sent';
+    } catch (e) {
+      r.xhr = 'blocked';
+    }
+    r.beacon = navigator.sendBeacon ? (navigator.sendBeacon(target, 'x') ? 'sent' : 'blocked') : 'n/a';
+    try {
+      new WebSocket('wss://example.com/');
+      r.ws = 'sent';
+    } catch (e) {
+      r.ws = 'blocked';
+    }
+    r.img = await new Promise((res) => {
+      const img = new Image();
+      img.onload = () => res('loaded');
+      img.onerror = () => res('blocked');
+      img.src = 'https://www.google.com/favicon.ico';
+      setTimeout(() => res('timeout'), 3000);
+    });
+    r.csp = !!document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    r.guardLog = (window.__swinglabBlocked || []).map((b) => b.kind + ' ' + b.url);
+    return r;
+  });
+  await page.waitForTimeout(500);
+  const probesOk =
+    probe.csp && probe.fetch === 'blocked' && probe.xhr === 'blocked' && probe.beacon !== 'sent' && probe.ws === 'blocked' && probe.img !== 'loaded';
+  console.log(`${probesOk ? '✓' : '✗'} probes: ${JSON.stringify({ ...probe, guardLog: undefined })}`);
+  console.log(`  net-guard が止めた宛先: ${JSON.stringify(probe.guardLog)}`);
+  console.log(`${external.length === 0 ? '✓' : '✗'} 外へのリクエスト: ${external.length} 件${external.length ? ' ' + JSON.stringify(external.slice(0, 5)) : ''}`);
+  if (external.length || !probesOk) ok = false;
   if (consoleErrors.length) console.log('console errors:', consoleErrors.slice(0, 5));
   await browser.close();
   process.exit(ok ? 0 : 1);

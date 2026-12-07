@@ -326,7 +326,16 @@
   window.addEventListener('message', onMessageEvent);
   document.addEventListener('message', onMessageEvent);
 
-  window.SwingLabPose = { init: init, analyze: analyze, handleMessage: handleMessage, cancel: function () { state.cancelRequested = true; } };
+  // 推定器を閉じる（MediaPipe はこのとき利用統計を送ろうとする。net-guard で止まることの検証にも使う）
+  function dispose() {
+    if (state.landmarker) {
+      try { state.landmarker.close(); } catch (e) { log('close failed: ' + errorMessage(e)); }
+    }
+    state.landmarker = null;
+    state.initPromise = null;
+  }
+
+  window.SwingLabPose = { init: init, analyze: analyze, handleMessage: handleMessage, dispose: dispose, cancel: function () { state.cancelRequested = true; } };
   window.onerror = function (message, source, line) {
     post({ type: 'error', stage: 'page', message: String(message) + ' @' + source + ':' + line });
   };

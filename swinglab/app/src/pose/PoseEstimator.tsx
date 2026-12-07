@@ -12,6 +12,7 @@ import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import type { PoseTrack } from '../analysis/types';
+import { isLocalPoseUrl } from './network';
 import { clearStagedVideos, preparePoseRuntime, stageVideo, type PoseRuntime } from './poseAssets';
 import {
   parseFromWeb,
@@ -177,7 +178,15 @@ export function PoseEstimator({ ref, config, onStatus, onProgress, onLog }: Prop
       <TypedWebView
         ref={webRef}
         source={{ uri: runtime.htmlUri }}
+        // 外への通信・移動はすべて止める（ゲート3 D6）。通信はページ側の CSP と net-guard.js で止め、
+        // 移動はここで止める。react-native-webview は originWhitelist に合わない URL を Linking.openURL で
+        // ブラウザ等へ渡してしまうので、whitelist は '*' のままにし、判定は onShouldStartLoadWithRequest で行う
+        // （false を返すと、どこにも渡さずに止まる）。
         originWhitelist={['*']}
+        onShouldStartLoadWithRequest={(req) => isLocalPoseUrl(req.url)}
+        setSupportMultipleWindows={false}
+        javaScriptCanOpenWindowsAutomatically={false}
+        mixedContentMode="never"
         javaScriptEnabled
         allowFileAccess
         allowFileAccessFromFileURLs

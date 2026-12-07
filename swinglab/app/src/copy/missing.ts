@@ -1,6 +1,6 @@
 /**
  * 互換用：開発部の仮置き文言は、ライティング部が ja.ts に正式な文言として取り込んだ（2026-12）。
- * このファイルは ja.ts の値を、以前の missing の形（キー名・型）のまま並べ直すだけ。文言は原則ここに書かない（例外：下の「仮置き」）。
+ * このファイルは ja.ts の値を、以前の missing の形（キー名・型）のまま並べ直すだけ。文言はここに書かない。
  * 新しいコードは ja.ts から直接 import すること。
  */
 import {
@@ -10,6 +10,7 @@ import {
   licenses,
   members,
   metricDisplay,
+  pendingVerification as pendingVerificationCopy,
   s04,
   s06,
   s07,
@@ -26,16 +27,16 @@ import {
 } from './ja';
 
 /**
- * 【仮置き・ライティング部へ】ゲート3 D1（サーブの腰の2ルールは実機で確かめるまで「問題なし」を出さない）。
- * ja.ts に正式な文言（例：unknownReasonText.pending_verification）が入ったら、ここを ja.ts への参照に置き換える。
+ * ゲート3 D1（サーブの腰の2ルールは実機で確かめるまで「問題なし」を出さない）。
+ * ライティング部が ja.ts の pendingVerification に正式化（unknownReasonText.pending_verification でも引ける）。
  */
 const pendingVerification = {
   /** 目安内のとき（S08 の「測れなかった理由」の位置） */
-  text: 'この項目は、撮ったスマホの傾きで値がずれることがあるため、確かめが終わるまで判定を出していません（確認中）。「問題なし」という意味ではありません。',
+  text: pendingVerificationCopy.text,
   /** 一覧・比較表の札 */
-  short: '確認中',
+  short: pendingVerificationCopy.short,
   /** 目安を超えたとき、whatWeSaw の後ろに添える */
-  reference: 'スマホの傾きで値がずれることがあるため、参考として表示しています。',
+  reference: pendingVerificationCopy.reference,
 } as const;
 
 export const missing = {
