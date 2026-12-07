@@ -1,9 +1,12 @@
 /**
  * 端末内の小さな JSON 保存。iOS/Android はアプリの document フォルダ（swinglab-data/）、Web（開発用の確認）は localStorage。
- * 端末のバックアップから外す設定（iOS の isExcludedFromBackup・Android の allowBackup）は未対応（README に記載）。
+ * 端末のバックアップから外す（ゲート3 D5）：iOS はフォルダを作るたびに storage/backup.ts で NSURLIsExcludedFromBackupKey を付ける。
+ * Android は app.json の allowBackup: false と plugins/withNoBackup.js（dataExtractionRules）でアプリ全体を外す。
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
+
+import { excludeFromBackup } from './backup';
 
 const PREFIX = 'swinglab.';
 const isWeb = Platform.OS === 'web';
@@ -11,6 +14,7 @@ const isWeb = Platform.OS === 'web';
 function dataDir(): Directory {
   const d = new Directory(Paths.document, 'swinglab-data');
   if (!d.exists) d.create({ intermediates: true, idempotent: true });
+  excludeFromBackup(d.uri);
   return d;
 }
 
@@ -57,6 +61,7 @@ export function clipsDir(): Directory | null {
   if (isWeb) return null;
   const d = new Directory(Paths.document, 'swinglab-clips');
   if (!d.exists) d.create({ intermediates: true, idempotent: true });
+  excludeFromBackup(d.uri);
   return d;
 }
 

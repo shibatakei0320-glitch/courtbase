@@ -7,6 +7,8 @@
 import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { excludeFromBackup } from '../storage/backup';
+
 /* eslint-disable @typescript-eslint/no-require-imports */
 const POSE_ASSETS: { name: string; module: number }[] = [
   { name: 'pose.html', module: require('../../assets/pose/pose.html') },
@@ -64,6 +66,8 @@ async function doPrepare(): Promise<PoseRuntime> {
     }
     await versionFile.write(versionKey);
   }
+  // 解析中の動画のコピーを置くフォルダなので、バックアップから外す（ゲート3 D5）
+  excludeFromBackup(dir.uri);
   const dirUri = dir.uri.endsWith('/') ? dir.uri : `${dir.uri}/`;
   return { dirUri, htmlUri: `${dirUri}pose.html`, model: manifest.model, tasksVision: manifest.tasksVision };
 }

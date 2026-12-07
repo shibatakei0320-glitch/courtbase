@@ -1,0 +1,9 @@
+{
+  "name": "swinglab-backup",
+  "version": "0.1.0",
+  "description": "SwingLab: exclude app data folders from iCloud / iTunes backup (NSURLIsExcludedFromBackupKey)",
+  "license": "UNLICENSED",
+  "author": "SwingLab",
+  "homepage": "https://example.invalid/swinglab",
+  "private": true
+}

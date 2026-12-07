@@ -64,9 +64,12 @@ type PoseTrack = { fps: number; width: number; height: number; frames: PoseFrame
 
 ## 6. サーバーAPI（courtbase `/api/swinglab/*`、JSON、ゲート2で固定）
 認証はアプリ用のトークン（`Authorization: Bearer <token>`）。トークンは DB に SHA-256 のみ保存（既存のセッションと同じ考え方）。
-- 会員: `GET /api/swinglab/auth/line/start?redirect=swinglab://auth` → 既存の LINE ログイン → `swinglab://auth?code=<一回限り・5分>` → `POST /api/swinglab/auth/exchange {code}` → `{token, user}`
+- 会員: `GET /api/swinglab/auth/line/start?redirect=swinglab://auth&code_challenge=<S256>&code_challenge_method=S256&state=<任意>` → 既存の LINE ログイン → `swinglab://auth?code=<一回限り・5分>&state=<送った state>` → `POST /api/swinglab/auth/exchange {code, codeVerifier}` → `{token, user: {kind, id, name, minor, readOnly}}`
+  PKCE は必須（ゲート3 S1）。challenge なし・S256 以外は 400 `invalid_pkce`。verifier 違いは 400 `invalid_code`（コードは使用済みになる）。
 - コーチ（スタッフ）: `POST /api/swinglab/auth/staff {email, password}` → `{token, user}`（既存の5回失敗ロックを使う）
-- `GET /api/swinglab/me` → `{ user: { kind: "member"|"staff", id, name }, children?: [{id,name}], coaches?: [{id,name}] }`
+- `GET /api/swinglab/me` → `{ user: { kind: "member"|"staff", id, name, minor?, readOnly? }, children?: [{id,name}], coaches?: [{id,name}] }`
+- 18歳未満の本人のトークン（`readOnly: true`、ゲート3 S2/P2）は閲覧のみ：一覧・本体・既読・同意の確認・ログアウトは可。共有の作成・取り消し、コメントの作成・削除、同意の変更、データ削除は 403 `junior_read_only`（保護者のアカウントで行う）。
+- 施設宛て（`coachId` なし）の共有を見られるのは、担当クラスを持つスタッフ（コーチ）とオーナーだけ（CEO決定）。管理画面の件数・日時の一覧と管理者の取り消しは従来どおり。
 - `POST /api/swinglab/shares` 本文 `{ memberId, coachId?, stroke, hand, view, recordedAt, result /* 解析結果JSON */, track /* 間引いたPoseTrack */, stills: [{ t, jpegBase64 }] /* 最大6枚・各200KB以下 */, note? }` → `{ id }`
   ※ 動画・音声は受け付けない。会員は自分か家族（保護者→子）の memberId だけ。
 - `GET /api/swinglab/shares?box=inbox|sent|all&status=unread|waiting|all` → 一覧（判定の件数、ストローク、日時、未読）

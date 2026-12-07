@@ -8,9 +8,12 @@
     "scheme": "swinglab",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "jp.k48tennis.swinglab",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "jp.k48tennis.swinglab",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -35,7 +38,12 @@
       ],
       "expo-asset",
       "expo-video",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -43,7 +51,8 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      "./plugins/withNoBackup"
     ],
     "experiments": {
       "typedRoutes": true,
