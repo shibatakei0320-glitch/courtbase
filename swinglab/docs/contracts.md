@@ -67,13 +67,14 @@ type PoseTrack = { fps: number; width: number; height: number; frames: PoseFrame
 - 会員: `GET /api/swinglab/auth/line/start?redirect=swinglab://auth&code_challenge=<S256>&code_challenge_method=S256&state=<任意>` → 既存の LINE ログイン → `swinglab://auth?code=<一回限り・5分>&state=<送った state>` → `POST /api/swinglab/auth/exchange {code, codeVerifier}` → `{token, user: {kind, id, name, minor, readOnly}}`
   PKCE は必須（ゲート3 S1）。challenge なし・S256 以外は 400 `invalid_pkce`。verifier 違いは 400 `invalid_code`（コードは使用済みになる）。
 - コーチ（スタッフ）: `POST /api/swinglab/auth/staff {email, password}` → `{token, user}`（既存の5回失敗ロックを使う）
-- `GET /api/swinglab/me` → `{ user: { kind: "member"|"staff", id, name, minor?, readOnly? /* 会員 */, role?, canCoach? /* スタッフ：送付・コメントができるか */ }, children?: [{id,name}], coaches?: [{id,name}] }`
+- `GET /api/swinglab/me` → `{ user: { kind: "member"|"staff", id, name, minor?, readOnly? /* 会員 */, role?, canCoach? /* スタッフ：送付・コメントができるか */ }, children?: [{id,name}] /* 18歳未満の子だけ */, coaches?: [{id,name}] }`
+- 家族の範囲（CEO決定 S8）：保護者が代わりに共有の作成・同意の変更・取り消し・削除・閲覧をできるのは18歳未満の子だけ。保護者とひも付いていても18歳以上の子は本人の扱い（保護者からは共有作成 403、同意・本体・取り消し・コメントは 404、一覧に出ない、`guardianName` は null、LINE は本人だけ）。
 - 18歳未満の本人のトークン（`readOnly: true`、ゲート3 S2/P2）は閲覧のみ：一覧・本体・既読・同意の確認・ログアウトは可。共有の作成・取り消し、コメントの作成・削除、同意の変更、データ削除は 403 `junior_read_only`（保護者のアカウントで行う）。
 - `/me` の `coaches` と共有の `coachId` は、在籍中のオーナーと有効なクラスの担当コーチだけ（CEO決定 S6。範囲外の `coachId` は 400 `invalid_coach`）。スタッフからの送付（コーチ→会員）とコメントも同じ範囲だけで、範囲外のスタッフは 403 `not_coach`（管理画面の一覧・管理者の取り消しは従来どおり）。
 - 施設宛て（`coachId` なし）の共有を見られるのは、担当クラスを持つスタッフ（コーチ）とオーナーだけ（CEO決定）。管理画面の件数・日時の一覧と管理者の取り消しは従来どおり。
 - `POST /api/swinglab/shares` 本文 `{ memberId, coachId?, stroke, hand, view, recordedAt, result /* 解析結果JSON */, track /* 間引いたPoseTrack */, stills: [{ t, jpegBase64 }] /* 最大6枚・各200KB以下 */, note? }` → `{ id }`
-  ※ 動画・音声は受け付けない。会員は自分か家族（保護者→子）の memberId だけ。
-- `GET /api/swinglab/shares?box=inbox|sent|all&status=unread|waiting|all` → 一覧（判定の件数、ストローク、日時、未読）
+  ※ 動画・音声は受け付けない。会員は自分か18歳未満の子（保護者→子）の memberId だけ。
+- `GET /api/swinglab/shares?box=inbox|sent|all&status=unread|waiting|all` → 一覧（判定の件数 `counts: {alert, caution, reference}`、ストローク、日時、未読）。件数はサーバーが `result.injuryRisks`/`efficiency` から数え直し、確かめ待ちのルールの注意・要確認は `reference`（古い結果は ruleId で判断：D12）。本体の `counts` も同じ
 - `GET /api/swinglab/shares/:id` → 本体＋コメント＋書き込み
 - `POST /api/swinglab/shares/:id/comments { body, t?, drawing? /* {color:"magenta"|"cyan"|"lime", strokes:[[x,y]...] 正規化座標} */ }`
 - `POST /api/swinglab/shares/:id/read`

@@ -64,10 +64,10 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
   "children": [{ "id": "cmx…", "name": "鈴木 美咲" }],
   "coaches": [{ "id": "cmx…", "name": "山田 コーチ", "inCharge": true }] }
 ```
-`coaches` は在籍中のオーナーと、有効なクラスの担当コーチだけ（CEO決定 S6。事務・担当クラスのない管理者は出ない）。本人・子どもの在籍クラスの担当（`inCharge: true`）が先頭。スタッフは `{ "user": { "kind": "staff", id, name, role, canCoach } }` のみ（`canCoach` はログインの説明を参照）。
+`coaches` は在籍中のオーナーと、有効なクラスの担当コーチだけ（CEO決定 S6。事務・担当クラスのない管理者は出ない）。本人・子どもの在籍クラスの担当（`inCharge: true`）が先頭。`children` は**18歳未満の子だけ**（下の「家族の範囲」）。スタッフは `{ "user": { "kind": "staff", id, name, role, canCoach } }` のみ（`canCoach` はログインの説明を参照）。
 
 `DELETE /api/swinglab/me/data` → 自分の SwingLab のデータをサーバーから全部消す（取り消せない。courtbase の会員の籍は消さない。ログインは残る）
-- 会員（保護者）：自分と子どもの共有（骨格・数値・静止画・書き込み・コメントごと）→ `{ ok, deleted: { shares, comments } }`
+- 会員（保護者）：自分と18歳未満の子どもの共有（骨格・数値・静止画・書き込み・コメントごと）→ `{ ok, deleted: { shares, comments } }`
 - コーチ：自分のコメント・書き込み、通知の登録 → `{ ok, deleted: { comments, pushTokens } }`
 
 ### 18歳未満の本人（CEO決定 S2／P2、仕様4.5：閲覧のみ）
@@ -75,6 +75,12 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 - できる：`GET /me`、`GET /me/consent`、共有の一覧・本体、`POST /shares/:id/read`（既読）、`POST /auth/logout`
 - できない（`403 junior_read_only`）：`POST /shares`、`DELETE /shares/:id`、`POST /shares/:id/comments`、`DELETE /shares/:id/comments/:commentId`、`PUT /me/consent`、`DELETE /me/data`
 - 共有・コメント・取り消し・データ削除は保護者のアカウントから行う。
+
+### 家族の範囲（CEO決定 S8）
+- 保護者が子どもの代わりに共有の作成・同意の確認と変更・取り消し・データ削除・閲覧（一覧・本体・コメント）をできるのは、**18歳未満の子だけ**。
+- 保護者とひも付いていても**18歳以上の子は本人の扱い**：保護者の `/me` の `children` に出ず、その子の `memberId` を指定すると共有作成は `403`、同意・本体・取り消し・コメントは `404`。一覧にも出ない。その子の共有の `guardianName` は `null`、コーチからの LINE は本人の LINE だけに送る（保護者に回さない）。
+- 18歳の判定は同意と同じ（生年月日〔JST〕から。生年月日がなく保護者がひも付いていれば未成年とみなす）。誕生日を過ぎた時点で自動的に切り替わる。それまでに保護者が共有したものは子どもの持ち物として残り、本人のアカウントで見る・取り消す。
+- courtbase 全体の家族機能（欠席連絡・振替予約など、`src/lib/family.ts`）は変えていない。SwingLab だけ `src/lib/swinglab/shares.ts` の `swingFamilyOf` で絞る。
 
 ## 共有
 ### 作る `POST /api/swinglab/shares`
@@ -91,10 +97,11 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 }
 ```
 → `201 { "id": "cmx…" }`
-- 会員：`memberId` は自分か子どもだけ（他人は `403`）。`coachId` は `/me` の `coaches` の範囲だけ（それ以外は `400 invalid_coach`）。`coachId` を省くと**施設宛て**（見られるのは担当クラスを持つスタッフ＝コーチとオーナーだけ。プッシュは在籍クラスの担当コーチへ）。18歳未満の本人のトークンは `403 junior_read_only`。
+- 会員：`memberId` は自分か18歳未満の子どもだけ（他人・18歳以上の子は `403`）。`coachId` は `/me` の `coaches` の範囲だけ（それ以外は `400 invalid_coach`）。`coachId` を省くと**施設宛て**（見られるのは担当クラスを持つスタッフ＝コーチとオーナーだけ。プッシュは在籍クラスの担当コーチへ）。18歳未満の本人のトークンは `403 junior_read_only`。
 - コーチ：`memberId` の会員へ送る（持ち主は会員、作成者＝自分、`coachId`＝自分）。送れるのはオーナーと有効なクラスの担当コーチだけ（CEO決定。範囲外のスタッフは `403 not_coach`）。会員（ジュニアは保護者）の LINE に通知。
 - 検証：本文は決めた項目のみ（`video`・`audio` など他の項目があれば `400`）。`stills` は最大6枚・各200KB・JPEG のみ（EXIF などの APP1/APP13 と COM はサーバーで取り除く。セグメントが読めない想定外の形の JPEG は `400`）。`track` は最大900コマ・33点、各コマに決めた項目のみ。`result` は 512KB まで、中の文字列は1つ2,000字まで・入れ子は12段まで（超えると `400`。base64 の動画・音声・画像を入れさせない）。`note` 500字。本文全体 4MB（上限を超えた時点で読むのをやめる）。
-- `result.overall.counts.alert/caution` と `result.confidence.level` を一覧用に取り出して保存。
+- 一覧用の件数（`alert`・`caution`・`reference`）と `result.confidence.level` を取り出して保存。件数は `result.injuryRisks`・`result.efficiency` の判定から数え直す：`caution`/`alert` のうち確かめ待ちのルール（`pendingVerification: true`、項目が無い古い結果は `ruleId` が `serve_trunk_extension`・`serve_trunk_lateral_tilt`）は `reference`（参考）に数える（ゲート3 D1／D12）。判定の配列が無い結果は `result.overall.counts` の `alert`・`caution`・`reference` をそのまま使う。
+- 既に保存済みの共有も、マイグレーション `20261207090000_swinglab_reference_count` で同じ数え方で数え直した（判定の配列が無いものはそのまま）。
 
 ### 一覧 `GET /api/swinglab/shares?box=inbox|sent|all&status=unread|waiting|all`
 任意：`memberId`、`stroke`、`limit`（1〜100、既定50）、`before`（前ページの `nextBefore`）。並びは最終更新の新しい順。
@@ -106,7 +113,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
     "coach": null, "toFacility": true, "from": "member",
     "stroke": "serve", "hand": "right", "view": "side",
     "recordedAt": "…", "createdAt": "…", "updatedAt": "…",
-    "counts": { "alert": 2, "caution": 1 }, "confidence": "medium",
+    "counts": { "alert": 2, "caution": 1, "reference": 1 }, "confidence": "medium",
     "commentCount": 1, "lastComment": { "excerpt": "ありがとうございます", "at": "…", "by": "member" },
     "unread": true, "waiting": true }],
   "unreadCount": 2, "nextBefore": null }
@@ -117,12 +124,12 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 一覧の項目に加えて `note`、`sharedBy`、`createdBy`、`result`、`track`、`stills: [{ id, t, jpegBase64 }]`、
 `comments: [{ id, author: { kind, id, name, asGuardian? }, mine, deleted, body, t, drawing, createdAt }]`（削除されたコメントは `deleted: true, body: null`）。
 見る権限がなければ `404`。
-見られるのは：会員＝本人と子どもの共有。スタッフ＝自分宛て・自分が送ったもの、施設宛ては**担当クラス（有効なクラスの担当）を持つスタッフとオーナーだけ**（CEO決定。事務・担当クラスのない管理者は `404`。管理画面の「SwingLab共有」一覧の件数・日時の表示と管理者の取り消しは従来どおり）。
+見られるのは：会員＝本人と18歳未満の子どもの共有。スタッフ＝自分宛て・自分が送ったもの、施設宛ては**担当クラス（有効なクラスの担当）を持つスタッフとオーナーだけ**（CEO決定。事務・担当クラスのない管理者は `404`。管理画面の「SwingLab共有」一覧の件数・日時の表示と管理者の取り消しは従来どおり）。
 
 ### 既読 `POST /api/swinglab/shares/:id/read` → `{ ok: true }`（保存期間の起点＝最終更新は動かさない）
 
 ### 取り消し `DELETE /api/swinglab/shares/:id` → `{ ok: true }`
-持ち主の家族（本人・保護者）と管理者（OWNER/ADMIN、操作ログに `swinglab.share.admin_delete`）だけ。コーチは `403`。静止画・コメントも一緒に消える。会員が取り消すと共有先コーチにプッシュ「◯◯さんの共有が取り消されました」。
+持ち主本人・保護者（持ち主が18歳未満のときだけ）と管理者（OWNER/ADMIN、操作ログに `swinglab.share.admin_delete`）だけ。コーチは `403`。静止画・コメントも一緒に消える。会員が取り消すと共有先コーチにプッシュ「◯◯さんの共有が取り消されました」。
 
 ## コメント・書き込み
 `POST /api/swinglab/shares/:id/comments`
@@ -138,7 +145,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 - 18歳未満：生年月日（JST）から判定。生年月日がなく保護者がひも付いていれば未成年とみなす。
 - 記録がないときの既定：受け取りオフ、静止画は成人オン・未成年オフ、保護者の同意なし。
 
-`GET /api/swinglab/me/consent?memberId=<子どものID>`（省略時は自分。家族以外は 404。会員のトークンのみ）
+`GET /api/swinglab/me/consent?memberId=<子どものID>`（省略時は自分。家族以外・18歳以上の子は 404。会員のトークンのみ）
 ```json
 { "consent": { "memberId": "cmx…", "minor": true, "termsVersion": "2026-12", "termsAgreedAt": "…",
   "receiveFromCoach": false, "shareStills": false,
@@ -166,7 +173,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 
 ## 通知
 - `POST /api/swinglab/push-token { "token": "ExponentPushToken[…]" }`（コーチのみ。会員は `403`、会員への通知は LINE）。`DELETE` で同じ本文を送ると解除。
-- コーチのコメント／コーチが送った共有 → 会員（本人の LINE、なければ保護者の LINE）へ `pushLine`。文は `app/src/copy/ja.ts` の `line` と同じ（courtbase 側は `src/lib/swinglab/copy.ts` に写してある）。本人に LINE がなく保護者に届くときは「お子さまの」版。名前・判定・数値・部位・画像は載せない。リンクは `<APP_URL>/swinglab/open?s=<id>`（中身を出さない案内ページ。「アプリで開く」は `swinglab://shares/<id>`。ストアのURLは `SWINGLAB_APP_STORE_URL`／`SWINGLAB_GOOGLE_PLAY_URL`）。
+- コーチのコメント／コーチが送った共有 → 会員（本人の LINE、なければ保護者の LINE。保護者へ回すのは18歳未満の子だけ：S8）へ `pushLine`。文は `app/src/copy/ja.ts` の `line` と同じ（courtbase 側は `src/lib/swinglab/copy.ts` に写してある）。本人に LINE がなく保護者に届くときは「お子さまの」版。名前・判定・数値・部位・画像は載せない。リンクは `<APP_URL>/swinglab/open?s=<id>`（中身を出さない案内ページ。「アプリで開く」は `swinglab://shares/<id>`。ストアのURLは `SWINGLAB_APP_STORE_URL`／`SWINGLAB_GOOGLE_PLAY_URL`）。
   - 同じ共有への10分以内の連投は1通。21時〜8時（JST）は送らず、毎日の cron で送り先ごとに `morningDigest` でまとめて送る。
 - 会員の共有・コメント → コーチへ Expo Push（`https://exp.host/--/api/v2/push/send`）。宛先は選ばれたコーチ（施設宛てなら在籍クラスの担当コーチ）＋そのスレッドでコメントしたコーチ。`DeviceNotRegistered` のトークンは消す。失敗しても API は成功を返す。
 - 操作ログ（`AuditLog`、内容は残さない）：`swinglab.login.*`（`swinglab.login.pkce_failed` を含む）、`swinglab.share.create|delete|admin_delete`、`swinglab.comment.create|delete`、`swinglab.data.delete`、`swinglab.retention.delete`。会員の操作は `staffId` なし・`detail` に `member:<id>`。
