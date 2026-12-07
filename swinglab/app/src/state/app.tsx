@@ -51,6 +51,8 @@ type AppState = {
   writeBlock: WriteBlock;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
+  /** /me の取得：'loading' 取得中（まだ一度も取れていない）、'ok' 取れた、'error' 失敗（オフラインなど） */
+  meStatus: 'loading' | 'ok' | 'error';
   draft: Draft | null;
   setDraft: (d: Draft | null) => void;
   /** 一覧を読み直すきっかけ */
@@ -65,6 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [token, setTokenState] = useState<string | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [meStatus, setMeStatus] = useState<'loading' | 'ok' | 'error'>('loading');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
 
@@ -72,6 +75,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await setToken(null);
     setTokenState(null);
     setMe(null);
+    setMeStatus('loading');
   }, []);
 
   const api = useMemo(
@@ -112,12 +116,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshMe = useCallback(async () => {
     if (!token) return;
+    setMeStatus((s) => (s === 'ok' ? s : 'loading'));
     try {
       const m = await api.me();
       setMe(m);
+      setMeStatus('ok');
       await updateSettings({ me: m, mode: m.user.kind === 'staff' ? 'staff' : 'member' });
     } catch {
       // オフラインなど：最後に取得したものを使う
+      setMeStatus((s) => (s === 'ok' ? s : 'error'));
     }
   }, [api, token, updateSettings]);
 
@@ -155,6 +162,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     signIn,
     signOut,
     refreshMe,
+    meStatus,
     draft,
     setDraft,
     dataVersion,

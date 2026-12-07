@@ -21,14 +21,19 @@ export function canCommentOnFrame(block: WriteBlock): boolean {
 /**
  * 保護者が「子ども」として解析したものを、いまも保護者として扱えるか（CEO 決定 S8）。
  * /me の children は18歳未満の子だけなので、18歳になった子（や、ひも付きが外れた子）は含まれない。
- * 子ども以外の解析は対象外（true）。
+ * - 'linked'：扱える（子ども以外の解析も対象外としてこちら）
+ * - 'not_linked'：children を取得できていて、その子が居ない
+ * - 'pending'：children をまだ取得できていない（/me の読み込み中・失敗）。決めつけず判定を待つ
  */
-export function childStillLinked(
+export type ChildLink = 'linked' | 'not_linked' | 'pending';
+
+export function childLinkStatus(
   subject: { kind: string; memberId?: string } | null | undefined,
   children: { id: string }[] | null | undefined,
-): boolean {
-  if (!subject || subject.kind !== 'child') return true;
-  return (children ?? []).some((c) => c.id === subject.memberId);
+): ChildLink {
+  if (!subject || subject.kind !== 'child') return 'linked';
+  if (!children) return 'pending';
+  return children.some((c) => c.id === subject.memberId) ? 'linked' : 'not_linked';
 }
 
 /** 一覧の絞り込み（人の切り替え）が、いまの候補に無くなったら「すべて」に戻す */

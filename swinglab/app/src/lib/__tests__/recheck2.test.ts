@@ -8,7 +8,7 @@ import { analyzeSwing } from '../../analysis/engine';
 import type { RuleJudgement } from '../../analysis/types';
 import { stiffKneeServe } from '../../analysis/__tests__/fixtures/synth';
 import { attentionMarkers } from '../markers';
-import { canCommentOnFrame, childStillLinked, validProfile, writeBlockOf } from '../permissions';
+import { canCommentOnFrame, childLinkStatus, validProfile, writeBlockOf } from '../permissions';
 import { judgedValueText, judgementText, shareBadgeCounts, shareBadges, valueText } from '../present';
 import { isWipedKey } from '../../storage/wipeKeys';
 import { frameAtTime, resultOnTrack, roundTrack, thinTrack } from '../track';
@@ -186,11 +186,18 @@ describe('サーバーの counts.reference（参考の件数）を優先', () =>
 describe('S8：18歳以上の子は /me の children に出ない', () => {
   it('children に居ない子の解析は、保護者として扱わない（共有を止める）', () => {
     const kids = [{ id: 'c1' }];
-    expect(childStillLinked({ kind: 'child', memberId: 'c1' }, kids)).toBe(true);
-    expect(childStillLinked({ kind: 'child', memberId: 'c2' }, kids)).toBe(false);
-    expect(childStillLinked({ kind: 'child', memberId: 'c1' }, undefined)).toBe(false);
-    expect(childStillLinked({ kind: 'self' }, [])).toBe(true);
-    expect(childStillLinked({ kind: 'member', memberId: 'm1' }, [])).toBe(true);
+    expect(childLinkStatus({ kind: 'child', memberId: 'c1' }, kids)).toBe('linked');
+    expect(childLinkStatus({ kind: 'child', memberId: 'c2' }, kids)).toBe('not_linked');
+    expect(childLinkStatus({ kind: 'child', memberId: 'c2' }, [])).toBe('not_linked');
+    expect(childLinkStatus({ kind: 'self' }, [])).toBe('linked');
+    expect(childLinkStatus({ kind: 'member', memberId: 'm1' }, [])).toBe('linked');
+  });
+  it('children が未取得（/me の読み込み中・失敗）なら決めつけず「判定待ち」', () => {
+    expect(childLinkStatus({ kind: 'child', memberId: 'c1' }, undefined)).toBe('pending');
+    expect(childLinkStatus({ kind: 'child', memberId: 'c1' }, null)).toBe('pending');
+    // 子ども以外の解析は待たない
+    expect(childLinkStatus({ kind: 'self' }, undefined)).toBe('linked');
+    expect(childLinkStatus(undefined, undefined)).toBe('linked');
   });
   it('選んでいた子が候補から消えたら「すべて」に戻す', () => {
     expect(validProfile('child:c2', ['all', 'self', 'child:c1'])).toBe('all');

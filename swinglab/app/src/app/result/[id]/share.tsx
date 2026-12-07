@@ -11,11 +11,11 @@ import { ApiError } from '@/api/client';
 import type { Consent, StillUpload } from '@/api/types';
 import { notify } from '@/components/confirm';
 import { Body, Button, Card, H2, Loading, Meta, Notice, Screen, ToggleRow } from '@/components/ui';
-import { consent as consentCopy, fmt, s13, s16 } from '@/copy/ja';
+import { common, consent as consentCopy, fmt, s13, s16 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { apiErrorText } from '@/lib/apiErrors';
 import { formatSec } from '@/lib/format';
-import { childStillLinked } from '@/lib/permissions';
+import { childLinkStatus } from '@/lib/permissions';
 import { confidenceTier } from '@/lib/present';
 import { buildShareRequest, MAX_NOTE, MAX_STILLS, stillCandidates } from '@/lib/share';
 import { useApp } from '@/state/app';
@@ -112,8 +112,25 @@ export default function Share() {
       </>
     );
   }
-  // 18歳以上になった子（/me の children に出ない）の分は、保護者からは送らない（CEO 決定 S8）
-  if (role === 'member' && !childStillLinked(subject, me?.children)) {
+  // 18歳以上になった子（/me の children に出ない）の分は、保護者からは送らない（CEO 決定 S8）。
+  // children をまだ取れていないときは決めつけない：取得中は読み込み中、失敗なら読み直しの案内（送信ボタンは出さない）
+  const link = role === 'member' ? childLinkStatus(subject, me?.children) : 'linked';
+  if (link === 'pending') {
+    return (
+      <>
+        <Stack.Screen options={{ title }} />
+        {app.meStatus === 'error' ? (
+          <Screen>
+            <Notice tone="warn">{common.networkError}</Notice>
+            <Button kind="secondary" title={common.retry} onPress={() => void app.refreshMe()} />
+          </Screen>
+        ) : (
+          <Loading label={common.loading} />
+        )}
+      </>
+    );
+  }
+  if (link === 'not_linked') {
     return (
       <>
         <Stack.Screen options={{ title }} />
