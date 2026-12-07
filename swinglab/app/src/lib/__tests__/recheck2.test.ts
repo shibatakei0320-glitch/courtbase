@@ -8,7 +8,7 @@ import { analyzeSwing } from '../../analysis/engine';
 import type { RuleJudgement } from '../../analysis/types';
 import { stiffKneeServe } from '../../analysis/__tests__/fixtures/synth';
 import { attentionMarkers } from '../markers';
-import { canCommentOnFrame, writeBlockOf } from '../permissions';
+import { canCommentOnFrame, childStillLinked, validProfile, writeBlockOf } from '../permissions';
 import { judgedValueText, judgementText, shareBadgeCounts, shareBadges, valueText } from '../present';
 import { isWipedKey } from '../../storage/wipeKeys';
 import { frameAtTime, resultOnTrack, roundTrack, thinTrack } from '../track';
@@ -160,5 +160,40 @@ describe('「SwingLabのデータを削除」で消すキー（CEO 決定：共�
       expect(isWipedKey(k)).toBe(true);
     }
     for (const k of ['settings.json', 'settings', 'token', 'recordless.json', 'indexes.json']) expect(isWipedKey(k)).toBe(false);
+  });
+});
+
+describe('サーバーの counts.reference（参考の件数）を優先', () => {
+  const old = {
+    injuryRisks: [
+      j({ ruleId: 'serve_trunk_extension', metric: 'trunk_extension_max', direction: 'above', level: 'caution', value: 40, caution: 35, alert: 50 }),
+    ],
+    efficiency: [],
+  };
+  it('reference を返すサーバーなら、中身や端末の数え直しよりサーバーの件数', () => {
+    const server = { alert: 0, caution: 0, reference: 2 };
+    expect(shareBadgeCounts(server, old)).toEqual({ alert: 0, caution: 0, reference: 2 });
+    expect(shareBadgeCounts(server, null, { alert: 0, caution: 1, reference: 0 })).toEqual({ alert: 0, caution: 0, reference: 2 });
+    expect(shareBadgeCounts({ alert: 0, caution: 0, reference: 0 }, old)).toEqual({ alert: 0, caution: 0, reference: 0 });
+  });
+  it('reference が無い古いサーバー：中身 → 端末の数え直し → サーバーの件数の順', () => {
+    expect(shareBadgeCounts({ alert: 0, caution: 1 }, old)).toEqual({ alert: 0, caution: 0, reference: 1 });
+    expect(shareBadgeCounts({ alert: 0, caution: 1 }, null, { alert: 0, caution: 0, reference: 1 })).toEqual({ alert: 0, caution: 0, reference: 1 });
+    expect(shareBadgeCounts({ alert: 0, caution: 1 })).toEqual({ alert: 0, caution: 1, reference: 0 });
+  });
+});
+
+describe('S8：18歳以上の子は /me の children に出ない', () => {
+  it('children に居ない子の解析は、保護者として扱わない（共有を止める）', () => {
+    const kids = [{ id: 'c1' }];
+    expect(childStillLinked({ kind: 'child', memberId: 'c1' }, kids)).toBe(true);
+    expect(childStillLinked({ kind: 'child', memberId: 'c2' }, kids)).toBe(false);
+    expect(childStillLinked({ kind: 'child', memberId: 'c1' }, undefined)).toBe(false);
+    expect(childStillLinked({ kind: 'self' }, [])).toBe(true);
+    expect(childStillLinked({ kind: 'member', memberId: 'm1' }, [])).toBe(true);
+  });
+  it('選んでいた子が候補から消えたら「すべて」に戻す', () => {
+    expect(validProfile('child:c2', ['all', 'self', 'child:c1'])).toBe('all');
+    expect(validProfile('child:c1', ['all', 'self', 'child:c1'])).toBe('child:c1');
   });
 });

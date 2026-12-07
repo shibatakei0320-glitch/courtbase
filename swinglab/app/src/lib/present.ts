@@ -93,18 +93,24 @@ export function metaCounts(result: Pick<AnalysisResult, 'injuryRisks' | 'efficie
 export type BadgeCounts = { alert: number; caution: number; reference: number };
 
 /**
- * 共有の札の件数（qa D12）。中身（result）があれば画面と同じ数え方（metaCounts）で数え直す。
+ * 共有の札の件数（qa D12）。サーバーが counts.reference を返すときはサーバーの件数をそのまま使う。
+ * そうでない古いサーバーでは、中身（result）があれば画面と同じ数え方（metaCounts）で数え直す。
  * エンジン 0.1.0 の頃に送られた共有は、サーバーの件数（overall.counts）に確かめ待ちの腰の注意が
  * 「注意」として入ったままなので、中身を見られるときはこちらを使う。中身が無ければサーバーの件数。
  */
 export function shareBadgeCounts(
   counts: { alert: number; caution: number; reference?: number },
   result?: Pick<AnalysisResult, 'injuryRisks' | 'efficiency'> | null,
+  fixed?: BadgeCounts | null,
 ): BadgeCounts {
+  // サーバーが reference を返す版は、サーバーが result から数え直している。これを最優先にする
+  if (typeof counts.reference === 'number') return { alert: counts.alert ?? 0, caution: counts.caution ?? 0, reference: counts.reference };
   if (result && Array.isArray(result.injuryRisks) && Array.isArray(result.efficiency)) {
     const c = metaCounts(result);
     return { alert: c.alert, caution: c.caution, reference: c.reference };
   }
+  // 一覧：一度開いた共有の数え直し（端末の share-badges）
+  if (fixed) return fixed;
   return { alert: counts.alert ?? 0, caution: counts.caution ?? 0, reference: counts.reference ?? 0 };
 }
 

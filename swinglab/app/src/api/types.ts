@@ -71,7 +71,8 @@ export type ShareListItem = {
   recordedAt?: string;
   createdAt: string;
   updatedAt?: string;
-  counts: { alert: number; caution: number; ok?: number; unknown?: number };
+  /** reference：確かめ待ちのルールの注意・要確認（参考）の件数。サーバーが result から数え直したもの（無い版もある） */
+  counts: { alert: number; caution: number; reference?: number; ok?: number; unknown?: number };
   confidence?: 'high' | 'medium' | 'low' | null;
   commentCount?: number;
   lastComment?: { excerpt: string; at: string; by: 'member' | 'staff' } | null;

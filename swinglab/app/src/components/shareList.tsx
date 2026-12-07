@@ -150,8 +150,8 @@ function ShareRow({ item, coach, fixed }: { item: ShareListItem; coach: boolean;
           {strokeLabel[item.stroke]}
         </Meta>
         <View style={ui.wrap}>
-          {/* 一度開いた共有は中身から数え直した件数（古いエンジンの腰の注意を「参考」に。qa D12） */}
-          {shareBadges(fixed ?? shareBadgeCounts(item.counts), low).map((b) => (
+          {/* サーバーの reference を優先。返さない版では一度開いた共有の数え直し（qa D12） */}
+          {shareBadges(shareBadgeCounts(item.counts, null, fixed), low).map((b) => (
             <VerdictBadge key={b.level} level={b.level} count={b.count} small />
           ))}
           {item.confidence ? (

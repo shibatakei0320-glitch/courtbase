@@ -17,3 +17,21 @@ export function writeBlockOf(role: Role, user: { readOnly?: boolean; canCoach?: 
 export function canCommentOnFrame(block: WriteBlock): boolean {
   return block == null;
 }
+
+/**
+ * 保護者が「子ども」として解析したものを、いまも保護者として扱えるか（CEO 決定 S8）。
+ * /me の children は18歳未満の子だけなので、18歳になった子（や、ひも付きが外れた子）は含まれない。
+ * 子ども以外の解析は対象外（true）。
+ */
+export function childStillLinked(
+  subject: { kind: string; memberId?: string } | null | undefined,
+  children: { id: string }[] | null | undefined,
+): boolean {
+  if (!subject || subject.kind !== 'child') return true;
+  return (children ?? []).some((c) => c.id === subject.memberId);
+}
+
+/** 一覧の絞り込み（人の切り替え）が、いまの候補に無くなったら「すべて」に戻す */
+export function validProfile(profile: string, keys: string[]): string {
+  return keys.includes(profile) ? profile : 'all';
+}

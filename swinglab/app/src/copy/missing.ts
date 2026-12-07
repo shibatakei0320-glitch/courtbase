@@ -130,4 +130,8 @@ export const missing = {
   auth,
   legal,
   licenses,
+  /** 開発部が仮置き（CEO 決定 S8：18歳以上の子は /me の children に出ない）。ライティング部で正式化をお願いします */
+  childNotLinked: {
+    share: 'この方の分は、保護者のアカウントからは共有できません。18歳以上の方は、ご本人のアカウントで共有してください。',
+  },
 } as const;

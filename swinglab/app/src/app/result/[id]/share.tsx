@@ -15,6 +15,7 @@ import { consent as consentCopy, fmt, s13, s16 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { apiErrorText } from '@/lib/apiErrors';
 import { formatSec } from '@/lib/format';
+import { childStillLinked } from '@/lib/permissions';
 import { confidenceTier } from '@/lib/present';
 import { buildShareRequest, MAX_NOTE, MAX_STILLS, stillCandidates } from '@/lib/share';
 import { useApp } from '@/state/app';
@@ -107,6 +108,17 @@ export default function Share() {
         <Screen>
           <Notice tone="warn">{s13.errors.needLogin}</Notice>
           <Button title={s16.account.login} onPress={() => router.push('/welcome')} />
+        </Screen>
+      </>
+    );
+  }
+  // 18歳以上になった子（/me の children に出ない）の分は、保護者からは送らない（CEO 決定 S8）
+  if (role === 'member' && !childStillLinked(subject, me?.children)) {
+    return (
+      <>
+        <Stack.Screen options={{ title }} />
+        <Screen>
+          <Notice tone="warn">{missing.childNotLinked.share}</Notice>
         </Screen>
       </>
     );

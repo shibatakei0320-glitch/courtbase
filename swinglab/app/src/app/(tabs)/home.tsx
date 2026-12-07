@@ -7,6 +7,7 @@ import { AnalysisRow } from '@/components/analysisList';
 import { Body, Button, Card, Chip, H2, Meta, Notice, Screen, styles as ui } from '@/components/ui';
 import { fmt, common, juniorSelf, s02 } from '@/copy/ja';
 import { listForProfile, subjectKey } from '@/lib/compare';
+import { validProfile } from '@/lib/permissions';
 import { flushOutbox } from '@/state/outbox';
 import { useApp } from '@/state/app';
 import { listAnalyses } from '@/storage/analyses';
@@ -40,7 +41,9 @@ export default function Home() {
     { key: 'self', label: s02.profileSelf },
     ...(me?.children ?? []).map((c) => ({ key: subjectKey({ kind: 'child', memberId: c.id, name: c.name }), label: fmt(common.childSuffix, { name: c.name }) })),
   ];
-  const shown = listForProfile(list, profile);
+  // 18歳になった子は children から外れる（CEO 決定 S8）。選んでいた子が消えたら「すべて」に戻す
+  const current = validProfile(profile, profiles.map((p) => p.key));
+  const shown = listForProfile(list, current);
 
   return (
     <Screen
@@ -52,7 +55,7 @@ export default function Home() {
           <Meta>{s02.profileSwitch}</Meta>
           <View style={ui.wrap}>
             {profiles.map((p) => (
-              <Chip key={p.key} label={p.label} selected={profile === p.key} onPress={() => setProfile(p.key)} />
+              <Chip key={p.key} label={p.label} selected={current === p.key} onPress={() => setProfile(p.key)} />
             ))}
           </View>
         </View>
