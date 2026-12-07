@@ -241,3 +241,175 @@
 - **ライティング部**：W1〜W7（W1 は R1 の後）。
 - **企画部**：P1〜P4。β の検証項目に「スマホを傾けた撮影」「大きく反ったサーブ」を足す。
 - **デザイン部**：今回の範囲では指摘なし（モックは詳しく見ていない）。
+
+---
+
+# 再チェック（第2回）
+
+品質・検証部 / 2026-12-07 / 対象：`1d43041`（第1回の報告）〜 `b068fb0` の修正（rules.json 1.3.0、エンジン 0.2.0、ja.ts・copy.md・product-spec 0.2・evidence.md 12章・server-api.md、courtbase の `src/app/api/swinglab/**`・`src/lib/swinglab/**`・`api/line/{login,callback}`・マイグレーション `20261206150000_swinglab_pkce`）。
+基準：brief.md「CEOの決定（ゲート3・品質チェックへの対応）」まで。品質・検証部は直さない。commit しない。
+
+## R2-0. まとめ
+
+| 分類 | 件数 | 内訳 |
+|---|---|---|
+| 解消 | 26 | D1（画面上。実機確認は残る）・D2〜D6・D10、S1〜S4・S6・S7・S9・S10、R2・R5、W1〜W4・W6・W7、P1〜P3 |
+| 一部解消 | 7 | R1・R4・D8・D9・S5・W5・P4 |
+| 未解消 | 2 | D7・S8 |
+| CEO判断で保留 | 0 | （D1 の「確認中」の解除は、β V1・V4 の結果を見て CEO が判断する。指摘としては解消扱い） |
+
+（合計 35 件＝重大 1・要修正 15・軽微 19。要修正 15 件はすべて解消か一部解消〔R1〕。）
+
+**重大（D1）は、画面上の対応としては解消**：サーブの腰2ルールは、S07・S08・S12（比較）・一覧（S02）・コマ送り・共有（送る result の件数）・スレッドのどこでも「問題なし」にならないことをコードと単体テストで確かめた（R2-2）。ただし根本（ワールド座標の軸と鉛直）は実機で未確認のまま。
+**新たな重大・要修正はなし**。回帰は軽微 4 件（R2-3）。
+
+## R2-1. 実行結果
+
+| コマンド | 場所 | 結果 |
+|---|---|---|
+| `npx tsc --noEmit` | swinglab/app | 成功（エラー 0） |
+| `npm test`（vitest） | swinglab/app | 成功：6 ファイル・159 テスト（前回 109）。`vitest.config.ts` の ESM 警告は前回どおり |
+| `npx expo lint` | swinglab/app | 成功（終了コード 0、指摘なし） |
+| `npx expo export --platform android` | swinglab/app | 成功（hbc 3.7MB）。出力は品質部の一時領域 |
+| `npx expo config --type introspect` | swinglab/app | AndroidManifest に `allowBackup=false`・`fullBackupContent`・`dataExtractionRules` が入る。`ios.bundleIdentifier`・`android.package` とも `jp.k48tennis.swinglab` |
+| `npm run pose:verify-network` | swinglab/app | 成功：推定器の作成・close（利用統計の送信が起きる操作）と、fetch／XHR／sendBeacon／WebSocket／画像の試行がすべて止まり、**外へのリクエスト 0 件**。CSP の違反ログ 3 件（止めた記録）。`assets/pose/pose.html` に残る `odml.pa.googleapis.com` は 2 か所ともコメント（7 行・21 行）。manifest の `telemetryDisabled: true` |
+| `npx tsc --noEmit` | リポジトリ直下 | 成功 |
+| `npm run build` | リポジトリ直下 | 成功（swinglab_qa、21 マイグレーション、PKCE のマイグレーションは適用済みで「No pending」） |
+| `prisma migrate diff`（マイグレーション ↔ schema） | リポジトリ直下 | 差分なし |
+| API の実地確認（`next start` ＋ curl／fetch 47 項目＋LINE コールバック 6 項目） | ローカル | **53 項目すべて仕様どおり**（R2-2） |
+
+API 確認の方法：swinglab_qa の既存の会員（保護者A・子A〔12歳〕・保護者B）とスタッフ（担当クラスあり STAFF・担当なし STAFF・ADMIN〔担当なし〕・OWNER）に、DB へ直接トークンを入れて呼んだ。LINE のコールバックは、検証用 DB の `Setting` に一時的にダミーの LINE チャネルを入れて確かめ、確認後に消した（DB は元の状態）。スクリプトは品質部の一時領域（コミットしない）。
+
+## R2-2. 重点項目の確認
+
+### PKCE（S1）— アプリとサーバーの整合
+- アプリ：`src/api/pkce.ts:50-54` で verifier 32 バイト（43 字）・state 24 バイト（32 字）・challenge＝base64url(SHA-256)。サーバーの形（`src/lib/swinglab/auth.ts:519-520` の `PKCE_VERIFIER` 43〜128 字、`PKCE_CHALLENGE` 43 字、`APP_STATE` 16〜128 字）に合う。
+- `checkRedirect`（`pkce.ts:65-76`）は state 不一致・保持なし・10 分超を捨てる → 攻撃者のコード入りリンクでのログイン（ログイン CSRF）も防げる。`lineLogin.ts:141-170` は同じ code の二重交換を 1 回にまとめ、使ったら verifier を消す。
+- サーバー実地：challenge なし／`plain`／state の形違い／https の戻り先 → 400。違う verifier → 400 で、その後は正しい verifier でも同じコードは使えない（使用済みにする）。challenge のない古いコード → 400。正しい組 → 200（子どもは `minor/readOnly: true`）。
+- LINE 側の結びつけ（S3 を含む）：start → `/api/line/login?app=1` でアプリ用 Cookie に LINE の state が入る → callback の state 違いは `swinglab://auth?error=state&state=<アプリのstate>`。state の入っていない古いアプリ用 Cookie は Web のログインとして扱う。Web の `/api/line/login` は残ったアプリ用 Cookie を消す（`Set-Cookie: sl_app_redirect=; Expires=1970`）。
+- 確認できなかったこと：LINE との実際の往復、iOS／Android でのディープリンクと `openAuthSessionAsync` の戻り。
+
+### 腰2ルールが「問題なし」にならないこと（D1）
+- エンジン：`rules.ts:94-97` `isOkWithheld`（rules.json の `okSuppressed` 優先、無ければ ruleId）、`rules.ts:138` で目安内は `unknown`（理由なし＋`pendingVerification: true`）。キーフレームの色にも使わない（`engine.ts:143`）。
+- 画面：`present.ts:48-62` の `effectiveLevel`／`displayLevel` で、古い（エンジン 0.1.0 の）結果の `ok` も ruleId で「確認中」に置き換え、目安超えは「参考」。経路ごとの確認：
+  - S07 サマリー：`countLevels`→`showAllClear`（`present.ts:76-79`）、`pendingNote` を添える（`result/[id]/index.tsx`）。
+  - S08・S09 のカード・部位マップ・コマ送りの札：`displayLevel(j, tier)`（`components/result.tsx:315`、`viewer.tsx:182`、`regionLevels`）。
+  - 優先の 3 点：確認中は入れない（`present.ts:127`）。
+  - S12 比較：札は `displayLevel`、「良くなった／悪くなった」は言わない（`compare.ts:69-71`）。
+  - 一覧 S02：`metaCounts`（`present.ts:82-90`）で確認中の注意・要確認は `reference` に、問題なしの札は `showAllClear` の条件のときだけ（`analysisList.tsx:49-53`）。
+  - 共有：送る result の `overall.counts` を `metaCounts` に差し替え（`share.ts` `resultForShare`）。サーバー一覧・スレッドの札は alert／caution の件数だけで「問題なし」の札はない。コーチ側のスレッド・コマ送りは同じ `present.ts` を通る。
+  - courtbase の Web 画面（管理画面の共有一覧）には判定の文言はない（件数のみ）。
+- テスト：`worldTrunk.test.ts:160-257`（カメラの roll／pitch を合成に追加。pitch +10° で目安内まで縮む例、0°/5°/10° のどれでも「問題なし」にならない、okSuppressed の解除・誤形式）、`screens.test.ts`。
+- ja.ts：目安内の文は `pendingVerification.text`、目安超えは whatWeSaw の後ろに `reference`。okText（`ja.ts` serve_trunk_*）は「今回の撮影では、…アプリの目安の内側でした」に弱めた（W3、現在は表示されない）。
+
+### WebView の外部通信（D6）
+- 三重：CSP（`pose.template.html` の meta：`default-src 'none'`、`connect-src file: blob: data:`）、`net-guard.js`（fetch／XHR／sendBeacon／WebSocket／EventSource／window.open を止める）、ビルド時に利用統計の URL を `about:blank#…` に置換（`build-pose-assets.mjs:96-103`）。ページ移動は `onShouldStartLoadWithRequest={isLocalPoseUrl}`（`PoseEstimator.tsx:186`）。
+- Chromium（Playwright）での検証は 0 件。**Android System WebView・WKWebView の実機で、プロキシを通した確認は未実施**。
+
+### readOnly／canCoach のボタンと、サーバーの 403 の対応
+| 操作 | アプリの出し分け | サーバー（実地） |
+|---|---|---|
+| 子ども本人：共有 | S07・S08・S09・S11 の共有ボタン → `WriteBlockedNote`、S13 の共有画面も同様（`share.tsx:92`） | 403 `junior_read_only` |
+| 子ども本人：コメント | S15 の入力欄 → 案内文（`thread/[id]/index.tsx:126`） | 403 |
+| 子ども本人：取り消し | `canRevoke` に `!writeBlock`（`:71`）＋案内文（`:196`） | 403 |
+| 子ども本人：同意の変更・サーバーのデータ削除 | 設定で表示のみ・端末内だけ削除（`settings.tsx:98・141・218-220`） | 403／403 |
+| 子ども本人：閲覧・既読・同意の確認・ログアウト | 可 | 200 |
+| 担当クラスのないスタッフ：送付・コメント・書き込み | `writeBlock: 'not_coach'` で案内文、描画ボタンは `isCoach && canCoach`（`thread/[id]/viewer.tsx:136`） | 403 `not_coach`（自分宛ての既存の共有は見られる：200） |
+| 会員の宛先コーチ・`/me` のコーチ一覧 | `/me` の coaches | 担当クラスあり＋オーナーのみ。担当なしを宛先 → 400 `invalid_coach` |
+| 施設宛ての閲覧 | — | 担当コーチ・オーナー 200、担当なし STAFF・ADMIN 404 |
+
+`/me`・staff ログイン・exchange が返す `readOnly`／`canCoach` はアプリの `state/app.tsx` の `writeBlock` に入り、上の各画面に効く。食い違いは見つからなかった（軽微 1 件：R2-3 の D11）。
+
+### ja.ts の膝・腰の文言（論文値と目安値）
+- 膝（serve_low_knee_flexion）：会員向けの whyItMatters から「10°」と「研究で選手を分けた値」を外し、論文の結論（曲げが大きい群で肩の内旋トルクが小さい、著者は膝を曲げることを推奨）だけにした。目安（15°・10°）は「アプリの目安」の枠（`guideText`）だけに出る。コーチ向けの coachNote は「論文の膝の値はアプリの指標と別の量のため比べない」と明記。rules.json の `appThresholdRationale` も「論文の数値は使っていない」に訂正。→ 混同は解消。
+- 腰：「アプリの推定で最大{value}」と推定であることを明記。Campbell 2013 の非利き手側の記述は抄録どおりに直った。Chow・Connolly の論文値はコーチ向けにだけ出し、「アプリ値は体幹全体の傾きで論文の腰部角とは別物」と書いている。
+- Reid 2008（新しく根拠に追加）：「3 種類の脚の使い方を分けたのは膝の伸展範囲・後ろ膝の伸展角速度、肩の力学は同程度」は、LIDA の記録の抄録と一致（Web 検索で再確認）。DOI 10.1249/mss.0b013e31815c6d61。
+- 診断・治療・予防をうたう表現は、新しい文（pendingVerification・juniorSelf・referenceHelp・consent の追記）にも見つからなかった。
+
+## R2-3. 指摘ごとの判定
+
+### 研究・分析部
+| ID | 判定 | 根拠 |
+|---|---|---|
+| R1 | 一部解消 | 説明の訂正は済み（`rules.json` serve_low_knee_flexion の literatureFinding／appThresholdRationale、`evidence.md` 3.1・12.1、`ja.ts` の膝の文）。**原典で群の分け方・膝の角度の定義を確かめることは未了**（全文に届かず）。β前に残る |
+| R2 | 解消 | `rules.json` references に reid2008（DOI つき、`biblioNote` に確認元）。抄録の内容と文が一致 |
+| R4 | 一部解消 | martin2013 2-14、connolly2021 著者 5 名・7 巻、campbell2013 の注記の削除、fleisig2003 を evidence から外した。martin2014sjmss の号・ページは未確定（`biblioNote` に記録） |
+| R5 | 解消 | `evidence.md` 3.3 に「技能の主効果」と「反り p=0.018・左横曲げ p=0.038」は別の検定と記載 |
+
+### 開発部（アプリ）
+| ID | 判定 | 根拠 |
+|---|---|---|
+| D1（重大） | 解消（③④）／実機確認は残る | R2-2 のとおり。①実機での軸の確認・②鉛直の補正は未実施（CEO 決定で β V1 の後に判断） |
+| D2 | 解消 | `engine.ts` `CONFIDENCE_MEDIUM = 0.6`、`confidenceLevelOf` |
+| D3 | 解消 | `present.ts:76-79` `showAllClear`（低・結果なし・問題なし 0 件では出さない）。S07 と一覧の両方で使用 |
+| D4 | 解消 | `app.json` の `ios.bundleIdentifier`・`android.package` |
+| D5 | 解消（実機は未確認） | Android：`allowBackup:false`＋`dataExtractionRules`（cloud-backup・device-transfer）、introspect で確認。iOS：`modules/swinglab-backup` で `swinglab-data/`・`swinglab-clips/` に `isExcludedFromBackup`（`storage/kv.ts`）。iOS のネイティブ部品はビルドしていない |
+| D6 | 解消（実機は未確認） | R2-2 のとおり |
+| D7 | **未解消** | `app/thread/[id]/viewer.tsx:55` は今も `result.phases.impactFrame`（元のコマ番号）を間引き後のトラックに使う。同じ理由で `:62` の注目マーカー（`result.keyFrames` のコマ番号）も間引き後にずれる |
+| D8 | 一部解消（対応不要として受理を提案） | 判定は変わらない。`evidence.md` 11.2 の 5 に既知の限界として記載済み。コード上の変更はない |
+| D9 | 一部解消 | 文言を「以上」「以下」にした（`ja.ts:288-289`）。表示の丸めのずれは残る：例）膝の値 15.4° は「15°」と表示されるが、目安の文「15°以下で『注意』」に対して判定は「問題なし」。表示値で判定するか、文に「表示は四捨五入」と添えるか |
+| D10 | 解消 | `present.ts` `isJuniorSubject(..., isMinor)`、S08・S09・S11 で `/me` の `minor` を渡す |
+
+### 開発部（サーバー）
+| ID | 判定 | 根拠 |
+|---|---|---|
+| S1 | 解消 | R2-2 のとおり（PKCE 必須・S256 のみ、verifier 違いでコードを使用済みに、LINE の state と結びつけ） |
+| S2 | 解消 | `consent.ts` `assertCanWrite`。実地で共有・コメント・取り消し・同意・データ削除が 403、閲覧系は 200 |
+| S3 | 解消 | Web の `/api/line/login` で残ったアプリ用 Cookie を消す。callback は LINE の state と結びついた Cookie だけをアプリ用として使う（実地確認） |
+| S4 | 解消 | `schema.ts` `stripJpegMetadata` が想定外の形で null → 400。COM も除去。実地で EXIF が DB に残らないこと、形の崩れた JPEG が 400 |
+| S5 | 一部解消 | 文字列 2,000 字・入れ子 12 段の上限（実地で 400）。キーの形は自由のままなので、2,000 字に分ければ 512KB までは任意のデータを入れられる。実害は小さい |
+| S6 | 解消 | `/me` の coaches と会員の宛先が `swingCoachWhere`（オーナー＋有効なクラスの担当）。実地確認 |
+| S7 | 解消（サーバー） | `canSeeFacilityShares`（担当コーチ・オーナー）。仕様の記述は P4 |
+| S8 | **未解消** | 「保護者とひも付いた成人の子は、保護者が同意を変えられ共有も見られる」点の扱いが、コード・文書とも変わっていない（`server-api.md:138` は前半の「生年月日がなく保護者がいれば未成年」だけ）。運用で補うならその旨を書く |
+| S9 | 解消 | 仕様 `product-spec.md:503` を実装（DB 保存・EXIF 除去）に合わせた |
+| S10 | 解消 | `auth/logout` は 4KB まで（超えても本文を無視してログアウト。実地で 200→以後 401） |
+
+### ライティング部
+| ID | 判定 | 根拠 |
+|---|---|---|
+| W1 | 解消 | 上記「ja.ts の膝・腰の文言」 |
+| W2 | 解消 | `ja.ts` viewDescription：正面は「サーブの肘・腕の高さなど一部」、順番・受け渡し・腕打ち・膝は測れない。rules.json の views と一致（正面で測れるのはサーブの肘の下がり・肩の外転と、確認中の腰2ルール） |
+| W3 | 解消 | 腰2ルールの okText を「今回の撮影では、…アプリの目安の内側でした」に |
+| W4 | 解消 | `ja.ts` s03.checklist の `level`（理由の一言つき） |
+| W5 | 一部解消 | 腕打ち 0.55／0.70・各ルールの表示例は rules.json と一致。**`copy.md:97-98` の `guide.below/above` の説明と `:23` の例が「未満」「を超えると」のまま**（ja.ts は「以下」「以上」） |
+| W6 | 解消 | S15（`thread/[id]/index.tsx:181`）・S11（`practice.tsx:113`）に `disclaimers.summary` |
+| W7 | 解消 | coachNote を「無理に続けず医療機関…」に |
+
+### 企画部
+| ID | 判定 | 根拠 |
+|---|---|---|
+| P1 | 解消 | `product-spec.md:207-218` |
+| P2 | 解消 | §4.5 の表で子ども本人は「×（閲覧のみ）」、`:196`・`:379` に画面の扱い |
+| P3 | 解消 | §6.1 の表（`:530`）で「低」は「問題なし」を出さない、§6.3 と一致 |
+| P4 | 一部解消 | 静止画の DB 保存は反映（`:503`）。**施設宛ての範囲が CEO 決定（担当クラスのあるスタッフ＋オーナー）に未更新**：`product-spec.md:456`「在籍中のコーチが見られ…事務・管理者まで含めるかは CEO 確認事項」、`:696`（§10 の確認事項が残っている）。§4.5 の表（`:481-484`）の「会員に送る：共有先でないスタッフ ○・管理者 ○」も、CEO 決定（送付・コメントは担当クラスのあるスタッフ＋オーナーだけ）と食い違う |
+
+### 修正で新たに見つかったもの（すべて軽微）
+- **D11（開発部）**：子ども本人・担当なしスタッフにも、コーチ側コマ送りの「この場面にコメント」ボタン（`thread/[id]/viewer.tsx:133`）が出る。押すと S15 に移り案内文が出るだけなので実害はないが、ボタン自体を出さないほうがよい。`lineLogin.ts` の `cancelLineLogin` はどこからも呼ばれていない（ログインを途中でやめたときの verifier は 10 分で無効になるので実害なし）。
+- **D12（開発部）**：エンジン 0.1.0 の頃にサーバーへ送られた共有は、`overall.counts.caution` に腰2ルールの注意が入ったまま。サーバーの一覧・スレッドの札では「参考」でなく「注意」と出る（スレッドの本文は `present.ts` を通るので「参考」）。「問題なし」に誤る側ではない。β前のデータなら削除で足りる。
+- **W8（ライティング部）**：膝の 2 ルールの okText が強すぎる：`ja.ts:342`「前の膝をしっかり曲げて、脚から力を使えていました」、`:374`「曲げた膝をしっかり伸ばして…」。R1 の結論で、目安（15°）は「ほとんど曲げていない場合だけを拾う」低い値になったため、16° でも「しっかり曲げて」と出る。W3 と同じく「今回の撮影では、アプリの目安の内側でした」程度に弱めることをすすめる。
+- **W9（ライティング部）**：担当クラスのないスタッフ向けの文言が仮置きのまま（`copy/missing.ts:43-50` `notCoach`）。ja.ts に正式化する。
+
+## R2-4. 公開前（β前）に必ず残る課題
+
+| # | 課題 | 担当 | 関係する指摘 |
+|---|---|---|---|
+| 1 | **実機での姿勢推定**（iOS・Android）と、**ワールド座標の軸の向き・鉛直**（同じ人をスマホ水平／±10° で撮る：仕様 V1）。結果で腰2ルールの「確認中」を解除するか CEO が判断 | 開発部・研究部・CEO | D1 |
+| 2 | **鉛直の補正**（構えの静止立位や地面の線から推定）を入れるかの判断 | 開発部・研究部 | D1② |
+| 3 | 実動画（コーチのラベル付き）で全目安値を検証：大きく反ったサーブ（V4）、膝の曲げが浅いサーブを膝のルールが拾えるか、傾けた撮影 | 企画部・研究部（β） | D1・R1・6章 |
+| 4 | **実機 WebView での外部通信 0 件**（Android System WebView・WKWebView を、プロキシを通して確認）。ストアのプライバシー申告（App Store・Google Play）と規約の「解析は端末内」との整合 | 開発部・CEO | D6 |
+| 5 | 実機でのバックアップ除外（Android の adb backup／端末間転送、iOS のネイティブ部品のビルドと `isExcludedFromBackup` の確認） | 開発部 | D5 |
+| 6 | **LINE ログインの実際の往復**（LINE の本番チャネル、Android・iOS のディープリンク、`openAuthSessionAsync` とディープリンクの両経路、PKCE）。可能なら Universal Links／App Links | 開発部 | S1 |
+| 7 | Expo Push の実送信 | 開発部 | — |
+| 8 | **論文の全文での照合**：elliott2003 の群分け・膝の角度の定義（R1）、martin2014sjmss の号・ページ、martin2013 の著者全員、chow2009・campbell2013 の数値の本文確認。今回も PubMed・PMC・出版社サイトは遮断され、抄録・書誌の抜粋だけで確認 | 研究部 | R1・R4 |
+| 9 | **専門家の確認**：薬機法（医療機器プログラム該当性。特に「怪我につながりやすい動き」「要確認」の表現と、ジュニアの腰の注意）と、個人情報（未成年、子ども本人のログイン＝閲覧のみ、保護者の同意、静止画） | CEO | CEO 決定（ゲート1） |
+| 10 | 未解消・一部解消の残り：D7（間引いたトラックのコマ番号）、D9（丸め）、S8（保護者とひも付いた成人の子）、W5・W8・W9、P4（仕様の施設宛て・送付の範囲）、D11・D12 | 各部署 | R2-3 |
+| 11 | アプリ ID `jp.k48tennis.swinglab` を正式な会社ドメインで確定 | CEO | D4 |
+
+## R2-5. 他部署への申し送り（第2回）
+
+- **CEO**：重大の D1 は画面上は解消。残るのは実機（R2-4 の 1・4・5・6）と専門家確認（9）。β の前に 1・4 を優先してほしい。
+- **研究部**：R1 の原典確認と martin2014sjmss の書誌（R2-4 の 8）。
+- **開発部**：D7（未解消）、D9 の丸め、D11・D12、S8 の扱い（運用で補うなら server-api.md に記載）。
+- **ライティング部**：W5 の残り（`copy.md:23・97-98`）、W8（膝の okText）、W9（notCoach の正式化）。
+- **企画部**：P4 の残り（`product-spec.md:456・481-484・696` を CEO 決定に合わせる）。
+- **デザイン部**：指摘なし。
