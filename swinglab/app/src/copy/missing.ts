@@ -5,6 +5,7 @@
  */
 import {
   auth,
+  childNotLinked as childNotLinkedCopy,
   consent,
   legal,
   licenses,
@@ -130,8 +131,8 @@ export const missing = {
   auth,
   legal,
   licenses,
-  /** 開発部が仮置き（CEO 決定 S8：18歳以上の子は /me の children に出ない）。ライティング部で正式化をお願いします */
+  /** CEO 決定 S8（18歳以上の子は /me の children に出ない）。ライティング部が ja.ts の childNotLinked に正式化。キー（share）は以前のまま */
   childNotLinked: {
-    share: 'この方の分は、保護者のアカウントからは共有できません。18歳以上の方は、ご本人のアカウントで共有してください。',
+    share: childNotLinkedCopy.share,
   },
 } as const;

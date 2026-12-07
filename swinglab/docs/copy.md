@@ -1097,7 +1097,7 @@ S07 の信頼度の札をタップしたとき・S13 の共有前などに出す
 | errors.loadFailed | 同意の設定を読み込めませんでした。ネットにつながっているときに、もう一度開いてください。 |
 | errors.revokedShares | {count}件の共有を取り消しました。コーチからも見えなくなりました。 |
 
-### ログイン・会員一覧・注意事項（`members`・`staffLogin`・`notCoach`・`auth`・`legal`・`licenses`）
+### ログイン・会員一覧・注意事項（`members`・`staffLogin`・`notCoach`・`childNotLinked`・`auth`・`legal`・`licenses`）
 
 | キー | 文言 |
 |---|---|
@@ -1106,6 +1106,7 @@ S07 の信頼度の札をタップしたとき・S13 の共有前などに出す
 | staffLogin.title | スタッフのログイン |
 | notCoach.share | 会員への送付は、担当クラスを持つコーチとオーナーだけができます。担当クラスが付くと送れるようになります。（担当クラスのないスタッフ。`canCoach: false`・403 `not_coach`。送付ボタンの代わり） |
 | notCoach.comment | コメントや画面への書き込みは、担当クラスを持つコーチとオーナーだけができます。担当クラスが付くと書けるようになります。（同上。コメント・書き込みのボタンの代わり） |
+| childNotLinked.share | この方の解析は、保護者の方のアカウントからは共有できません。18歳以上の方は、保護者の方とひも付いていてもご本人として扱うため、共有はご本人のアカウントから行います。動画をご本人のスマホに移して解析し、ご本人のアカウントから共有してください。お心当たりがないときは、受付にお問い合わせください。（CEO決定 S8。保護者のアカウントで、お子さまの分の解析を共有しようとしたが、その子が `/me` の `children` にいないとき。S13 の送るボタンの代わり。差し込みなし） |
 | auth.exchanging | ログインしています… |
 | auth.failed | ログインできませんでした。もう一度お試しください。 |
 | auth.notConfigured | このアプリはスクールのサーバーにつながる設定になっていないため、ログインできません。ログインしなくても、スマホの中での解析は使えます。（接続先 `EXPO_PUBLIC_COURTBASE_URL` が無いビルド。環境変数名は画面に出さない） |
@@ -1192,4 +1193,5 @@ SwingLab は、スマホで撮ったテニスのスイング動画から骨格�
 - （2026-12 追加・開発部の仮置きの取り込み）`missing.ts` の仮置き文言を書き直して ja.ts に入れた（s04/s06/s07/s09/s10/s12/s13/s14/s15/s16 の追加キー、`consent.errors`、`suspendedText`/`suspendedShort`、`metricDisplay` の2指標、`members`・`staffLogin`・`auth`・`legal`・`licenses`）。`missing.ts` は ja.ts の値を以前の形のまま並べ直すだけのファイルにした（文言は持たない）。新しく足した文言に §3 の使わない言葉がないこと、判定停止中の文が「まだ測れません」と別の文で「問題なし」ではないと書いていること、`line.*` は変更なし（名前・判定・数値・部位なし）を目視で再確認。
 - （0.2・ゲート3 対応）会員向けの文に「10°」など論文の膝の数字が残っていないこと（ja.ts を検索）。`Fleisig` と「後続論文による引用」（Campbell 2013）が ja.ts から消えていること（Elliott 1995 の「後続論文による引用」は研究部の指示の範囲外のため残している）。目安の文は「以下・以上」でエンジンの境界（`levelFor` の `<=`・`>=`）とそろう。信頼度の条件の文（`evidence.minConfidence`「未満のときは判定しません」）はエンジンの `<` とそろう。`viewDescription.front` が rules.json の views（正面で測れるのはサーブの肘の下がり・腕の高さ・腰の2ルール）と合うこと。`missing.pendingVerification` は ja.ts の `pendingVerification` を参照し、キー（text/short/reference）は以前のまま。
 - （再チェック第2回 R2-3 対応）W5：§1・§4.3 の目安の文を ja.ts の「以下・以上」にそろえた。W8：膝の3ルール（serve_low_knee_flexion・serve_low_knee_flexion_elbow・serve_small_knee_extension）の okText を「今回の撮影では、〜ほとんど〜動きは見られませんでした（アプリの目安の内側でした）」に弱めた。目安（15°／10° など）は「ほとんど曲げていない・伸ばしていない」場合だけを拾う低い値なので、目安をわずかに超えた値（例 16°）でも言い過ぎにならない文にした。W9：`notCoach`（share/comment）を ja.ts に正式化し、`missing.notCoach` は ja.ts を参照（キーは以前のまま、他のキーは変更なし）。
+- （再チェック第2回・CEO決定 S8 対応）開発部の仮置き `missing.childNotLinked.share` を ja.ts の `childNotLinked.share` に正式化し、`missing.childNotLinked` は ja.ts を参照（キー・形は以前のまま、他のキーは変更なし）。これで `missing.ts` に文言の直書きは残っていない。文は brief.md の S8（18歳以上は保護者がひも付いていても本人の扱い、保護者は代わりに共有しない）に合わせ、年齢をアプリが言い切らない一般的な言い方にした（生年月日がない会員の扱いもあるため、心当たりがないときの問い合わせ先を添えた）。§3 の使わない言葉がないことを目視で確認。
 - 確認できていないこと：コマンドを実行できないため `tsc`・`vitest` は未実行（CEO が実行）。
