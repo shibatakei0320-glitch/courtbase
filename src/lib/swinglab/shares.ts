@@ -22,6 +22,9 @@ export async function familyIds(memberId: string) {
  * 担当クラス（有効なクラスの coachId）を持つスタッフ＝コーチと、オーナーだけ。事務・担当クラスのない管理者は見られない
  * （管理画面の SwingLab共有一覧の件数・日時の表示と、管理者の削除はこれとは別で従来どおり）
  */
+/** SwingLab の「コーチ」＝在籍中で、オーナーか有効なクラスの担当（/me の coaches・共有の coachId もこの範囲：CEO決定 S6） */
+export const swingCoachWhere: Prisma.StaffWhereInput = { active: true, OR: [{ role: "OWNER" }, { classes: { some: { active: true } } }] };
+
 export async function canSeeFacilityShares(staff: { id: string; role: string }): Promise<boolean> {
   if (staff.role === "OWNER") return true;
   return Boolean(await db.schoolClass.findFirst({ where: { coachId: staff.id, active: true }, select: { id: true } }));

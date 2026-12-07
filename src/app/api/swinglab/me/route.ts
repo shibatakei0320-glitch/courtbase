@@ -2,13 +2,13 @@ import { db } from "@/lib/db";
 import { familyOf } from "@/lib/family";
 import { fromJst, jstDateKey } from "@/lib/format";
 import { handle, json, requireAppUser } from "@/lib/swinglab/http";
-import { fullName } from "@/lib/swinglab/shares";
+import { fullName, swingCoachWhere } from "@/lib/swinglab/shares";
 import { isMinor } from "@/lib/swinglab/consent";
 
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/swinglab/me
+ * GET /api/swinglab/me（coaches は在籍中のオーナーと有効なクラスの担当コーチだけ：CEO決定 S6）
  * 会員: { user: { kind, id, name, minor, readOnly }, children: [{id,name}], coaches: [{id,name,inCharge}] }（在籍クラスの担当コーチが先頭）
  * スタッフ: { user: { kind:"staff", id, name, role } }
  */
@@ -19,7 +19,7 @@ export const GET = handle(async (req: Request) => {
   const [self, ...children] = await familyOf(u.member);
   const today = fromJst(jstDateKey(new Date()));
   const [staff, classes] = await Promise.all([
-    db.staff.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } }),
+    db.staff.findMany({ where: swingCoachWhere, select: { id: true, name: true }, orderBy: { createdAt: "asc" } }),
     db.schoolClass.findMany({
       where: {
         active: true,

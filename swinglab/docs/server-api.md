@@ -63,7 +63,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
   "children": [{ "id": "cmx…", "name": "鈴木 美咲" }],
   "coaches": [{ "id": "cmx…", "name": "山田 コーチ", "inCharge": true }] }
 ```
-`coaches` は在籍中のスタッフ。本人・子どもの在籍クラスの担当（`inCharge: true`）が先頭。スタッフは `{ "user": { "kind": "staff", id, name, role } }` のみ。
+`coaches` は在籍中のオーナーと、有効なクラスの担当コーチだけ（CEO決定 S6。事務・担当クラスのない管理者は出ない）。本人・子どもの在籍クラスの担当（`inCharge: true`）が先頭。スタッフは `{ "user": { "kind": "staff", id, name, role } }` のみ。
 
 `DELETE /api/swinglab/me/data` → 自分の SwingLab のデータをサーバーから全部消す（取り消せない。courtbase の会員の籍は消さない。ログインは残る）
 - 会員（保護者）：自分と子どもの共有（骨格・数値・静止画・書き込み・コメントごと）→ `{ ok, deleted: { shares, comments } }`
@@ -90,7 +90,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 }
 ```
 → `201 { "id": "cmx…" }`
-- 会員：`memberId` は自分か子どもだけ（他人は `403`）。`coachId` を省くと**施設宛て**（見られるのは担当クラスを持つスタッフ＝コーチとオーナーだけ。プッシュは在籍クラスの担当コーチへ）。18歳未満の本人のトークンは `403 junior_read_only`。
+- 会員：`memberId` は自分か子どもだけ（他人は `403`）。`coachId` は `/me` の `coaches` の範囲だけ（それ以外は `400 invalid_coach`）。`coachId` を省くと**施設宛て**（見られるのは担当クラスを持つスタッフ＝コーチとオーナーだけ。プッシュは在籍クラスの担当コーチへ）。18歳未満の本人のトークンは `403 junior_read_only`。
 - コーチ：`memberId` の会員へ送る（持ち主は会員、作成者＝自分、`coachId`＝自分）。会員（ジュニアは保護者）の LINE に通知。
 - 検証：本文は決めた項目のみ（`video`・`audio` など他の項目があれば `400`）。`stills` は最大6枚・各200KB・JPEG のみ（EXIF などの APP1/APP13 と COM はサーバーで取り除く。セグメントが読めない想定外の形の JPEG は `400`）。`track` は最大900コマ・33点、各コマに決めた項目のみ。`result` は 512KB まで、中の文字列は1つ2,000字まで・入れ子は12段まで（超えると `400`。base64 の動画・音声・画像を入れさせない）。`note` 500字。本文全体 4MB（上限を超えた時点で読むのをやめる）。
 - `result.overall.counts.alert/caution` と `result.confidence.level` を一覧用に取り出して保存。

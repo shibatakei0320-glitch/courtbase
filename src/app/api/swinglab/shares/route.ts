@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { familyMember } from "@/lib/family";
 import { ApiError, forbidden, handle, json, MAX_BODY_BYTES, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { createShareSchema, listQuerySchema, summarizeResult } from "@/lib/swinglab/schema";
-import { auditApp, flags, fullName, visibleWhere } from "@/lib/swinglab/shares";
+import { auditApp, flags, fullName, swingCoachWhere, visibleWhere } from "@/lib/swinglab/shares";
 import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
@@ -34,7 +34,8 @@ export const POST = handle(async (req: Request) => {
     if (!consent.canShare) throw consentRequired(403, "18歳未満の方の共有には、保護者の方の同意が必要です");
     if (input.stills.length && !consent.shareStills) throw consentRequired(400, "静止画の共有に同意していないため、静止画は送れません");
     if (input.coachId) {
-      const coach = await db.staff.findFirst({ where: { id: input.coachId, active: true }, select: { id: true } });
+      // 送れるのは /me の coaches と同じ範囲（オーナーと有効なクラスの担当コーチ：CEO決定 S6）
+      const coach = await db.staff.findFirst({ where: { AND: [{ id: input.coachId }, swingCoachWhere] }, select: { id: true } });
       if (!coach) throw new ApiError(400, "invalid_coach", "このコーチには送れません");
     }
     owner = m;
