@@ -7,6 +7,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import { excludeFromBackup } from './backup';
+import { isWipedKey } from './wipeKeys';
 
 const PREFIX = 'swinglab.';
 const isWeb = Platform.OS === 'web';
@@ -96,7 +97,7 @@ export function fileExists(uri: string | null | undefined): boolean {
   }
 }
 
-/** このアプリの保存データをすべて消す（解析・動画のコピー・設定は残す） */
+/** このアプリの保存データをすべて消す（解析・動画のコピー・共有のキャッシュ。設定は残す） */
 export function wipeAnalysesStorage(): void {
   if (isWeb) {
     const ls = globalThis.localStorage;
@@ -104,7 +105,7 @@ export function wipeAnalysesStorage(): void {
     const keys: string[] = [];
     for (let i = 0; i < ls.length; i++) {
       const k = ls.key(i);
-      if (k && (k.startsWith(`${PREFIX}record-`) || k === `${PREFIX}index` || k === `${PREFIX}outbox`)) keys.push(k);
+      if (k && k.startsWith(PREFIX) && isWipedKey(k.slice(PREFIX.length))) keys.push(k);
     }
     keys.forEach((k) => ls.removeItem(k));
     return;
@@ -112,7 +113,7 @@ export function wipeAnalysesStorage(): void {
   const d = new Directory(Paths.document, 'swinglab-data');
   if (d.exists) {
     for (const item of d.list()) {
-      if (item instanceof File && (item.name.startsWith('record-') || item.name === 'index.json' || item.name === 'outbox.json')) {
+      if (item instanceof File && isWipedKey(item.name)) {
         item.delete();
       }
     }

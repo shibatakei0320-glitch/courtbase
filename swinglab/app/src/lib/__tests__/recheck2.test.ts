@@ -10,6 +10,7 @@ import { stiffKneeServe } from '../../analysis/__tests__/fixtures/synth';
 import { attentionMarkers } from '../markers';
 import { canCommentOnFrame, writeBlockOf } from '../permissions';
 import { judgedValueText, judgementText, shareBadgeCounts, shareBadges, valueText } from '../present';
+import { isWipedKey } from '../../storage/wipeKeys';
 import { frameAtTime, resultOnTrack, roundTrack, thinTrack } from '../track';
 
 const SIDE = { stroke: 'serve', hand: 'right', view: 'side' } as const;
@@ -150,5 +151,14 @@ describe('D12：古いエンジンで送った共有の札', () => {
     expect(shareBadgeCounts(server)).toEqual({ alert: 1, caution: 1, reference: 0 });
     expect(shareBadges({ alert: 1, caution: 2, reference: 1 }, true)).toEqual([{ level: 'reference', count: 4 }]);
     expect(shareBadges({ alert: 0, caution: 0, reference: 0 }, false)).toEqual([]);
+  });
+});
+
+describe('「SwingLabのデータを削除」で消すキー（CEO 決定：共有のキャッシュも消す）', () => {
+  it('解析と共有のキャッシュ（share-<id>・shares-<box>・share-badges）を消す。設定は残す', () => {
+    for (const k of ['record-1.json', 'index.json', 'outbox.json', 'share-abc.json', 'shares-inbox.json', 'shares-mine', 'share-badges.json', 'share-badges']) {
+      expect(isWipedKey(k)).toBe(true);
+    }
+    for (const k of ['settings.json', 'settings', 'token', 'recordless.json', 'indexes.json']) expect(isWipedKey(k)).toBe(false);
   });
 });
