@@ -819,6 +819,7 @@ model SwingShare {
   note             String?
   alertCount       Int       @default(0)
   cautionCount     Int       @default(0)
+  referenceCount   Int       @default(0) // 確かめ待ちのルール（サーブの腰2ルール）の注意・要確認＝「参考」（ゲート3 D1／D12）
   confidence       String? // high | medium | low
   lastMemberAt     DateTime? // 会員側の最後の書き込み（共有・コメント）
   lastCoachAt      DateTime? // コーチ側の最後の書き込み

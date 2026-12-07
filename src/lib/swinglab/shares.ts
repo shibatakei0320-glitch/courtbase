@@ -1,22 +1,44 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
+import type { Member } from "@prisma/client";
 import { familyOf } from "../family";
 import { audit } from "../audit";
 import type { AppUser } from "./auth";
 import { ApiError } from "./http";
+import { isMinor } from "./consent";
 
 /*
  * 共有の見える範囲（product-spec §4.5）
- * - 会員：自分と子ども（保護者→子）の共有
+ * - 会員：自分と18歳未満の子ども（保護者→子）の共有。保護者とひも付いていても18歳以上の子は本人の扱いで、保護者は見ない（CEO決定 S8）
  * - コーチ：自分宛て・自分が送ったもの。施設宛て（コーチを選ばずに共有されたもの）は担当クラスを持つスタッフとオーナーだけ。退会した会員の共有は見えない
  * - 管理者でも、宛先でなければ中身は見ない（管理画面には件数・日時のみ）
  */
 export const fullName = (m: { lastName: string; firstName: string }) => `${m.lastName} ${m.firstName}`.trim();
 
-export async function familyIds(memberId: string) {
-  return (await familyOf({ id: memberId })).map((m) => m.id);
+/**
+ * SwingLab の家族（CEO決定 S8）：ログイン中の会員と、その18歳未満の子ども（退会者を除く）。本人が先頭。
+ * 保護者が代わりに共有の作成・同意の変更・取り消し・削除・閲覧をできるのは18歳未満の子だけ。
+ * 18歳以上の子は guardianId があっても本人の扱い（自分のアカウントで操作する）。
+ * courtbase 全体の familyOf（欠席連絡・振替などの家族機能）は変えない。
+ */
+export async function swingFamilyOf(me: Pick<Member, "id">, now = new Date()) {
+  const [self, ...children] = await familyOf(me);
+  return [self, ...children.filter((c) => isMinor(c, now))];
 }
+
+/** SwingLab の家族の中の会員か確認して返す（他人・18歳以上の子の会員IDは null） */
+export async function swingFamilyMember(me: Pick<Member, "id">, memberId: string | null | undefined) {
+  return (await swingFamilyOf(me)).find((m) => m.id === (memberId || me.id)) ?? null;
+}
+
+export async function familyIds(memberId: string) {
+  return (await swingFamilyOf({ id: memberId })).map((m) => m.id);
+}
+
+/** 保護者を名乗れるのは18歳未満の子の保護者だけ（一覧・本体の guardianName 用） */
+export const guardianNameOf = (m: { birthDate: Date | null; guardianId: string | null; guardian: { lastName: string; firstName: string } | null }) =>
+  m.guardian && isMinor(m) ? fullName(m.guardian) : null;
 
 /**
  * 施設宛て（コーチ指定なし）の共有の中身を見られるか（CEO決定）：

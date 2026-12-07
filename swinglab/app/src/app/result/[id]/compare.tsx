@@ -10,7 +10,7 @@ import { common, fmt, s10, s12, strokeLabel, viewLabel } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { compareCandidates, compareRows, defaultPair, hasLowConfidence } from '@/lib/compare';
 import { formatDateTime, formatSec } from '@/lib/format';
-import { confidenceTier, displayLevel, ruleTitle, valueText } from '@/lib/present';
+import { confidenceTier, displayLevel, judgedValueText, ruleTitle } from '@/lib/present';
 import { useApp } from '@/state/app';
 import { getAnalysis, listAnalyses } from '@/storage/analyses';
 import type { AnalysisMeta, AnalysisRecord } from '@/storage/types';
@@ -186,7 +186,7 @@ function CompareTable({ pair }: { pair: [AnalysisRecord, AnalysisRecord] }) {
               <View style={{ flex: 1, gap: spacing.xs }}>
                 <Meta>{s12.columns.previous}</Meta>
                 {p ? <VerdictBadge level={displayLevel(p, tierP)} small /> : <Meta>—</Meta>}
-                <Text style={[typography.label, { color: colors.ink }]}>{p ? valueText(r.metric, p.value) : '—'}</Text>
+                <Text style={[typography.label, { color: colors.ink }]}>{p ? judgedValueText(p) : '—'}</Text>
               </View>
               <Text style={[typography.value, { color: colors.ink2 }]} accessibilityLabel={s12.columns.change}>
                 {r.arrow ? ARROW[r.arrow] : '—'}
@@ -194,7 +194,7 @@ function CompareTable({ pair }: { pair: [AnalysisRecord, AnalysisRecord] }) {
               <View style={{ flex: 1, gap: spacing.xs }}>
                 <Meta>{s12.columns.current}</Meta>
                 {c ? <VerdictBadge level={displayLevel(c, tierC)} small /> : <Meta>—</Meta>}
-                <Text style={[typography.label, { color: colors.ink }]}>{c ? valueText(r.metric, c.value) : '—'}</Text>
+                <Text style={[typography.label, { color: colors.ink }]}>{c ? judgedValueText(c) : '—'}</Text>
               </View>
             </View>
             {r.change ? <Meta>{`${s12.columns.verdict}：${s12[r.change]}`}</Meta> : null}

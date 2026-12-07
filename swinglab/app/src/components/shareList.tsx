@@ -8,9 +8,11 @@ import type { ShareBox, ShareListItem } from '@/api/types';
 import { common, confidenceLabel, fmt, s14, s15, strokeLabel, strokeShortLabel } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { formatRelative } from '@/lib/format';
+import { shareBadgeCounts, shareBadges, type BadgeCounts } from '@/lib/present';
 import { filterInbox, memberOptions, splitHandled, tabCounts, type InboxTab } from '@/lib/inbox';
 import { useApp } from '@/state/app';
 import { readJson, writeJson } from '@/storage/kv';
+import { readShareBadges, type BadgeMap } from '@/storage/shareBadges';
 import { colors, radius, spacing, typography } from '@/theme';
 
 import { Button, Card, Chip, Loading, Meta, Notice, Screen, Segmented, styles as ui, VerdictBadge } from './ui';
@@ -19,6 +21,7 @@ export function ShareList({ box, coach }: { box: ShareBox; coach: boolean }) {
   const { api, token } = useApp();
   const [list, setList] = useState<ShareListItem[] | null>(null);
   const [offline, setOffline] = useState(false);
+  const [badges, setBadges] = useState<BadgeMap>({});
   const [tab, setTab] = useState<InboxTab>(coach ? 'unread' : 'all');
   const [memberId, setMemberId] = useState<string | null>(null);
   const [stroke, setStroke] = useState<Stroke | null>(null);
@@ -26,6 +29,7 @@ export function ShareList({ box, coach }: { box: ShareBox; coach: boolean }) {
 
   const load = useCallback(async () => {
     const cached = await readJson<ShareListItem[]>(cacheKey);
+    setBadges(await readShareBadges());
     if (cached) setList((cur) => cur ?? cached);
     if (!token) return;
     try {
@@ -96,17 +100,17 @@ export function ShareList({ box, coach }: { box: ShareBox; coach: boolean }) {
         </Card>
       ) : null}
       {open.map((s) => (
-        <ShareRow key={s.id} item={s} coach={coach} />
+        <ShareRow key={s.id} item={s} coach={coach} fixed={badges[s.id]} />
       ))}
       {handled.length ? <Meta>{missing.s14.handled}</Meta> : null}
       {handled.map((s) => (
-        <ShareRow key={s.id} item={s} coach={coach} />
+        <ShareRow key={s.id} item={s} coach={coach} fixed={badges[s.id]} />
       ))}
     </Screen>
   );
 }
 
-function ShareRow({ item, coach }: { item: ShareListItem; coach: boolean }) {
+function ShareRow({ item, coach, fixed }: { item: ShareListItem; coach: boolean; fixed?: BadgeCounts }) {
   const name = item.guardianName
     ? fmt(common.guardianOf, { child: item.memberName, guardian: item.guardianName })
     : item.memberName;
@@ -146,8 +150,10 @@ function ShareRow({ item, coach }: { item: ShareListItem; coach: boolean }) {
           {strokeLabel[item.stroke]}
         </Meta>
         <View style={ui.wrap}>
-          {item.counts.alert ? <VerdictBadge level={low ? 'reference' : 'alert'} count={item.counts.alert} small /> : null}
-          {item.counts.caution ? <VerdictBadge level={low ? 'reference' : 'caution'} count={item.counts.caution} small /> : null}
+          {/* 一度開いた共有は中身から数え直した件数（古いエンジンの腰の注意を「参考」に。qa D12） */}
+          {shareBadges(fixed ?? shareBadgeCounts(item.counts), low).map((b) => (
+            <VerdictBadge key={b.level} level={b.level} count={b.count} small />
+          ))}
           {item.confidence ? (
             <Text style={[typography.label, { color: colors.ink2, alignSelf: 'center' }]}>{confidenceLabel[item.confidence]}</Text>
           ) : null}

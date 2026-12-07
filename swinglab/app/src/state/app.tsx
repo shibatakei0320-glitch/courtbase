@@ -6,6 +6,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import type { Conditions } from '@/analysis/types';
 import { createApiClient, type ApiClient } from '@/api/client';
 import type { ApiUser, MeResponse } from '@/api/types';
+import { writeBlockOf, type Role, type WriteBlock } from '@/lib/permissions';
 import type { Trim } from '@/lib/trim';
 import type { Subject } from '@/storage/types';
 import { DEFAULT_SETTINGS, getToken, loadSettings, saveSettings, setToken, type Settings } from '@/storage/settings';
@@ -23,8 +24,7 @@ export type Draft = {
   subject?: Subject;
 };
 
-export type Role = 'guest' | 'member' | 'staff';
-export type WriteBlock = null | 'junior' | 'not_coach';
+export type { Role, WriteBlock };
 
 type AppState = {
   ready: boolean;
@@ -150,7 +150,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     readOnly,
     isMinor: role === 'member' && me?.user.minor === true,
     canCoach,
-    writeBlock: readOnly ? 'junior' : role === 'staff' && !canCoach ? 'not_coach' : null,
+    writeBlock: writeBlockOf(role, me?.user),
     api,
     signIn,
     signOut,

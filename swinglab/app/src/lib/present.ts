@@ -2,7 +2,7 @@
  * 解析結果を画面に出す形に整える（React Native に依存しない純粋な関数。単体テストあり）。
  * 文言はライティング部の ja.ts、判定ルールは研究部の rules.json を読むだけ。
  */
-import { OK_WITHHELD_RULE_IDS } from '../analysis/rules';
+import { levelFor, OK_WITHHELD_RULE_IDS } from '../analysis/rules';
 import type {
   AnalysisResult,
   BodyRegion,
@@ -87,6 +87,37 @@ export function metaCounts(result: Pick<AnalysisResult, 'injuryRisks' | 'efficie
     else c[level]++;
   }
   return c;
+}
+
+/** 共有の一覧・やりとりの札に使う件数 */
+export type BadgeCounts = { alert: number; caution: number; reference: number };
+
+/**
+ * 共有の札の件数（qa D12）。中身（result）があれば画面と同じ数え方（metaCounts）で数え直す。
+ * エンジン 0.1.0 の頃に送られた共有は、サーバーの件数（overall.counts）に確かめ待ちの腰の注意が
+ * 「注意」として入ったままなので、中身を見られるときはこちらを使う。中身が無ければサーバーの件数。
+ */
+export function shareBadgeCounts(
+  counts: { alert: number; caution: number; reference?: number },
+  result?: Pick<AnalysisResult, 'injuryRisks' | 'efficiency'> | null,
+): BadgeCounts {
+  if (result && Array.isArray(result.injuryRisks) && Array.isArray(result.efficiency)) {
+    const c = metaCounts(result);
+    return { alert: c.alert, caution: c.caution, reference: c.reference };
+  }
+  return { alert: counts.alert ?? 0, caution: counts.caution ?? 0, reference: counts.reference ?? 0 };
+}
+
+/** 札の並び。信頼度「低」なら注意・要確認も「参考」にまとめる。0件の札は出さない */
+export function shareBadges(c: BadgeCounts, low: boolean): { level: 'alert' | 'caution' | 'reference'; count: number }[] {
+  const list: { level: 'alert' | 'caution' | 'reference'; count: number }[] = low
+    ? [{ level: 'reference', count: c.alert + c.caution + c.reference }]
+    : [
+        { level: 'alert', count: c.alert },
+        { level: 'caution', count: c.caution },
+        { level: 'reference', count: c.reference },
+      ];
+  return list.filter((b) => b.count > 0);
 }
 
 /** 確かめ待ちのルール（サーブの腰の2ルール）が結果に入っているか（S07 の pendingNote） */
@@ -192,6 +223,38 @@ export function valueText(metric: string, value: number | null | undefined): str
   return v ? `${v.value}${v.unit}` : '—';
 }
 
+type JudgedValue = Pick<RuleJudgement, 'metric' | 'direction' | 'caution' | 'alert' | 'value'>;
+
+/**
+ * 判定と食い違わない表示の値（qa D9）。ふだんは metricVars と同じ桁。
+ * 丸めた値を、目安の文に出る（同じく丸めた）目安と比べたときに判定が変わる場合だけ、桁を足す。
+ * 例：膝の曲げ 15.4°（目安「15°以下で注意」・判定は問題なし）は「15°」でなく「15.4°」と出す。
+ */
+export function judgedValueVars(j: JudgedValue): { value: string; unit: string } | null {
+  const base = valueVars(j.metric, j.value);
+  const d = displayOf(j.metric);
+  if (!base || !d || j.value == null) return base;
+  const actual = levelFor(j.value, j);
+  if (actual === 'unknown') return base;
+  const shownRule = {
+    direction: j.direction,
+    caution: Number(metricVars(j.metric, j.caution).value),
+    alert: Number(metricVars(j.metric, j.alert).value),
+  };
+  const scaled = j.value * d.scale;
+  for (let extra = 0; extra <= 3; extra++) {
+    const text = scaled.toFixed(d.decimals + extra);
+    if (levelFor(Number(text), shownRule) === actual) return { value: text, unit: d.unit };
+  }
+  return { value: scaled.toFixed(d.decimals + 3), unit: d.unit };
+}
+
+/** 判定と食い違わない表示の値の文（単位つき）。値がないときは「—」 */
+export function judgedValueText(j: JudgedValue): string {
+  const v = judgedValueVars(j);
+  return v ? `${v.value}${v.unit}` : '—';
+}
+
 /** 「アプリの目安」の文（guide.below / guide.above に、metricVars と同じ整え方の値を入れる） */
 export function guideText(j: Pick<RuleJudgement, 'metric' | 'direction' | 'caution' | 'alert'>): string {
   const c = metricVars(j.metric, j.caution);
@@ -210,7 +273,7 @@ export function judgementText(j: RuleJudgement, cond: Conditions, rules: RulesFi
   if (level === 'unknown') return unknownText(j, cond, rules);
   if (!copy) return '';
   if (level === 'ok') return copy.okText;
-  const v = valueVars(j.metric, j.value);
+  const v = judgedValueVars(j);
   const text = fmt(copy.whatWeSaw, v ?? {});
   return isPendingVerification(j) ? `${text}\n${missing.pendingVerification.reference}` : text;
 }

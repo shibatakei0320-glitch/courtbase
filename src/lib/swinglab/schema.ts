@@ -127,20 +127,69 @@ export const pushTokenSchema = z
   })
   .strict();
 
-/** 解析結果から、一覧に出す件数・信頼度だけを取り出す（形が違っても落ちない） */
+/**
+ * 実機での確かめ待ちのルール（ゲート3 D1：サーブの腰2ルール）。注意・要確認は「参考」として数える。
+ * アプリの OK_WITHHELD_RULE_IDS（swinglab/app/src/lib/present.ts）と同じ。判定に pendingVerification があればそちらを優先する
+ */
+export const PENDING_VERIFICATION_RULE_IDS = ["serve_trunk_extension", "serve_trunk_lateral_tilt"] as const;
+
+const judgementLike = z
+  .object({
+    ruleId: z.string(),
+    level: z.string(),
+    pendingVerification: z.unknown(),
+  })
+  .passthrough();
+
+const countsSchema = z
+  .object({
+    counts: z
+      .object({
+        alert: z.number().int().min(0),
+        caution: z.number().int().min(0),
+        reference: z.number().int().min(0).optional(),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+const confidenceSchema = z.object({ level: z.enum(["high", "medium", "low"]) }).passthrough();
+/** 判定の配列（形の違う要素は数えない） */
+const judgements = (v: unknown) =>
+  Array.isArray(v)
+    ? v.flatMap((x) => {
+        const r = judgementLike.safeParse(x);
+        return r.success ? [r.data] : [];
+      })
+    : null;
+
+/**
+ * 解析結果から、一覧に出す件数（要確認・注意・参考）と信頼度だけを取り出す（形が違っても落ちない）。
+ * injuryRisks / efficiency の判定があれば、そこから数え直す（D12：エンジン 0.1.0 の古い結果は overall.counts の
+ * caution / alert に腰2ルールが入ったままのため）。判定が読めないときは overall.counts（reference があればそれも）を使う
+ */
 export function summarizeResult(result: Record<string, unknown>) {
-  const s = z
-    .object({
-      overall: z.object({ counts: z.object({ alert: z.number().int().min(0), caution: z.number().int().min(0) }).passthrough() }).passthrough(),
-      confidence: z.object({ level: z.enum(["high", "medium", "low"]) }).passthrough(),
-    })
-    .partial()
-    .passthrough()
-    .safeParse(result);
+  const overall = countsSchema.safeParse(result.overall);
+  const conf = confidenceSchema.safeParse(result.confidence);
+  const confidence = conf.success ? conf.data.level : null;
+  const injury = judgements(result.injuryRisks),
+    efficiency = judgements(result.efficiency);
+  if (injury || efficiency) {
+    const c = { alertCount: 0, cautionCount: 0, referenceCount: 0 };
+    for (const j of [...(injury ?? []), ...(efficiency ?? [])]) {
+      if (j.level !== "alert" && j.level !== "caution") continue;
+      const pending = typeof j.pendingVerification === "boolean" ? j.pendingVerification : (PENDING_VERIFICATION_RULE_IDS as readonly string[]).includes(j.ruleId);
+      if (pending) c.referenceCount++;
+      else if (j.level === "alert") c.alertCount++;
+      else c.cautionCount++;
+    }
+    return { ...c, confidence };
+  }
+  const counts = overall.success ? overall.data.counts : null;
   return {
-    alertCount: s.success ? (s.data.overall?.counts.alert ?? 0) : 0,
-    cautionCount: s.success ? (s.data.overall?.counts.caution ?? 0) : 0,
-    confidence: s.success ? (s.data.confidence?.level ?? null) : null,
+    alertCount: counts?.alert ?? 0,
+    cautionCount: counts?.caution ?? 0,
+    referenceCount: counts?.reference ?? 0,
+    confidence,
   };
 }
 

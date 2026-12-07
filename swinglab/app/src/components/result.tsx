@@ -30,6 +30,7 @@ import {
   effectiveLevel,
   guideText,
   judgementText,
+  judgedValueText,
   juniorNoteFor,
   meterModel,
   meterPos,
@@ -37,7 +38,6 @@ import {
   referenceIds,
   referenceLine,
   ruleTitle,
-  valueText,
   verifiedReferences,
   type ConfidenceTier,
   type Counts,
@@ -200,7 +200,7 @@ export function ValueMeter({ j }: { j: RuleJudgement }) {
       ) : null}
       {pinX != null ? (
         <View style={[s.pinLabel, { left: Math.min(Math.max(0, pinX - 30), Math.max(0, w - 60)) }]}>
-          <Text style={[typography.label, num, { color: colors.inkInverse }]}>{valueText(j.metric, j.value)}</Text>
+          <Text style={[typography.label, num, { color: colors.inkInverse }]}>{judgedValueText(j)}</Text>
         </View>
       ) : null}
     </View>
@@ -330,7 +330,7 @@ export function RuleCard({
             <Meta>
               {guide.yourValue}（{guide.estimated}）
             </Meta>
-            <Text style={[typography.value, num, { color: colors.ink }]}>{valueText(j.metric, j.value)}</Text>
+            <Text style={[typography.value, num, { color: colors.ink }]}>{judgedValueText(j)}</Text>
           </View>
           <ValueMeter j={j} />
         </View>

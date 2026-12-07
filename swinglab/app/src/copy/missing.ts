@@ -10,6 +10,7 @@ import {
   licenses,
   members,
   metricDisplay,
+  notCoach as notCoachCopy,
   pendingVerification as pendingVerificationCopy,
   s04,
   s06,
@@ -40,12 +41,12 @@ const pendingVerification = {
 } as const;
 
 /**
- * 【仮置き・ライティング部へ】担当クラスのないスタッフ（/me の user.canCoach: false、403 not_coach）。
- * 送付・コメント・書き込みのボタンの代わりに出す。ja.ts に正式な文言が入ったら置き換える。
+ * 担当クラスのないスタッフ（/me の user.canCoach: false、403 not_coach）。
+ * ライティング部が ja.ts の notCoach に正式化（qa W9）。キー（share/comment）は以前のまま。
  */
 const notCoach = {
-  share: '担当クラスがないため、会員への送付はできません。担当クラスが付くと送れるようになります。',
-  comment: '担当クラスがないため、この会員へのコメント・書き込みはできません。',
+  share: notCoachCopy.share,
+  comment: notCoachCopy.comment,
 } as const;
 
 export const missing = {

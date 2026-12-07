@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { canManage } from "@/lib/auth";
 import { forbidden, handle, json, notFound, requireAppUser } from "@/lib/swinglab/http";
-import { auditApp, familyIds, flags, fullName, visibleShareWhere } from "@/lib/swinglab/shares";
+import { auditApp, familyIds, flags, fullName, guardianNameOf, visibleShareWhere } from "@/lib/swinglab/shares";
 import { coachRecipients, pushToStaff } from "@/lib/swinglab/notify";
 import { assertCanWrite } from "@/lib/swinglab/consent";
 
@@ -15,7 +15,7 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
   const s = await db.swingShare.findFirst({
     where: await visibleShareWhere(u, id),
     include: {
-      member: { select: { id: true, lastName: true, firstName: true, guardian: { select: { lastName: true, firstName: true } } } },
+      member: { select: { id: true, lastName: true, firstName: true, birthDate: true, guardianId: true, guardian: { select: { lastName: true, firstName: true } } } },
       coach: { select: { id: true, name: true } },
       createdByStaff: { select: { id: true, name: true } },
       sharedByMember: { select: { id: true, lastName: true, firstName: true } },
@@ -32,7 +32,7 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
     id: s.id,
     memberId: s.memberId,
     memberName: fullName(s.member),
-    guardianName: s.member.guardian ? fullName(s.member.guardian) : null,
+    guardianName: guardianNameOf(s.member),
     from: s.createdByStaffId ? "staff" : "member",
     sharedBy: s.sharedByMember ? { id: s.sharedByMember.id, name: fullName(s.sharedByMember) } : null,
     createdBy: s.createdByStaff,
@@ -45,7 +45,7 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
     note: s.note,
-    counts: { alert: s.alertCount, caution: s.cautionCount },
+    counts: { alert: s.alertCount, caution: s.cautionCount, reference: s.referenceCount },
     confidence: s.confidence,
     result: s.result,
     track: s.track,
@@ -70,7 +70,7 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
 
 /**
  * DELETE /api/swinglab/shares/:id：共有を取り消す（サーバーから削除。静止画・コメント・書き込みも消える）
- * できるのは 共有した本人・保護者（持ち主の家族）と管理者（ADMIN/OWNER、操作ログに残す）。コーチは取り消せない
+ * できるのは 共有した本人・保護者（持ち主が18歳未満の子のときだけ：CEO決定 S8）と管理者（ADMIN/OWNER、操作ログに残す）。コーチは取り消せない
  */
 export const DELETE = handle(async (req: Request, { params }: Ctx) => {
   const u = await requireAppUser(req);

@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { ApiError } from '@/api/client';
 import type { ShareDetail } from '@/api/types';
+import { shareBadgeCounts } from '@/lib/present';
 import { readJson, removeKey, writeJson } from '@/storage/kv';
+import { rememberShareBadges } from '@/storage/shareBadges';
 
 import { useApp } from './app';
 
@@ -36,11 +38,14 @@ export function useShare(id: string | undefined): ShareState {
       setGone(false);
       setError(null);
       await writeJson(key(id), d);
+      // 一覧の札も中身から数え直した件数で出す（qa D12）
+      await rememberShareBadges(id, shareBadgeCounts(d.counts, d.result)).catch(() => undefined);
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'not_found' || e.status === 404)) {
         setGone(true);
         setDetail(null);
         await removeKey(key(id));
+        await rememberShareBadges(id, null).catch(() => undefined);
       } else {
         const cached = await readJson<ShareDetail>(key(id));
         if (cached) {

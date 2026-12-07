@@ -1,7 +1,7 @@
 /**
  * PoseTrack の保存・共有用の整形と、骨格の描画に使う関節のつなぎ（純粋な関数）。
  */
-import type { Hand, PoseFrame, PoseTrack } from '../analysis/types';
+import type { AnalysisResult, Hand, KeyFrame, Phases, PoseFrame, PoseTrack } from '../analysis/types';
 
 const roundTo = (x: number, d: number) => {
   const p = 10 ** d;
@@ -61,6 +61,44 @@ export function frameAtTime(track: Pick<PoseTrack, 'frames'>, t: number): number
   }
   if (lo > 0 && Math.abs(fr[lo - 1].t - t) <= Math.abs(fr[lo].t - t)) return lo - 1;
   return lo;
+}
+
+/**
+ * 結果のコマ番号（phases・keyFrames。元の動画のコマ）を、共有で間引いたトラックのコマ番号に直す（qa D7）。
+ * 時刻（startT・endT・t）から frameAtTime で引くので、間引いていないトラックではそのままの番号になる。
+ * impactFrame など時刻を持たない番号は、同じ番号の場面・注目コマの時刻を使う（無ければコマ数の比で寄せる）。
+ */
+export function resultOnTrack(
+  result: Pick<AnalysisResult, 'phases' | 'keyFrames'>,
+  track: Pick<PoseTrack, 'frames'>,
+): { phases: Phases; keyFrames: KeyFrame[] } {
+  const { phases } = result;
+  const n = track.frames.length;
+  const at = (t: number) => frameAtTime(track, t);
+  // 元のコマ番号 → 時刻（場面の端と注目コマから集める）
+  const timeOf = new Map<number, number>();
+  for (const r of phases.ranges) {
+    timeOf.set(r.startFrame, r.startT);
+    timeOf.set(r.endFrame, r.endT);
+  }
+  for (const k of result.keyFrames) timeOf.set(k.frame, k.t);
+  const origCount = phases.wristSpeed?.length ?? 0;
+  const map = (f: number) => {
+    const t = timeOf.get(f);
+    if (t != null && Number.isFinite(t)) return at(t);
+    if (origCount > 1 && n > 1) return Math.min(n - 1, Math.max(0, Math.round((f * (n - 1)) / (origCount - 1))));
+    return Math.min(Math.max(0, n - 1), Math.max(0, f));
+  };
+  return {
+    phases: {
+      ...phases,
+      ranges: phases.ranges.map((r) => ({ ...r, startFrame: at(r.startT), endFrame: at(r.endT) })),
+      impactFrame: map(phases.impactFrame),
+      loadingStartFrame: map(phases.loadingStartFrame),
+      loadingEndFrame: map(phases.loadingEndFrame),
+    },
+    keyFrames: result.keyFrames.map((k) => ({ ...k, frame: at(k.t) })),
+  };
 }
 
 // ───────── 骨格のつなぎ ─────────

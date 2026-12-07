@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "../db";
 import { lineTo } from "../family";
+import { isMinor } from "./consent";
 import { pushLine } from "../line-message";
 import { jstDateKey, fromJst } from "../format";
 import { appUrl } from "../url";
@@ -8,12 +9,16 @@ import { fill, line, push } from "./copy";
 
 /*
  * SwingLab の通知
- * - コーチ → 会員：LINE（既存の pushLine。本人のLINE → なければ保護者）。名前・判定・数値・部位は載せない
+ * - コーチ → 会員：LINE（既存の pushLine。本人のLINE → なければ保護者。保護者へ回すのは18歳未満の子だけ：CEO決定 S8）。名前・判定・数値・部位は載せない
  *   同じ共有への10分以内の連投は1通にまとめる。夜間（21時〜8時）は送らず、cron でまとめて送る
  * - 会員 → コーチ：Expo Push。失敗しても本処理は成功させる
  */
 const COALESCE_MS = 10 * 60_000;
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+
+/** 送り先LINE：本人 → 18歳未満なら保護者。18歳以上の子は保護者に回さない（CEO決定 S8） */
+type LineMember = { lineUserId: string | null; birthDate: Date | null; guardianId: string | null; guardian: { lineUserId: string | null } | null };
+const swingLineTo = (m: LineMember) => lineTo(isMinor(m) ? m : { lineUserId: m.lineUserId, guardian: null });
 
 export const openUrl = (shareId?: string) => `${appUrl()}/swinglab/open${shareId ? `?s=${encodeURIComponent(shareId)}` : ""}`;
 
@@ -30,10 +35,10 @@ export async function notifyMemberLine(shareId: string, kind: "replied" | "sent"
   try {
     const share = await db.swingShare.findUnique({
       where: { id: shareId },
-      select: { id: true, lineNotifiedAt: true, member: { select: { lineUserId: true, guardian: { select: { lineUserId: true } } } } },
+      select: { id: true, lineNotifiedAt: true, member: { select: { lineUserId: true, birthDate: true, guardianId: true, guardian: { select: { lineUserId: true } } } } },
     });
     if (!share) return false;
-    const to = lineTo(share.member);
+    const to = swingLineTo(share.member);
     if (!to) return false;
     if (share.lineNotifiedAt && Date.now() - share.lineNotifiedAt.getTime() < COALESCE_MS) return false;
     if (isQuietHours()) {
@@ -57,12 +62,12 @@ export async function sendDeferredLine(): Promise<number> {
   if (isQuietHours()) return 0;
   const list = await db.swingShare.findMany({
     where: { lineDeferred: true },
-    select: { id: true, member: { select: { lineUserId: true, guardian: { select: { lineUserId: true } } } } },
+    select: { id: true, member: { select: { lineUserId: true, birthDate: true, guardianId: true, guardian: { select: { lineUserId: true } } } } },
     take: 1000,
   });
   const byTo = new Map<string, string[]>();
   for (const s of list) {
-    const to = lineTo(s.member);
+    const to = swingLineTo(s.member);
     if (to) byTo.set(to, [...(byTo.get(to) ?? []), s.id]);
   }
   let sent = 0;

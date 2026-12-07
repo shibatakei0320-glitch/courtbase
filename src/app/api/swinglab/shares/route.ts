@@ -1,10 +1,9 @@
 import type { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { familyMember } from "@/lib/family";
 import { ApiError, forbidden, handle, json, MAX_BODY_BYTES, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { createShareSchema, listQuerySchema, summarizeResult } from "@/lib/swinglab/schema";
-import { assertSwingCoach, auditApp, flags, fullName, swingCoachWhere, visibleWhere } from "@/lib/swinglab/shares";
+import { assertSwingCoach, auditApp, flags, fullName, guardianNameOf, swingCoachWhere, swingFamilyMember, visibleWhere } from "@/lib/swinglab/shares";
 import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
 
@@ -12,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * POST /api/swinglab/shares
- * 会員（保護者）→ コーチ：memberId は自分か子どもだけ。coachId を省くと施設（在籍中のスタッフ）宛て
+ * 会員（保護者）→ コーチ：memberId は自分か18歳未満の子どもだけ。coachId を省くと施設（在籍中のスタッフ）宛て
  * コーチ → 会員：memberId の会員に送る（持ち主は会員、作成者としてコーチを記録）
  * 動画・音声は受け付けない（決めた項目以外は 400）。静止画は最大6枚・各200KB（メタデータはスキーマで除去）
  * 18歳未満の子ども本人のトークンは 403 junior_read_only（保護者のアカウントから共有する）
@@ -27,8 +26,8 @@ export const POST = handle(async (req: Request) => {
   let owner: { id: string; lastName: string; firstName: string };
   let data: Omit<Prisma.SwingShareUncheckedCreateInput, "memberId" | "stroke" | "hand" | "view" | "recordedAt" | "result" | "track">;
   if (u.kind === "member") {
-    const m = await familyMember(u.member, input.memberId);
-    if (!m || m.id !== input.memberId) throw forbidden("ご本人かお子さまの分だけ共有できます");
+    const m = await swingFamilyMember(u.member, input.memberId); // 自分か18歳未満の子だけ（CEO決定 S8）
+    if (!m || m.id !== input.memberId) throw forbidden("ご本人か18歳未満のお子さまの分だけ共有できます");
     if (m.status === "WITHDRAWN") throw forbidden("退会済みの会員は共有できません");
     const consent = await consentOf(m);
     if (!consent.canShare) throw consentRequired(403, "18歳未満の方の共有には、保護者の方の同意が必要です");
@@ -119,6 +118,7 @@ export const GET = handle(async (req: NextRequest) => {
       recordedAt: true,
       alertCount: true,
       cautionCount: true,
+      referenceCount: true,
       confidence: true,
       toFacility: true,
       lastMemberAt: true,
@@ -128,7 +128,7 @@ export const GET = handle(async (req: NextRequest) => {
       createdAt: true,
       updatedAt: true,
       createdByStaffId: true,
-      member: { select: { lastName: true, firstName: true, guardian: { select: { lastName: true, firstName: true } } } },
+      member: { select: { lastName: true, firstName: true, birthDate: true, guardianId: true, guardian: { select: { lastName: true, firstName: true } } } },
       coach: { select: { id: true, name: true } },
       comments: {
         where: { deletedAt: null },
@@ -148,7 +148,7 @@ export const GET = handle(async (req: NextRequest) => {
         id: s.id,
         memberId: s.memberId,
         memberName: fullName(s.member),
-        guardianName: s.member.guardian ? fullName(s.member.guardian) : null,
+        guardianName: guardianNameOf(s.member),
         coach: s.coach,
         toFacility: s.toFacility,
         from: s.createdByStaffId ? "staff" : "member",
@@ -158,7 +158,7 @@ export const GET = handle(async (req: NextRequest) => {
         recordedAt: s.recordedAt,
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
-        counts: { alert: s.alertCount, caution: s.cautionCount },
+        counts: { alert: s.alertCount, caution: s.cautionCount, reference: s.referenceCount },
         confidence: s.confidence,
         commentCount: s._count.comments,
         lastComment: last ? { excerpt: last.body.slice(0, 60), at: last.createdAt, by: last.staffId ? "staff" : "member" } : null,

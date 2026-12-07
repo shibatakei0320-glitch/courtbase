@@ -1,17 +1,16 @@
 import type { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { familyMember } from "@/lib/family";
 import { ApiError, forbidden, handle, json, notFound, readJson, requireAppUser } from "@/lib/swinglab/http";
 import { assertCanWrite, consentOf, effective, isMinor, putConsentSchema } from "@/lib/swinglab/consent";
-import { auditApp } from "@/lib/swinglab/shares";
+import { auditApp, swingFamilyMember } from "@/lib/swinglab/shares";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/swinglab/me/consent?memberId=（省略時は自分。保護者は子どもの分も） → { consent } */
+/** GET /api/swinglab/me/consent?memberId=（省略時は自分。保護者は18歳未満の子どもの分も。18歳以上の子は 404：CEO決定 S8） → { consent } */
 export const GET = handle(async (req: NextRequest) => {
   const u = await requireAppUser(req);
   if (u.kind !== "member") throw forbidden("同意の設定は会員（保護者）のものです");
-  const m = await familyMember(u.member, req.nextUrl.searchParams.get("memberId"));
+  const m = await swingFamilyMember(u.member, req.nextUrl.searchParams.get("memberId"));
   if (!m) throw notFound();
   return json({ consent: await consentOf(m) });
 });
@@ -26,7 +25,7 @@ export const PUT = handle(async (req: Request) => {
   if (u.kind !== "member") throw forbidden("同意の設定は会員（保護者）のものです");
   assertCanWrite(u);
   const input = await readJson(req, putConsentSchema);
-  const m = await familyMember(u.member, input.memberId);
+  const m = await swingFamilyMember(u.member, input.memberId);
   if (!m) throw notFound();
   const minor = isMinor(m);
   const byGuardian = m.id !== u.member.id;

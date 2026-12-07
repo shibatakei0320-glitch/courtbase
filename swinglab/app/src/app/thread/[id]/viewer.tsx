@@ -17,8 +17,9 @@ import { missing } from '@/copy/missing';
 import { apiErrorText } from '@/lib/apiErrors';
 import { splitByColor, type DrawTool } from '@/lib/drawing';
 import { attentionMarkers, neighborMarker } from '@/lib/markers';
+import { canCommentOnFrame } from '@/lib/permissions';
 import { MAX_COMMENT } from '@/lib/share';
-import { frameAtTime, frameIsMissing } from '@/lib/track';
+import { frameAtTime, frameIsMissing, resultOnTrack } from '@/lib/track';
 import { useApp } from '@/state/app';
 import { useShare } from '@/state/useShare';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -47,19 +48,21 @@ export default function ThreadViewer() {
 
 function Body({ share, initialT }: { share: ReturnType<typeof useShare>; initialT: number | null }) {
   const detail = share.detail!;
-  const { api, role, canCoach } = useApp();
+  const { api, role, canCoach, writeBlock } = useApp();
   const { height } = useWindowDimensions();
   const { track, result } = detail;
+  // 共有で間引いたトラックでもずれないよう、結果のコマ番号を時刻から引き直す（qa D7）
+  const onTrack = useMemo(() => resultOnTrack(result, track), [result, track]);
   const total = track.frames.length;
   const isCoach = role === 'staff';
-  const [frame, setFrame] = useState(() => (initialT != null ? frameAtTime(track, initialT) : result.phases.impactFrame));
+  const [frame, setFrame] = useState(() => (initialT != null ? frameAtTime(track, initialT) : onTrack.phases.impactFrame));
   const [drawing, setDrawing] = useState(false);
   const [tool, setTool] = useState<DrawTool>('free');
   const [pen, setPen] = useState<PenColor>('magenta');
   const [pending, setPending] = useState<PendingShape[]>([]);
   const [memo, setMemo] = useState('');
   const [busy, setBusy] = useState(false);
-  const markers = useMemo(() => attentionMarkers(result), [result]);
+  const markers = useMemo(() => attentionMarkers(onTrack), [onTrack]);
 
   const timeOf = (f: number) => track.frames[f]?.t ?? 0;
   const halfFrame = 0.5 / Math.max(1, track.fps);
@@ -121,18 +124,20 @@ function Body({ share, initialT }: { share: ReturnType<typeof useShare>; initial
 
         {!drawing ? (
           <>
-            <Scrubber frameCount={total} frame={frame} onFrame={go} phases={result.phases} markers={markers} timeOf={timeOf} />
+            <Scrubber frameCount={total} frame={frame} onFrame={go} phases={onTrack.phases} markers={markers} timeOf={timeOf} />
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.sm }}>
               <StageButton icon="chevronL" label={s10.prevMarker} disabled={prev == null} onPress={() => prev != null && go(prev)} />
               <StageButton icon="stepBack" label={common.back} disabled={frame <= 0} onPress={() => go(frame - 1)} />
               <StageButton icon="stepFwd" label={common.next} disabled={frame >= total - 1} onPress={() => go(frame + 1)} />
               <StageButton icon="chevronR" label={s10.nextMarker} disabled={next == null} onPress={() => next != null && go(next)} />
             </View>
-            <Button
-              kind="secondary"
-              title={s10.commentHere}
-              onPress={() => router.replace({ pathname: '/thread/[id]', params: { id: detail.id, t: String(nowT) } })}
-            />
+            {canCommentOnFrame(writeBlock) ? (
+              <Button
+                kind="secondary"
+                title={s10.commentHere}
+                onPress={() => router.replace({ pathname: '/thread/[id]', params: { id: detail.id, t: String(nowT) } })}
+              />
+            ) : null}
             {isCoach && canCoach ? <Button title={missing.s15.openDraw} onPress={() => setDrawing(true)} /> : null}
           </>
         ) : (

@@ -1,6 +1,6 @@
 # SwingLab 判定の根拠（evidence.md）
 
-研究・分析部 作成 / 2026-12-06（v1.1.0 で改訂：開発部の申し送りへの対応 → 10章 / v1.2.0 で改訂：サーブの腰の2ルールをワールド座標版で再開 → 11章 / v1.3.0 で改訂：品質・検証部の指摘と CEO 決定（ゲート3）への対応 → 12章）/ 対応する判定ルール: `app/src/analysis/rules.json`（version 1.3.0）
+研究・分析部 作成 / 2026-12-06（v1.1.0 で改訂：開発部の申し送りへの対応 → 10章 / v1.2.0 で改訂：サーブの腰の2ルールをワールド座標版で再開 → 11章 / v1.3.0 で改訂：品質・検証部の指摘と CEO 決定（ゲート3）への対応 → 12章 / v1.3.1 で改訂：原典確認の再試行と、公開前に専門家が原典で確認する項目 → 13章）/ 対応する判定ルール: `app/src/analysis/rules.json`（version 1.3.1）
 
 ## 0. この文書の読み方と約束
 
@@ -31,13 +31,13 @@
 | elliott1995 | Elliott B, Marshall RN, Noffal GJ. Contributions of upper limb segment rotations during the power serve in tennis. *J Appl Biomech* 1995;11(4):433-442 | 10.1123/jab.11.4.433 | 書誌: BISp-SURF の索引。内容: 「上腕内旋がラケット前方速度の約54%」は**後続論文による引用（二次資料）**で確認 | ○ |
 | marshall2000 | Marshall RN, Elliott BC. Long-axis rotation: the missing link in proximal-to-distal segmental sequencing. *J Sports Sci* 2000;18(4):247-254 | 10.1080/026404100364983 | 書誌: PRIME PubMed（PMID 10824641）・ResearchGate の索引。内容: 抄録 | ○ |
 | reid2008 | Reid M, Elliott B, Alderson J. Lower-limb coordination and shoulder joint mechanics in the tennis serve. *Med Sci Sports Exerc* 2008;40(2):308-315 | 10.1249/mss.0b013e31815c6d61 | 書誌: 文献データベース（lida.sport-iat.de）と他論文の文献リスト。内容: 抄録。**DOI を検索結果で確認できなかった**。v1.1.0 で再検索：DOI の候補 10.1249/mss.0b013e31815c6d61 が検索要約に出たが、その DOI の文字列で検索しても該当ページが出ず、PMID も出なかったため確定できない。**v1.3.0 で確定**：文献データベース LIDA（lida.sport-iat.de）の記録に題名・誌・巻号・ページと並んでこの DOI があることを、品質・検証部と研究部がそれぞれの検索で確認した（PMID は未確認） | ○（v1.3.0 から rules.json に追加） |
-| martin2013 | Martin C, et al. Professional tennis players' serve: correlation between segmental angular momentums and ball velocity. *Sports Biomech* 2013;12(1):2-14 | 10.1080/14763141.2012.734321 | 書誌: 出版社（Taylor & Francis）ページの索引・PubMed 23724603 の検索結果。ページ 2-14 は v1.3.0 で検索結果（出版社の書誌）で確認。**著者全員は確認できず**。内容: 抄録の要約 | ○ |
-| martin2014sjmss | Martin C, Bideau B, Ropars M, Delamarche P, Kulpa R. Upper limb joint kinetic analysis during tennis serve: assessment of competitive level on efficiency and injury risks. *Scand J Med Sci Sports* 2014;24 | 10.1111/sms.12043 | 書誌: HAL 由来の図書館目録・zendy の索引。**候補にあった「2013 Sports Biomech」ではなく、この誌の 2014 年（オンライン 2013 年）だった**。ページは確認できず（v1.3.0：品質・検証部の検索では 24(4):700-707、研究部の検索では他論文の文献リストに 24:60-75 と出て食い違うため、未確定のまま）。内容: 抄録 | ○ |
+| martin2013 | Martin C, Kulpa R, Delamarche P, Bideau B. Professional tennis players' serve: correlation between segmental angular momentums and ball velocity. *Sports Biomech* 2013;12(1):2-14 | 10.1080/14763141.2012.734321 | 書誌: 出版社（Taylor & Francis）ページの索引・PubMed 23724603 の検索結果。ページ 2-14 は v1.3.0 で検索結果（出版社の書誌）で確認。著者 4 名は v1.3.1 で PubMed 由来の索引（PRIME PubMed）と HAL・他論文の文献リストの検索結果で確認（Ropars は含まれない）。内容: 抄録の要約 | ○ |
+| martin2014sjmss | Martin C, Bideau B, Ropars M, Delamarche P, Kulpa R. Upper limb joint kinetic analysis during tennis serve: assessment of competitive level on efficiency and injury risks. *Scand J Med Sci Sports* 2014;24(4):700-707 | 10.1111/sms.12043 | 書誌: HAL 由来の図書館目録・zendy の索引。**候補にあった「2013 Sports Biomech」ではなく、この誌の 2014 年（オンライン 2013 年）だった**。号・ページは v1.3.1 で、出版社（Wiley）の掲載ページと HAL 由来の図書館目録の検索結果がともに 24(4):700-707 だったため確定。一部の他論文の文献リストにある 24:60-75 は誤記と判断（原典 PDF では未確認）。内容: 抄録 | ○ |
 | martin2014ajsm | Martin C, Bideau B, Bideau N, Nicolas G, Delamarche P, Kulpa R. Energy flow analysis during the tennis serve: comparison between injured and noninjured tennis players. *Am J Sports Med* 2014;42(11):2751-2760 | 10.1177/0363546514547173 | 書誌: HAL・British Library・QxMD（PMID 25167995）の索引。内容: 抄録 | ○ |
 | touzard2019 | Touzard P, Kulpa R, Bideau B, Montalvan B, Martin C. Biomechanical analysis of the "waiter's serve" on upper limb loads in young elite tennis players. *Eur J Sport Sci* 2019;19(6):765-773 | 10.1080/17461391.2018.1539527 | 書誌: HAL・BISp-SURF・British Library の索引。内容: 抄録 | ○ |
 | campbell2013 | Campbell A, Straker L, O'Sullivan P, Elliott B, Reid M. Lumbar loading in the elite adolescent tennis serve: link to low back pain. *Med Sci Sports Exerc* 2013;45(8):1562-1568 | 10.1249/MSS.0b013e31828bea5e | 書誌: Curtin 大学リポジトリの索引。内容: 抄録の抜粋 | ○ |
 | chow2009 | Chow JW, Park SA, Tillman MD. Lower trunk kinematics and muscle activity during different types of tennis serves. *Sports Med Arthrosc Rehabil Ther Technol* 2009;1:24 | 10.1186/1758-2555-1-24 | 書誌: PMC2770553・BMC の索引。内容: 抄録と表2の抜粋 | ○ |
-| connolly2021 | Connolly M, Middleton K, Spence G, Cant O, Reid M. Effects of lumbar spine abnormality and serve types on lumbar kinematics in elite adolescent tennis players. *Sports Med Open* 2021;7 | 10.1186/s40798-020-00295-2 | 書誌: Springer・PMC7801574・VU 大学リポジトリの索引（v1.3.0 で著者 5 名と 7 巻を検索結果で確認。論文番号は確認できず）。内容: 抄録 | ○ |
+| connolly2021 | Connolly M, Middleton K, Spence G, Cant O, Reid M. Effects of lumbar spine abnormality and serve types on lumbar kinematics in elite adolescent tennis players. *Sports Med Open* 2021;7:7 | 10.1186/s40798-020-00295-2 | 書誌: Springer・PMC7801574・VU 大学リポジトリの索引（v1.3.0 で著者 5 名と 7 巻を検索結果で確認。論文番号 7 は v1.3.1 で PMC・Springer の検索結果の要約で確認。原典 PDF では未確認）。内容: 抄録 | ○ |
 | kibler1995 | Kibler WB. Biomechanical analysis of the shoulder during tennis activities. *Clin Sports Med* 1995;14(1):79-85 | 未確認 | 書誌: 他論文の文献リスト（PMID 7712559）のみ。内容: 「脚・股関節・体幹で運動エネルギーの51%、力の54%」は**二次資料（総説）による引用**でしか確認できず | ×（本文のみ）。v1.1.0 で再検索：PMID 7712559 は他論文の文献リストに誌・巻・ページと並んで出るだけで、題名・著者と PMID を結びつける記録（PubMed 本体）を確認できなかった |
 | kibler2004 | Kibler WB, Sciascia A. Kinetic chain contributions to elbow function and dysfunction in sports. *Clin Sports Med* 2004;23(4):545-552 | 10.1016/j.csm.2004.04.010 | 書誌: EM-Consulte（出版社系）・QxMD の索引。内容: 抄録 | ○ |
 | kibler2006 | Kibler WB, Press J, Sciascia A. The role of core stability in athletic function. *Sports Med* 2006;36(3):189-198 | 10.2165/00007256-200636030-00001 | 書誌: PubMed 16526831・Springer の索引。内容: 抄録 | ○ |
@@ -104,7 +104,8 @@
 
 **elliott2003 の膝の群分け（v1.3.0 で見直し。品質・検証部 R1）**
 - 【論文・未確定】群の分け方と膝の角度の定義は、原典の全文を開けず確定できなかった。検索で得た抜粋は 2 種類あり、(a)「肩の最大外旋位（MER）で膝の屈曲が 10° より大きい選手を『効果的な脚の駆動』、10° 未満を『効果の小さい脚の駆動』とした」、(b)「前膝の屈曲 7.6° の群と 14.7° の群」。(b) は 10° を境に分けた 2 群の値（群の平均）と読めば (a) と矛盾しないが、原典では確かめていない。**どちらの数値も rules.json の判定には使わない。**
-- 【研究部の判断】論文の膝の値（7〜15° 程度）は、アプリの `front_knee_flexion_max`（構え〜トロフィーでの前膝の**最大**屈曲、180°−膝角度）とは**別の量**と考える。理由：(1) 抜粋 (a) のとおりなら測った時点は MER（脚がかなり伸びた後）で、アプリが見るトロフィー付近の最大屈曲とは時点が違う。(2) 膝をふつうに曲げるサーブでは、トロフィー付近の前膝の屈曲は数十度になり（品質・検証部の検索では 2024 年のメタ分析の抜粋で 64.5 ± 9.7°。研究部は原典未確認のため数値は使わない）、7〜15° とは桁が合わない。→ 「論文の区切り 10° をそのままアプリの目安に使った」という v1.2.0 までの説明は**取り下げる**。
+- 【論文・v1.3.1 で追加の抜粋】抄録の抜粋（検索結果）では (b) は「**バックスイング中**の前膝の屈曲が 7.6° の選手は、14.7° の選手と同程度の球速（162 km/h）で、MER での肩の内旋トルク（正規化）が大きかった（5.0%）。MER での肘の内反トルク（5.3% 対 3.9%）とそのピーク（6.3% 対 5.2%）も大きかった」と書かれている。一方 (a) の「MER で 10°」は 2026 年の総説（Sports Med Open、PMC13069043）による紹介で、原典の抄録の言葉ではない。**時点の書き方が抄録（バックスイング中）と総説（MER）で食い違い**、群の分け方・角度の定義は依然として未確定。
+- 【研究部の判断】論文の膝の値（7〜15° 程度）は、アプリの `front_knee_flexion_max`（構え〜トロフィーでの前膝の**最大**屈曲、180°−膝角度）とは**別の量**と考える。理由：(1) 抜粋 (a) のとおりなら測った時点は MER（脚がかなり伸びた後）で、アプリが見るトロフィー付近の最大屈曲とは時点が違う（v1.3.1 注：抄録の抜粋は「バックスイング中」と書いており、時点はアプリと近い可能性もある。その場合も理由 (2) から角度の定義が違うと考える）。(2) 膝をふつうに曲げるサーブでは、トロフィー付近の前膝の屈曲は数十度になり（品質・検証部の検索では 2024 年のメタ分析の抜粋で 64.5 ± 9.7°。研究部は原典未確認のため数値は使わない）、7〜15° とは桁が合わない。→ 「論文の区切り 10° をそのままアプリの目安に使った」という v1.2.0 までの説明は**取り下げる**。
 
 【アプリ目安】`front_knee_flexion_max` caution < 15° / alert < 10°（値は v1.2.0 から変えない）。**論文の数値ではない暫定値**。「前膝をほとんど曲げずにサーブしている」場合だけを拾うために低く置いた値で、10° と 15° の差は真横からの 2D 膝角度の誤差（約 5°）を見込んだ幅。ふつうに膝を曲げる選手（数十度）は大きく上回るので、目安の内側に入るのは「ほぼ膝を使っていない」サーブに限られる。実動画とコーチの目視で、低すぎないか（膝の曲げが浅いのに拾えていない選手がいないか）を β で見直す。膝の伸ばし量 `knee_extension_range` は caution < 15° / alert < 8°（論文に数値基準なし。曲げた量のほとんどを打球までに伸ばしていない場合を拾う考え方）。
 
@@ -324,3 +325,44 @@
 2. **ライティング部**：膝の 10° の説明（W1）と、腰の 2 ルールの「問題なし」の文（W3）を 12.1・12.2 に合わせてほしい。reid2008 は根拠として使ってよくなった。
 3. **品質・検証部**：R1・R2・R4・R5 に対応した。R1 の原典確認（群分けの時点・定義）は全文が開けず残っている。
 4. **企画部**：β の検証項目に「スマホを傾けた撮影」「大きく反ったサーブ（コーチの目視と比べる）」「膝の曲げが浅いサーブで膝のルールが拾えるか」を入れてほしい。
+
+---
+
+## 13. v1.3.1 の改訂（原典確認の再試行：qa-report R2-4 の 8）
+
+### 13.1 試した経路と結果（2026-12-07）
+- Crossref API・Semantic Scholar API・Europe PMC API・OpenAlex（Bash の curl）：エージェントのプロキシが接続を拒否（HTTP 403）。
+- WebFetch（Crossref API、Stanford 掲載の elliott2003 PDF、Victoria 大学リポジトリの connolly2021 PDF、著者のサイト）：すべて名前解決できず失敗（許可されていないホスト）。
+- 確認はこれまでと同じく **Web 検索の結果（索引・抄録の抜粋・検索エンジンの要約）だけ**。全文・PDF は今回も 1 本も開けていない。
+
+### 13.2 確認できたこと（rules.json の references・本文に反映）
+| 文献 | 確認した内容 | 根拠にした検索結果 |
+|---|---|---|
+| martin2013 | 著者 4 名：Martin C, Kulpa R, Delamarche P, Bideau B（Ropars は入らない） | PRIME PubMed（PMID 23724603 の索引）、HAL（hal-00763600）・他論文の文献リスト |
+| martin2014sjmss | 24(4):700-707 | 出版社（Wiley）の掲載ページ、HAL 由来の図書館目録（bib-bvb）。24:60-75 は一部の文献リストの誤記と判断 |
+| connolly2021 | 論文番号 7（Sports Med Open 2021;7:7、2021-01-11 掲載） | PMC・Springer の検索結果の要約 |
+| chow2009 | 表2：フラットサーブの反り 上級 19.3（SD 11.9）° 対 中上級 27.5（SD 10.9）°。抄録：反り p = 0.018、左横曲げ p = 0.038。全体の分散分析では技能の主効果は有意でない | PMC2770553・BMC の表2・Springer Medicine の検索結果 |
+| campbell2013 | 横曲げ方向の力はランニングの約 8 倍、フラットはキックより屈曲モーメントが大きい（平均差 2.7 N·kg⁻¹）、ラケット速度・打点は群間で差なし。対象は男子 20 名（腰痛既往 7 名・対照 13 名） | Ovid（MSSE）・ResearchGate の抄録の検索結果 |
+| elliott2003 | 7.6°・14.7° は抄録で「バックスイング中の前膝の屈曲」として書かれている（3.1） | UWA リポジトリ・ScienceDirect の抄録の検索結果 |
+
+ルール id と目安値は変えていない。`serve_low_knee_flexion` の literatureFinding は、上の elliott2003 の抜粋に合わせて文を直した（数値の判定への使い方は変えない）。rules.json の version は 1.3.1。
+
+### 13.3 公開前に専門家が原典で確認する項目
+次は検索の抜粋・要約でしか確かめられず、**原典（全文・PDF）で確認していない**。一般公開の前に、原典を読める専門家（または大学図書館経由）で確認すること。
+
+| # | 文献 | 確認すること | 結果によって変わるもの |
+|---|---|---|---|
+| 1 | elliott2003 | 膝の群分けの**時点**（バックスイング中か、MER か）と**閾値**（10° か）、膝の角度の**定義**（どこから測った屈曲か）、7.6°・14.7° が群の平均か代表値か | `serve_low_knee_flexion`・`serve_low_knee_flexion_elbow` の literatureFinding。定義がアプリの指標と同じと分かれば、目安値（15°・10°）の説明を見直す（値の変更は CEO 判断） |
+| 2 | elliott2003 | 肩の内旋トルク（4.3%・55.6 Nm 対 5.6%・63.9 Nm／MER で 5.0%）と肘の内反トルク（5.3%・60.2 Nm 対 3.9%・47.4 Nm、ピーク 6.3% 対 5.2%）が、どの群の比較の値か | 同上の literatureFinding |
+| 3 | martin2014sjmss | 24(4):700-707（原典の PDF の柱で） | references の書誌 |
+| 4 | martin2013 | 著者 4 名（原典の PDF で） | references の著者 |
+| 5 | connolly2021 | 論文番号 7（原典の PDF で） | references の pages |
+| 6 | chow2009 | 反り・左横曲げの群間比較（p = 0.018・0.038）の検定の方法と多重比較の補正、表2の他のサーブの値 | 3.3 の説明 |
+| 7 | campbell2013 | 腰痛既往群の「左（非利き手側）への横曲げ方向の力」の数値と統計 | `serve_trunk_lateral_tilt` の literatureFinding |
+
+### 13.4 他部署への申し送り（v1.3.1）
+1. **開発部**：rules.json は書誌と文の修正だけ（version 1.3.1）。connolly2021 の `pages` に論文番号 "7" を入れ、`biblioNote` を追加した。現在の表示（present.ts の「巻:pages」）では「7:7」となり、この誌の通常の書き方と同じなので変更は不要。
+2. **ライティング部**：膝の説明で「研究ではトロフィー（バックスイング）の膝の曲げで選手を分けた」などと書かないこと（時点・定義は未確定。13.3 の 1）。
+3. **品質・検証部**：R2-4 の 8 は書誌（martin2013・martin2014sjmss・connolly2021）を検索結果で確定。elliott2003 の群分けと chow2009・campbell2013 の統計の詳細は 13.3 に移した。
+4. **CEO**：13.3 を、薬機法・個人情報の専門家確認（R2-4 の 9）と並ぶ「公開前の確認項目」として扱ってほしい。
+

@@ -14,6 +14,7 @@ import { common, confidenceLabel, fmt, s13, s15, s16, strokeLabel, viewLabel } f
 import { missing } from '@/copy/missing';
 import { apiErrorText } from '@/lib/apiErrors';
 import { formatDateTime, formatSec } from '@/lib/format';
+import { shareBadgeCounts, shareBadges } from '@/lib/present';
 import { MAX_COMMENT } from '@/lib/share';
 import { useApp } from '@/state/app';
 import { WriteBlockedNote } from '@/components/writeBlock';
@@ -174,8 +175,10 @@ export default function Thread() {
             </Text>
             <Meta>{formatDateTime(detail.recordedAt ?? detail.createdAt)}</Meta>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
-              {detail.counts.alert ? <VerdictBadge level={low ? 'reference' : 'alert'} count={detail.counts.alert} small /> : null}
-              {detail.counts.caution ? <VerdictBadge level={low ? 'reference' : 'caution'} count={detail.counts.caution} small /> : null}
+              {/* 中身から数え直す（古いエンジンで送った共有の腰の注意は「参考」。qa D12） */}
+              {shareBadges(shareBadgeCounts(detail.counts, detail.result), low).map((b) => (
+                <VerdictBadge key={b.level} level={b.level} count={b.count} small />
+              ))}
               {detail.confidence ? <Meta>{confidenceLabel[detail.confidence]}</Meta> : null}
             </View>
             <Meta>{s15.notDiagnosis}</Meta>
