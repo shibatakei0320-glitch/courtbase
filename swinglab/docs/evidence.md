@@ -1,6 +1,6 @@
 # SwingLab 判定の根拠（evidence.md）
 
-研究・分析部 作成 / 2026-12-06（v1.1.0 で改訂：開発部の申し送りへの対応 → 10章 / v1.2.0 で改訂：サーブの腰の2ルールをワールド座標版で再開 → 11章）/ 対応する判定ルール: `app/src/analysis/rules.json`（version 1.2.0）
+研究・分析部 作成 / 2026-12-06（v1.1.0 で改訂：開発部の申し送りへの対応 → 10章 / v1.2.0 で改訂：サーブの腰の2ルールをワールド座標版で再開 → 11章 / v1.3.0 で改訂：品質・検証部の指摘と CEO 決定（ゲート3）への対応 → 12章）/ 対応する判定ルール: `app/src/analysis/rules.json`（version 1.3.0）
 
 ## 0. この文書の読み方と約束
 
@@ -30,14 +30,14 @@
 | fleisig2003 | Fleisig G, Nicholls R, Elliott B, Escamilla R. Kinematics used by world class tennis players to produce high-velocity serves. *Sports Biomech* 2003;2(1):51-64 | 10.1080/14763140308522807 | 書誌: UWA リポジトリ・ResearchGate の索引（DOI は ResearchGate の抜粋）。内容: 抄録の目的と結論のみ。**角度・角速度の数値は確認できず** | ○（数値は使わない） |
 | elliott1995 | Elliott B, Marshall RN, Noffal GJ. Contributions of upper limb segment rotations during the power serve in tennis. *J Appl Biomech* 1995;11(4):433-442 | 10.1123/jab.11.4.433 | 書誌: BISp-SURF の索引。内容: 「上腕内旋がラケット前方速度の約54%」は**後続論文による引用（二次資料）**で確認 | ○ |
 | marshall2000 | Marshall RN, Elliott BC. Long-axis rotation: the missing link in proximal-to-distal segmental sequencing. *J Sports Sci* 2000;18(4):247-254 | 10.1080/026404100364983 | 書誌: PRIME PubMed（PMID 10824641）・ResearchGate の索引。内容: 抄録 | ○ |
-| reid2008 | Reid M, Elliott B, Alderson J. Lower-limb coordination and shoulder joint mechanics in the tennis serve. *Med Sci Sports Exerc* 2008;40(2):308-315 | 未確認 | 書誌: 文献データベース（lida.sport-iat.de）と他論文の文献リスト。内容: 抄録。**DOI を検索結果で確認できなかった**。v1.1.0 で再検索：DOI の候補 10.1249/mss.0b013e31815c6d61 が検索要約に出たが、その DOI の文字列で検索しても該当ページが出ず、PMID も出なかったため確定できない | ×（本文のみ） |
-| martin2013 | Martin C, et al. Professional tennis players' serve: correlation between segmental angular momentums and ball velocity. *Sports Biomech* 2013;12(1) | 10.1080/14763141.2012.734321 | 書誌: 出版社（Taylor & Francis）ページの索引・PubMed 23724603 の検索結果。**著者全員とページは確認できず**。内容: 抄録の要約 | ○ |
-| martin2014sjmss | Martin C, Bideau B, Ropars M, Delamarche P, Kulpa R. Upper limb joint kinetic analysis during tennis serve: assessment of competitive level on efficiency and injury risks. *Scand J Med Sci Sports* 2014;24 | 10.1111/sms.12043 | 書誌: HAL 由来の図書館目録・zendy の索引。**候補にあった「2013 Sports Biomech」ではなく、この誌の 2014 年（オンライン 2013 年）だった**。ページは確認できず。内容: 抄録 | ○ |
+| reid2008 | Reid M, Elliott B, Alderson J. Lower-limb coordination and shoulder joint mechanics in the tennis serve. *Med Sci Sports Exerc* 2008;40(2):308-315 | 10.1249/mss.0b013e31815c6d61 | 書誌: 文献データベース（lida.sport-iat.de）と他論文の文献リスト。内容: 抄録。**DOI を検索結果で確認できなかった**。v1.1.0 で再検索：DOI の候補 10.1249/mss.0b013e31815c6d61 が検索要約に出たが、その DOI の文字列で検索しても該当ページが出ず、PMID も出なかったため確定できない。**v1.3.0 で確定**：文献データベース LIDA（lida.sport-iat.de）の記録に題名・誌・巻号・ページと並んでこの DOI があることを、品質・検証部と研究部がそれぞれの検索で確認した（PMID は未確認） | ○（v1.3.0 から rules.json に追加） |
+| martin2013 | Martin C, et al. Professional tennis players' serve: correlation between segmental angular momentums and ball velocity. *Sports Biomech* 2013;12(1):2-14 | 10.1080/14763141.2012.734321 | 書誌: 出版社（Taylor & Francis）ページの索引・PubMed 23724603 の検索結果。ページ 2-14 は v1.3.0 で検索結果（出版社の書誌）で確認。**著者全員は確認できず**。内容: 抄録の要約 | ○ |
+| martin2014sjmss | Martin C, Bideau B, Ropars M, Delamarche P, Kulpa R. Upper limb joint kinetic analysis during tennis serve: assessment of competitive level on efficiency and injury risks. *Scand J Med Sci Sports* 2014;24 | 10.1111/sms.12043 | 書誌: HAL 由来の図書館目録・zendy の索引。**候補にあった「2013 Sports Biomech」ではなく、この誌の 2014 年（オンライン 2013 年）だった**。ページは確認できず（v1.3.0：品質・検証部の検索では 24(4):700-707、研究部の検索では他論文の文献リストに 24:60-75 と出て食い違うため、未確定のまま）。内容: 抄録 | ○ |
 | martin2014ajsm | Martin C, Bideau B, Bideau N, Nicolas G, Delamarche P, Kulpa R. Energy flow analysis during the tennis serve: comparison between injured and noninjured tennis players. *Am J Sports Med* 2014;42(11):2751-2760 | 10.1177/0363546514547173 | 書誌: HAL・British Library・QxMD（PMID 25167995）の索引。内容: 抄録 | ○ |
 | touzard2019 | Touzard P, Kulpa R, Bideau B, Montalvan B, Martin C. Biomechanical analysis of the "waiter's serve" on upper limb loads in young elite tennis players. *Eur J Sport Sci* 2019;19(6):765-773 | 10.1080/17461391.2018.1539527 | 書誌: HAL・BISp-SURF・British Library の索引。内容: 抄録 | ○ |
 | campbell2013 | Campbell A, Straker L, O'Sullivan P, Elliott B, Reid M. Lumbar loading in the elite adolescent tennis serve: link to low back pain. *Med Sci Sports Exerc* 2013;45(8):1562-1568 | 10.1249/MSS.0b013e31828bea5e | 書誌: Curtin 大学リポジトリの索引。内容: 抄録の抜粋 | ○ |
 | chow2009 | Chow JW, Park SA, Tillman MD. Lower trunk kinematics and muscle activity during different types of tennis serves. *Sports Med Arthrosc Rehabil Ther Technol* 2009;1:24 | 10.1186/1758-2555-1-24 | 書誌: PMC2770553・BMC の索引。内容: 抄録と表2の抜粋 | ○ |
-| connolly2021 | Connolly M, et al. Effects of lumbar spine abnormality and serve types on lumbar kinematics in elite adolescent tennis players. *Sports Med Open* 2021 | 10.1186/s40798-020-00295-2 | 書誌: Springer・PMC7801574 の索引（巻・論文番号は確認できず）。内容: 抄録 | ○ |
+| connolly2021 | Connolly M, Middleton K, Spence G, Cant O, Reid M. Effects of lumbar spine abnormality and serve types on lumbar kinematics in elite adolescent tennis players. *Sports Med Open* 2021;7 | 10.1186/s40798-020-00295-2 | 書誌: Springer・PMC7801574・VU 大学リポジトリの索引（v1.3.0 で著者 5 名と 7 巻を検索結果で確認。論文番号は確認できず）。内容: 抄録 | ○ |
 | kibler1995 | Kibler WB. Biomechanical analysis of the shoulder during tennis activities. *Clin Sports Med* 1995;14(1):79-85 | 未確認 | 書誌: 他論文の文献リスト（PMID 7712559）のみ。内容: 「脚・股関節・体幹で運動エネルギーの51%、力の54%」は**二次資料（総説）による引用**でしか確認できず | ×（本文のみ）。v1.1.0 で再検索：PMID 7712559 は他論文の文献リストに誌・巻・ページと並んで出るだけで、題名・著者と PMID を結びつける記録（PubMed 本体）を確認できなかった |
 | kibler2004 | Kibler WB, Sciascia A. Kinetic chain contributions to elbow function and dysfunction in sports. *Clin Sports Med* 2004;23(4):545-552 | 10.1016/j.csm.2004.04.010 | 書誌: EM-Consulte（出版社系）・QxMD の索引。内容: 抄録 | ○ |
 | kibler2006 | Kibler WB, Press J, Sciascia A. The role of core stability in athletic function. *Sports Med* 2006;36(3):189-198 | 10.2165/00007256-200636030-00001 | 書誌: PubMed 16526831・Springer の索引。内容: 抄録 | ○ |
@@ -60,7 +60,7 @@
 |---|---|
 | Martin et al. 2013 Sports Biomech | 2つの論文が混ざっていた可能性。① Sports Biomech 2013;12(1)「segmental angular momentums」は実在を確認して採用（martin2013）。② 「効率と怪我リスク」の論文は Scand J Med Sci Sports 2014（martin2014sjmss）だった。 |
 | Martin et al. 2014 AJSM | 実在。題名は「Energy flow analysis during the tennis serve: comparison between injured and noninjured tennis players」。 |
-| Reid, Elliott, Alderson 2008 | 実在・抄録確認済み。v1.1.0 でも DOI・PMID を確定できなかったため `rules.json` には入れず、本文の説明にだけ使う（同じ著者の 2007 年 BJSM 論文の PMID 17513331 は別論文なので使わない）。 |
+| Reid, Elliott, Alderson 2008 | 実在・抄録確認済み。v1.1.0 では DOI・PMID を確定できず本文の説明にだけ使っていた。**v1.3.0 で DOI を確定し、`rules.json` の references に reid2008 として追加**（1章の表）。同じ著者の 2007 年 BJSM 論文の PMID 17513331 は別論文なので使わない。 |
 | Kibler 1995 | 書誌（誌・巻・ページ・PMID）は文献リストで確認できたが、題名と DOI・本文を直接確認できなかった（v1.1.0 の再検索でも同じ）。よく引かれる「51% / 54%」は二次資料経由でしか確認できないため、**参考情報**としてのみ記載し、判定ルールの根拠にはしない。 |
 | Putnam 1993 | 実在・抄録確認済み。v1.1.0 で PMID 8505347 により `rules.json` に追加（serve_sequence_order・groundstroke_sequence_order の根拠）。 |
 | Landlinger et al. 2010 | 実在・表の数値まで確認。CEO 決定（PMID / PMCID での参照可）を受け、v1.1.0 で `rules.json` に追加（groundstroke_sequence_order の根拠）。 |
@@ -96,17 +96,21 @@
 ## 3. サーブ
 
 ### 3.1 下肢（膝）と肩・肘の負荷
-- 【論文】前膝を十分に曲げた群（10°を超える）は、曲げが小さい群より、肩の内旋トルクのピークが小さかった（体重×身長正規化 4.3%・55.6 Nm 対 5.6%・63.9 Nm）。曲げが小さい群は、最大外旋位での肘の内反トルクが大きかった（5.3%・60.2 Nm 対 3.9%・47.4 Nm）。著者は、バックスイング中に膝を曲げることをすべての選手にすすめている（elliott2003。数値は抄録の抜粋で確認。群の平均膝角度は抜粋で一貫しなかったため使わない）。
-- 【論文】足をそろえる／引く／脚の駆動を小さくする、の3種類のサーブを比べると、技術を分けたのは後ろ脚・前脚の膝の伸展範囲と後ろ膝の伸展角速度だった。肩の関節トルクは技術間で同程度で、**異なる脚の使い方から同程度の肩の力学が生まれていた**（reid2008, 抄録）。→「脚を使わない＝必ず肩の負荷が増える」とまでは言えない。elliott2003 の結果と合わせ、**膝の曲げが極端に小さい場合を注意として扱う**のが妥当。
+- 【論文】前膝の曲げが大きい群は、曲げが小さい群より、肩の内旋トルクのピークが小さかった（体重×身長正規化 4.3%・55.6 Nm 対 5.6%・63.9 Nm）。曲げが小さい群は、最大外旋位での肘の内反トルクが大きかった（5.3%・60.2 Nm 対 3.9%・47.4 Nm）。著者は、バックスイング中に膝を曲げることをすべての選手にすすめている（elliott2003。数値は抄録の抜粋で確認）。
+- 【論文】足をそろえる／引く／脚の駆動を小さくする、の3種類のサーブを比べると、技術を分けたのは後ろ脚・前脚の膝の伸展範囲と後ろ膝の伸展角速度だった。肩の関節トルクは技術間で同程度で、**異なる脚の使い方から同程度の肩の力学が生まれていた**（reid2008, 抄録。v1.3.0 で書誌を確定）。→「脚を使わない＝必ず肩の負荷が増える」とまでは言えない。elliott2003 の結果と合わせ、**膝の曲げが極端に小さい場合を注意として扱う**のが妥当。
 - 【論文】サーブは連鎖全体の部位の回転の連続であり、8段階（準備・加速・フォロースルーの3相）で評価するモデルが提案されている（kovacs2011, 抄録）。
 
 2D での測定：真横（side）からの膝角度は、膝の曲げの面がカメラにほぼ平行なので 2D でも比較的よく測れる（7章の歩行研究で下肢の誤差は概ね 5〜9° 程度の報告）。ただし体が回るトロフィー付近では膝がカメラに対して斜めになり、角度が小さめ／大きめに写る。
 
-【アプリ目安】`front_knee_flexion_max` caution < 15° / alert < 10°。論文の区切り（10°）を alert に使い、2D の誤差（約5°）を見込んで caution を 15° に置いた。膝の伸ばし量 `knee_extension_range` は caution < 15° / alert < 8°（論文に数値基準なし。曲げた量のほとんどを打球までに伸ばしていない場合を拾う考え方）。
+**elliott2003 の膝の群分け（v1.3.0 で見直し。品質・検証部 R1）**
+- 【論文・未確定】群の分け方と膝の角度の定義は、原典の全文を開けず確定できなかった。検索で得た抜粋は 2 種類あり、(a)「肩の最大外旋位（MER）で膝の屈曲が 10° より大きい選手を『効果的な脚の駆動』、10° 未満を『効果の小さい脚の駆動』とした」、(b)「前膝の屈曲 7.6° の群と 14.7° の群」。(b) は 10° を境に分けた 2 群の値（群の平均）と読めば (a) と矛盾しないが、原典では確かめていない。**どちらの数値も rules.json の判定には使わない。**
+- 【研究部の判断】論文の膝の値（7〜15° 程度）は、アプリの `front_knee_flexion_max`（構え〜トロフィーでの前膝の**最大**屈曲、180°−膝角度）とは**別の量**と考える。理由：(1) 抜粋 (a) のとおりなら測った時点は MER（脚がかなり伸びた後）で、アプリが見るトロフィー付近の最大屈曲とは時点が違う。(2) 膝をふつうに曲げるサーブでは、トロフィー付近の前膝の屈曲は数十度になり（品質・検証部の検索では 2024 年のメタ分析の抜粋で 64.5 ± 9.7°。研究部は原典未確認のため数値は使わない）、7〜15° とは桁が合わない。→ 「論文の区切り 10° をそのままアプリの目安に使った」という v1.2.0 までの説明は**取り下げる**。
+
+【アプリ目安】`front_knee_flexion_max` caution < 15° / alert < 10°（値は v1.2.0 から変えない）。**論文の数値ではない暫定値**。「前膝をほとんど曲げずにサーブしている」場合だけを拾うために低く置いた値で、10° と 15° の差は真横からの 2D 膝角度の誤差（約 5°）を見込んだ幅。ふつうに膝を曲げる選手（数十度）は大きく上回るので、目安の内側に入るのは「ほぼ膝を使っていない」サーブに限られる。実動画とコーチの目視で、低すぎないか（膝の曲げが浅いのに拾えていない選手がいないか）を β で見直す。膝の伸ばし量 `knee_extension_range` は caution < 15° / alert < 8°（論文に数値基準なし。曲げた量のほとんどを打球までに伸ばしていない場合を拾う考え方）。
 
 ### 3.2 肩：腕の位置・「ウェイターズサーブ」
 - 【論文】ジュニア（12〜15歳、フランス国内上位10位）18名で、コーチが「ウェイターズサーブ」（トロフィー〜コッキングで肘が下がり、手のひらが上を向く形）と判定した群は、コッキング局面で**肩の外転が有意に小さく、手首の伸展が大きく**、上肢の関節負荷が高かった。12か月の追跡で怪我の発生に群間差はなかった（touzard2019, 抄録）。
-- 【論文】世界トップ選手のサーブの関節の角度・角速度の範囲が報告されている（fleisig2003）。**今回は具体値（打球時の肩外転角など）を確認できなかった**ため、数値は使わない。
+- 【論文】世界トップ選手のサーブの関節の角度・角速度の範囲が報告されている（fleisig2003）。**今回は具体値（打球時の肩外転角など）を確認できなかった**ため、数値は使わない。v1.3.0 から `serve_low_shoulder_abduction` の根拠（evidence）からも外した（中身のある根拠になっていないため。判定は変わらない）。
 
 2D での測定：肩の外転（上腕と体幹の角度）は、正面／背面から見ると比較的測れるが、真横では腕が前に出た量（水平内転）と区別できない。肘が肩の線より下がっているかは、背面・正面からなら高さの比較で見やすい。肩の外旋・内旋（腕のひねり）は測れない。
 参考：スマホ動画＋MediaPipe で肩外転角を測った研究では、MediaPipe 単体の角度は正確ではなく、機械学習で補正して初めてゴニオメーターと高い一致（R² = 0.988）になった（kusunose2023, 抄録）。→ 生の 2D 角度をそのまま医療的な可動域の値として見せない。
@@ -114,8 +118,8 @@
 【アプリ目安】`elbow_below_shoulder_at_trophy` caution > 0.10 / alert > 0.20（体幹長比）。`shoulder_abduction_at_impact` caution < 85° / alert < 75°。打球時の外転角の論文値は確認できていないため、**後者は「腕が体から離れず低い位置で振っている」大きな崩れだけを拾う**よう低めに置き、信頼度の条件を厳しく（0.7）した。
 
 ### 3.3 腰（体幹の反り・横曲げ）— 思春期の選手
-- 【論文】エリートの思春期男子選手で、キックサーブ・フラットサーブとも腰部は大きな負荷を受け、横曲げ方向の力はランニングの約8倍。フラットサーブはキックサーブより屈曲モーメントが大きかった（平均差 2.7 N·kg⁻¹）。ラケット速度や打点の位置は腰痛群と非腰痛群で差がなかった（campbell2013, 抄録）。腰痛の既往がある選手で**左側（非利き手側）への横曲げ方向の力**が大きかったと後続論文が引用している（二次資料）。
-- 【論文】成人男子（上級 11 名・中上級 8 名）の腰部（中位〜下位体幹間）の角度では、上級群のほうが伸展（反り）が小さく（フラット：約 19.3° 対 27.5°）、左への横曲げが大きかった（chow2009, 抄録と表2）。反りの繰り返しは脊椎分離症の素因と一般に考えられている、と同論文は述べる。
+- 【論文】エリートの思春期男子選手で、キックサーブ・フラットサーブとも腰部は大きな負荷を受け、横曲げ方向の力はランニングの約8倍。フラットサーブはキックサーブより屈曲モーメントが大きかった（平均差 2.7 N·kg⁻¹）。ラケット速度や打点の位置は腰痛群と非腰痛群で差がなかった。腰痛の既往がある選手では**左側（非利き手側）への横曲げ方向の力**が大きかった（campbell2013, 抄録。v1.3.0 で抄録そのものにあることを品質・検証部が確認したため「後続論文による引用」の注記を外した）。
+- 【論文】成人男子（上級 11 名・中上級 8 名）の腰部（中位〜下位体幹間）の角度では、上級群のほうが伸展（反り）が小さく（フラット：約 19.3° 対 27.5°）、左への横曲げが大きかった（chow2009, 抄録と表2）。なお抄録では、技能×サーブの種類×体幹の動きの分散分析で**技能の主効果は有意でなかった**とし、そのうえで**反り（p = 0.018）と左の横曲げ（p = 0.038）を個別に比べると上級群との差が有意**だったと書いている。全体の主効果と、動きごとの比較という別々の検定の話で、食い違いではない（v1.3.0、検索の抄録の抜粋で確認。事後比較の方法と多重比較の補正は全文で未確認）。反りの繰り返しは脊椎分離症の素因と一般に考えられている、と同論文は述べる。
 - 【論文】エリート思春期選手で、腰椎の異常がある選手とない選手の骨盤・体幹の動きの大きさに差はなく、違いはタイミングにあった（connolly2021, 抄録）。→ **角度の大きさだけで腰の怪我を予測することはできない**。
 
 2D での測定（v1.1.0 で見直し → 10章）：体幹の反り（side view）と横への傾き（back/front view）は、両肩中点−両腰中点の線で測れる——と v1.0.0 では考えたが、サーブでは体が約90°回るため、画像の面に乗る量が時点で入れ替わり、縮んで写る。v1.1.0 から 2D の値は判定に使わず、v1.2.0 からワールド座標で体の向きを基準にした指標（`trunk_extension_world_max`・`trunk_lateral_tilt_world_max`）で判定する（真横・真後ろ・正面のどれでも。ワールド座標の精度の限界は 11 章）。ただしこれは**体幹全体の鉛直からの傾き**で、論文の「腰部の関節角度」（下位体幹どうしの相対角）とは別物。サーブではボールを前に打つために体全体が前・横に傾くので、傾きのすべてが腰の曲げではない。

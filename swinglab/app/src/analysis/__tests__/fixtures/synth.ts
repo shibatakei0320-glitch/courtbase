@@ -81,7 +81,28 @@ export type SynthOptions = {
   /** ワールド座標を出さない */
   noWorld?: boolean;
   seed?: number;
+  /**
+   * スマホの傾き（deg）。カメラ座標（画像・ワールドの両方）を回す。
+   * roll: 光軸まわり（画面の中で傾く。正 = 画像で反時計回りに見える向きにカメラを回す）、
+   * pitch: 左右の軸まわり（上下に傾ける。正 = カメラを上に向ける）。
+   * MediaPipe のワールド座標の軸がカメラに沿う（重力に沿わない）という見立て（qa-report 6章）を再現する。
+   */
+  cameraRoll?: number;
+  cameraPitch?: number;
 };
+
+/** カメラの傾きで、カメラ座標を回す（カメラが傾く＝写る世界が逆に回る） */
+function tiltCamera(c: { x: number; y: number; depth: number }, rollDeg: number, pitchDeg: number) {
+  const r = -rollDeg * D;
+  const p = -pitchDeg * D;
+  // roll（光軸＝depth まわり）
+  const x1 = c.x * Math.cos(r) - c.y * Math.sin(r);
+  const y1 = c.x * Math.sin(r) + c.y * Math.cos(r);
+  // pitch（x 軸まわり）
+  const y2 = y1 * Math.cos(p) - c.depth * Math.sin(p);
+  const d2 = y1 * Math.sin(p) + c.depth * Math.cos(p);
+  return { x: x1, y: y2, depth: d2 };
+}
 
 const L_THIGH = 0.45;
 const L_SHANK = 0.45;
@@ -232,7 +253,12 @@ export function synthTrack(stateAt: (t: number) => BodyState, opts: SynthOptions
       }
       pts = m;
     }
-    const cam = pts.map((p) => toCamera(p, view));
+    const roll = opts.cameraRoll ?? 0;
+    const pitch = opts.cameraPitch ?? 0;
+    const cam = pts.map((p) => {
+      const c = toCamera(p, view);
+      return roll || pitch ? tiltCamera(c, roll, pitch) : c;
+    });
     const hipC = { x: (cam[23].x + cam[24].x) / 2, y: (cam[23].y + cam[24].y) / 2, depth: (cam[23].depth + cam[24].depth) / 2 };
     const nPx = opts.noisePx ?? 0;
     const nW = opts.noiseWorld ?? 0;

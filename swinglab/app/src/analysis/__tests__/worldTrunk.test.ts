@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultRules } from '../defaultRules';
 import { analyzeSwing } from '../engine';
 import { worldTrunkAngles } from '../metrics';
-import { judgeRule, parseRules } from '../rules';
+import { isOkWithheld, judgeRule, parseRules } from '../rules';
 import type { Conditions, MetricValue, Rule, View } from '../types';
 import rulesFixture from './fixtures/rules.fixture.json';
 import { idealServe, TROPHY_T } from './fixtures/synth';
@@ -154,5 +154,109 @@ describe('suspended のルールは not_implemented（判定停止中）', () =>
     expect(judgeRule(susp, r.metrics, serve('side'), false).reason).toBe('not_implemented');
     const noView: Rule = { ...base, views: [] };
     expect(judgeRule(noView, r.metrics, serve('side'), false).reason).toBe('view_not_supported');
+  });
+});
+
+describe('ゲート3 D1：サーブの腰の2ルールは「問題なし」を出さない（スマホの傾き）', () => {
+  const WAIST = ['serve_trunk_extension', 'serve_trunk_lateral_tilt'];
+  const find = (r: ReturnType<typeof analyzeSwing>, id: string) => [...r.injuryRisks, ...r.efficiency].find((x) => x.ruleId === id)!;
+  const tilts: { roll?: number; pitch?: number }[] = [
+    {},
+    { roll: 5 },
+    { roll: -5 },
+    { roll: 10 },
+    { roll: -10 },
+    { pitch: 5 },
+    { pitch: -5 },
+    { pitch: 10 },
+    { pitch: -10 },
+  ];
+
+  it('合成テストの傾きが効いている：真横で pitch +10° だと、真の反り30°・横傾き40°（注意）が目安内まで小さく読まれる', () => {
+    const r = analyzeSwing(
+      idealServe({ view: 'side', cameraPitch: 10 }, { trunkExtensionMax: 30, trunkLateralTiltMax: 40 }),
+      serve('side'),
+      defaultRules,
+    );
+    const ext = num(r.metrics.trunk_extension_world_max);
+    const lat = num(r.metrics.trunk_lateral_tilt_world_max);
+    expect(ext).toBeLessThan(25);
+    expect(lat).toBeLessThan(35);
+    // 値は目安内だが、判定は「問題なし」ではなく 測れない（確認中）
+    for (const id of WAIST) {
+      const j = find(r, id);
+      expect(j.level).toBe('unknown');
+      expect(j.pendingVerification).toBe(true);
+      expect(j.reason).toBeUndefined();
+      expect(j.value).not.toBeNull();
+    }
+  });
+
+  for (const view of ['side', 'back', 'front'] as const) {
+    it.each(tilts)(`${view}：傾き %o でも、真の反り30°・横傾き40°が「問題なし」にならない`, ({ roll, pitch }) => {
+      const r = analyzeSwing(
+        idealServe({ view, cameraRoll: roll, cameraPitch: pitch }, { trunkExtensionMax: 30, trunkLateralTiltMax: 40 }),
+        serve(view),
+        defaultRules,
+      );
+      for (const id of WAIST) {
+        const j = find(r, id);
+        expect(j.level).not.toBe('ok');
+        expect(j.pendingVerification).toBe(true);
+      }
+    });
+  }
+
+  it('まっすぐ立ったサーブ（反り・横傾き 0°）でも、傾き 0°/5°/10° のどれでも「問題なし」にならない', () => {
+    for (const t of tilts) {
+      const r = analyzeSwing(
+        idealServe({ view: 'back', cameraRoll: t.roll, cameraPitch: t.pitch }, { trunkExtensionMax: 0, trunkLateralTiltMax: 0 }),
+        serve('back'),
+        defaultRules,
+      );
+      for (const id of WAIST) expect(find(r, id).level).toBe('unknown');
+    }
+  });
+
+  it('目安を超えたときは注意・要確認を出す（画面で「参考」にするため pendingVerification を付ける）', () => {
+    const r = analyzeSwing(idealServe({ view: 'back' }, { trunkExtensionMax: 40, trunkLateralTiltMax: 50 }), serve('back'), defaultRules);
+    for (const id of WAIST) {
+      const j = find(r, id);
+      expect(j.level).toBe('alert');
+      expect(j.pendingVerification).toBe(true);
+    }
+    // 参考のルールは、コマ送りの印の色（注意・要確認）にしない
+    for (const k of r.keyFrames) {
+      if (k.ruleIds.length && k.ruleIds.every((id) => WAIST.includes(id))) expect(k.level).toBe('unknown');
+    }
+  });
+
+  it('ほかのルールは従来どおり「問題なし」を出し、pendingVerification は false', () => {
+    const r = analyzeSwing(idealServe({ view: 'side' }), serve('side'), defaultRules);
+    const others = [...r.injuryRisks, ...r.efficiency].filter((j) => !WAIST.includes(j.ruleId));
+    expect(others.some((j) => j.level === 'ok')).toBe(true);
+    for (const j of others) expect(j.pendingVerification).toBe(false);
+  });
+
+  it('rules.json の okSuppressed があればそれに従う（false で解除、true でほかのルールにも効く）。無ければ ruleId', () => {
+    const r = analyzeSwing(idealServe({ view: 'back' }, { trunkExtensionMax: 0, trunkLateralTiltMax: 0 }), serve('back'), defaultRules);
+    const ext = defaultRules.rules.find((x) => x.id === 'serve_trunk_extension')!;
+    const plain: Rule = { ...ext, suspended: undefined };
+    delete (plain as Record<string, unknown>).okSuppressed;
+    expect(isOkWithheld(plain)).toBe(true);
+    expect(judgeRule(plain, r.metrics, serve('back'), false).level).toBe('unknown');
+    const released: Rule = { ...plain, okSuppressed: false };
+    expect(isOkWithheld(released)).toBe(false);
+    expect(judgeRule(released, r.metrics, serve('back'), false).level).toBe('ok');
+    const other: Rule = { ...plain, id: 'some_other_rule', okSuppressed: { reason: 'test' } };
+    expect(judgeRule(other, r.metrics, serve('back'), false).level).toBe('unknown');
+    const otherPlain: Rule = { ...plain, id: 'some_other_rule' };
+    expect(judgeRule(otherPlain, r.metrics, serve('back'), false).level).toBe('ok');
+  });
+
+  it('okSuppressed の形がおかしい rules.json は読み込みで止める', () => {
+    const bad = JSON.parse(JSON.stringify(rulesFixture));
+    bad.rules[0].okSuppressed = 'yes';
+    expect(() => parseRules(bad)).toThrow(/okSuppressed/);
   });
 });

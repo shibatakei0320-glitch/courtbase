@@ -21,8 +21,15 @@ import type {
   RulesFile,
 } from './types';
 
-export const ENGINE_VERSION = '0.1.0';
+export const ENGINE_VERSION = '0.2.0';
 export const DEFAULT_MIN_GLOBAL_CONFIDENCE = 0.4;
+/** 信頼度の段階（product-spec・CEO 決定：高 0.75 以上、中 0.6 以上） */
+export const CONFIDENCE_HIGH = 0.75;
+export const CONFIDENCE_MEDIUM = 0.6;
+
+export function confidenceLevelOf(score: number): AnalysisConfidence['level'] {
+  return score >= CONFIDENCE_HIGH ? 'high' : score >= CONFIDENCE_MEDIUM ? 'medium' : 'low';
+}
 
 export class AnalysisError extends Error {
   constructor(
@@ -65,7 +72,7 @@ export function analyzeSwing(
   if (phases.impactSource === 'manual') notes.push('impact_manual');
   const confidence: AnalysisConfidence = {
     score,
-    level: score >= 0.75 ? 'high' : score >= 0.55 ? 'medium' : 'low',
+    level: confidenceLevelOf(score),
     meanVisibility,
     missingRate,
     fps: Math.round(p.fps * 100) / 100,
@@ -132,6 +139,8 @@ function buildKeyFrames(
     if (!k.kinds.includes('metric') && j.frame !== impact && j.frame !== loadingEnd) k.kinds.push('metric');
     if (!k.metrics.includes(j.metric)) k.metrics.push(j.metric);
     k.ruleIds.push(j.ruleId);
+    // 確かめ待ち（参考）のルールは、コマ送りの注意・要確認の印の色にしない
+    if (j.pendingVerification) continue;
     if (LEVEL_SEVERITY[j.level] > LEVEL_SEVERITY[k.level]) k.level = j.level;
   }
   // 打球・トロフィーのコマで値を読んだ指標も載せておく（判定が ok でも、その場面を見る理由になる）

@@ -137,6 +137,12 @@ export type Rule = {
    * reason: 'not_implemented'（判定停止中）にする。plannedMetric などは再開時の予定。
    */
   suspended?: { reason: string; plannedMetric?: string; plannedViews?: View[]; plannedMinConfidence?: number };
+  /**
+   * （任意）実機での確かめが終わるまで「問題なし」を出さないルール（ゲート3 D1）。
+   * true（またはオブジェクト）なら、目安内は unknown（pendingVerification）、目安超えは判定を出すが画面では「参考」。
+   * 省略時はエンジンの既定（OK_WITHHELD_RULE_IDS）に従う。false を明示すると解除。
+   */
+  okSuppressed?: boolean | { reason?: string; [key: string]: unknown };
   [key: string]: unknown;
 };
 
@@ -177,8 +183,14 @@ export type RuleJudgement = {
   alert: number;
   confidence: number;
   minConfidence: number;
-  /** level が unknown のときの理由 */
+  /** level が unknown のときの理由（pendingVerification で unknown にしたときは付けない） */
   reason?: UnknownReason | 'low_confidence' | 'global_low_confidence';
+  /**
+   * 実機での確かめ待ちのルール（ゲート3 D1、Rule.okSuppressed）。true のとき:
+   * 目安内でも level は 'ok' にせず 'unknown'（確認中）、目安超えの caution / alert は画面で「参考」にする。
+   * エンジン 0.2.0 以降は必ず入る。古い結果（無い）は画面側で ruleId から判断する。
+   */
+  pendingVerification?: boolean;
   frame?: number;
   t?: number;
   evidence: string[];

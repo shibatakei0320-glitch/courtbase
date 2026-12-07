@@ -49,6 +49,9 @@ export function parseRules(json: unknown): RulesFile {
     else if (r.direction === 'above' && r.alert < r.caution) errors.push(`${at}: above なのに alert < caution`);
     if (typeof r.minConfidence !== 'number') errors.push(`${at}: minConfidence`);
     if (!Array.isArray(r.evidence)) errors.push(`${at}: evidence`);
+    if (r.okSuppressed !== undefined && typeof r.okSuppressed !== 'boolean' && !isObj(r.okSuppressed)) {
+      errors.push(`${at}: okSuppressed`);
+    }
   });
   if (errors.length) throw new RulesFormatError(`rules.json: ${errors.join(' / ')}`);
   return json as unknown as RulesFile;
@@ -79,6 +82,20 @@ export function levelFor(value: number, rule: Pick<Rule, 'direction' | 'caution'
   return 'ok';
 }
 
+/**
+ * 実機での確かめが終わるまで「問題なし」を出さないルール（ゲート3 D1・CEO 決定）。
+ * サーブの腰の2ルールは MediaPipe のワールド座標の軸がカメラに沿う（重力に沿わない）とみられ、
+ * スマホの傾きの分だけ角度がずれる（10° の傾きで「注意」が「問題なし」に変わる合成例あり）。
+ * rules.json に okSuppressed があればそれに従い、無ければこの一覧で判断する。
+ */
+export const OK_WITHHELD_RULE_IDS: readonly string[] = ['serve_trunk_extension', 'serve_trunk_lateral_tilt'];
+
+/** このルールで「問題なし」を出さないか（rules.json の okSuppressed が優先、無ければ ruleId） */
+export function isOkWithheld(rule: Pick<Rule, 'id' | 'okSuppressed'>): boolean {
+  if (rule.okSuppressed !== undefined && rule.okSuppressed !== null) return rule.okSuppressed !== false;
+  return OK_WITHHELD_RULE_IDS.includes(rule.id);
+}
+
 export function judgeRule(
   rule: Rule,
   metrics: Record<string, MetricValue>,
@@ -105,6 +122,7 @@ export function judgeRule(
     literatureFinding: rule.literatureFinding ?? '',
     appThresholdRationale: rule.appThresholdRationale ?? '',
     coachingCue: rule.coachingCue ?? '',
+    pendingVerification: isOkWithheld(rule),
   };
   // 判定停止中のルールは、撮影方向の問題ではないので view_not_supported にしない
   if (rule.suspended) return { ...base, reason: 'not_implemented' };
@@ -115,7 +133,10 @@ export function judgeRule(
   const rounded = Number.isFinite(value) ? value : null;
   if (globalSuppressed) return { ...base, value: rounded, reason: 'global_low_confidence' };
   if (m.confidence < rule.minConfidence) return { ...base, value: rounded, reason: 'low_confidence' };
-  return { ...base, value: rounded, level: levelFor(value, rule) };
+  const level = levelFor(value, rule);
+  // 確かめ待ちのルールは、目安内でも「問題なし」と言わない（測れない＝確認中）。目安超えはそのまま返し、画面で「参考」にする
+  if (level === 'ok' && base.pendingVerification) return { ...base, value: rounded, level: 'unknown' };
+  return { ...base, value: rounded, level };
 }
 
 export const LEVEL_SEVERITY: Record<Level, number> = { alert: 3, caution: 2, ok: 1, unknown: 0 };
