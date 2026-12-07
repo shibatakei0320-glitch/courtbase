@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { familyOf } from "@/lib/family";
 import { fromJst, jstDateKey } from "@/lib/format";
 import { handle, json, requireAppUser } from "@/lib/swinglab/http";
-import { fullName, swingCoachWhere } from "@/lib/swinglab/shares";
+import { fullName, isSwingCoach, swingCoachWhere } from "@/lib/swinglab/shares";
 import { isMinor } from "@/lib/swinglab/consent";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,10 @@ export const dynamic = "force-dynamic";
  */
 export const GET = handle(async (req: Request) => {
   const u = await requireAppUser(req);
-  if (u.kind === "staff") return json({ user: { kind: "staff", id: u.staff.id, name: u.staff.name, role: u.staff.role } });
+  // canCoach：会員への送付・コメントができるか（オーナーか有効なクラスの担当。false なら 403 not_coach になる）
+  if (u.kind === "staff") {
+    return json({ user: { kind: "staff", id: u.staff.id, name: u.staff.name, role: u.staff.role, canCoach: await isSwingCoach(u.staff.id) } });
+  }
 
   const [self, ...children] = await familyOf(u.member);
   const today = fromJst(jstDateKey(new Date()));

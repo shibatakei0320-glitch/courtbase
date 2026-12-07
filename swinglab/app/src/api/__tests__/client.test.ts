@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { apiErrorText, loginErrorText } from '../../lib/apiErrors';
 import { common, s01 } from '../../copy/ja';
 import { missing } from '../../copy/missing';
-import { ApiError, codeFromRedirect, createApiClient, errorFromRedirect } from '../client';
+import { createHash, randomBytes } from 'node:crypto';
+
+import { ApiError, codeFromRedirect, createApiClient, errorFromRedirect, stateFromRedirect } from '../client';
+import { base64url, challengeFor, checkRedirect, createPkce, PKCE_MAX_AGE_MS, type CryptoDeps } from '../pkce';
 
 type Call = { url: string; init: RequestInit };
 
@@ -27,11 +30,11 @@ const client = (status: number, body: unknown, token: string | null = 'tok', onU
 describe('リクエストの形', () => {
   it('トークンは Bearer で送り、ログインの交換には付けない', async () => {
     const a = client(200, { token: 't', user: { kind: 'member', id: 'm', name: 'A' } });
-    await a.api.exchangeCode('abc');
+    await a.api.exchangeCode('abc', 'v'.repeat(43));
     expect(a.calls[0].url).toBe('https://cb.example/api/swinglab/auth/exchange');
     expect(a.calls[0].init.method).toBe('POST');
     expect((a.calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
-    expect(JSON.parse(String(a.calls[0].init.body))).toEqual({ code: 'abc' });
+    expect(JSON.parse(String(a.calls[0].init.body))).toEqual({ code: 'abc', codeVerifier: 'v'.repeat(43) });
 
     const b = client(200, { user: { kind: 'member', id: 'm', name: 'A' } });
     await b.api.me();
@@ -79,7 +82,10 @@ describe('リクエストの形', () => {
 
   it('LINE ログインの開始 URL と、戻りの code / error', () => {
     const a = client(200, {});
-    expect(a.api.lineStartUrl()).toBe('https://cb.example/api/swinglab/auth/line/start?redirect=swinglab%3A%2F%2Fauth');
+    expect(a.api.lineStartUrl({ challenge: 'C'.repeat(43), state: 'S'.repeat(32) })).toBe(
+      `https://cb.example/api/swinglab/auth/line/start?redirect=swinglab%3A%2F%2Fauth&code_challenge=${'C'.repeat(43)}&code_challenge_method=S256&state=${'S'.repeat(32)}`,
+    );
+    expect(stateFromRedirect('swinglab://auth?code=x&state=abc_DEF-1')).toBe('abc_DEF-1');
     expect(codeFromRedirect('swinglab://auth?code=a%2Bb&x=1')).toBe('a+b');
     expect(errorFromRedirect('swinglab://auth?error=not_member')).toBe('not_member');
     expect(codeFromRedirect('swinglab://auth?error=line')).toBeNull();
@@ -133,5 +139,58 @@ describe('エラー', () => {
     expect(loginErrorText(new ApiError('invalid_credentials', 401))).toBe(s01.errors.badCredentials);
     expect(loginErrorText(new ApiError('locked', 423, '', '2026-12-06T10:00:00Z'))).not.toContain('{');
     expect(loginErrorText(new Error('x'))).toBe(missing.auth.failed);
+  });
+});
+
+describe('LINE ログインの PKCE（S256）と state', () => {
+  const deps: CryptoDeps = {
+    randomBytes: (n) => new Uint8Array(randomBytes(n)),
+    sha256: async (d) => new Uint8Array(createHash('sha256').update(d).digest()),
+  };
+
+  it('base64url は = なし・+/ を -_ に（Node の base64url と同じ）', () => {
+    for (let n = 0; n < 40; n++) {
+      const b = new Uint8Array(randomBytes(n));
+      expect(base64url(b)).toBe(Buffer.from(b).toString('base64url'));
+    }
+  });
+
+  it('RFC 7636 付録 B の例：verifier → challenge', async () => {
+    expect(await challengeFor('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', deps)).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+  });
+
+  it('verifier は 43 文字の [A-Za-z0-9-_]、challenge は 43 文字、state は 16〜128 文字の [A-Za-z0-9_-]、毎回ちがう', async () => {
+    const a = await createPkce(deps);
+    const b = await createPkce(deps);
+    expect(a.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(a.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(a.challenge).toBe(createHash('sha256').update(a.verifier).digest('base64url'));
+    expect(a.state).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+    expect(a.verifier).not.toBe(b.verifier);
+    expect(a.state).not.toBe(b.state);
+  });
+
+  it('戻りは state が一致するときだけ受け付け、verifier が無い・古い戻りは捨てる', async () => {
+    const p = await createPkce(deps, 1000);
+    expect(checkRedirect({ code: 'c', state: p.state }, p, 2000)).toEqual({ kind: 'code', code: 'c', verifier: p.verifier });
+    expect(checkRedirect({ code: 'c', state: 'other' }, p, 2000)).toEqual({ kind: 'reject', why: 'state_mismatch' });
+    expect(checkRedirect({ code: 'c' }, p, 2000)).toEqual({ kind: 'reject', why: 'state_mismatch' });
+    expect(checkRedirect({ code: 'c', state: p.state }, null, 2000)).toEqual({ kind: 'reject', why: 'no_pending' });
+    expect(checkRedirect({ code: 'c', state: p.state }, p, 1000 + PKCE_MAX_AGE_MS + 1)).toEqual({ kind: 'reject', why: 'expired' });
+    expect(checkRedirect({ error: 'not_member', state: p.state }, p, 2000)).toEqual({ kind: 'error', error: 'not_member' });
+    // state が合わない失敗の戻りも捨てる
+    expect(checkRedirect({ error: 'not_member', state: 'x' }, p, 2000).kind).toBe('reject');
+    expect(checkRedirect({ state: p.state }, p, 2000)).toEqual({ kind: 'reject', why: 'no_code' });
+  });
+
+  it('exchange の本文は { code, codeVerifier }', async () => {
+    const p = await createPkce(deps);
+    const a = client(200, { token: 't', user: { kind: 'member', id: 'm', name: 'A', minor: true, readOnly: true } });
+    const out = checkRedirect({ code: 'abc', state: p.state }, p);
+    if (out.kind !== 'code') throw new Error('expected code');
+    const auth = await a.api.exchangeCode(out.code, out.verifier);
+    expect(JSON.parse(String(a.calls[0].init.body))).toEqual({ code: 'abc', codeVerifier: p.verifier });
+    expect(auth.user.readOnly).toBe(true);
+    expect(auth.user.minor).toBe(true);
   });
 });

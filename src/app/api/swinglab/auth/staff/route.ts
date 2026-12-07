@@ -3,6 +3,7 @@ import { checkStaffPassword } from "@/lib/staff-login";
 import { issueAppToken } from "@/lib/swinglab/auth";
 import { ApiError, handle, json, readJson } from "@/lib/swinglab/http";
 import { staffLoginSchema } from "@/lib/swinglab/schema";
+import { isSwingCoach } from "@/lib/swinglab/shares";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +20,5 @@ export const POST = handle(async (req: Request) => {
   if (staff.mustChangePassword) throw new ApiError(403, "must_change_password", "管理画面でパスワードを変更してから、ログインしてください");
   const { token, expiresAt } = await issueAppToken({ staffId: staff.id });
   await audit(staff.id, "swinglab.login.success", staff.email);
-  return json({ token, expiresAt, user: { kind: "staff", id: staff.id, name: staff.name, role: staff.role } });
+  return json({ token, expiresAt, user: { kind: "staff", id: staff.id, name: staff.name, role: staff.role, canCoach: await isSwingCoach(staff.id) } });
 });

@@ -50,7 +50,8 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
 ```json
 { "email": "coach@example.com", "password": "…" }
 ```
-→ `200 { token, expiresAt, user: { kind: "staff", id, name, role } }`
+→ `200 { token, expiresAt, user: { kind: "staff", id, name, role, canCoach } }`
+`canCoach`：会員への送付・コメントができるか（オーナーか有効なクラスの担当コーチ）。`false` のスタッフが送付・コメントすると `403 not_coach`。担当クラスの変更で変わるので、アプリは `/me` で読み直す。
 管理画面と同じ規則（5回失敗で15分ロック → `423 locked`）。`mustChangePassword` のスタッフは `403 must_change_password`（管理画面で変更してもらう）。
 
 ### ログアウト（追加）
@@ -63,7 +64,7 @@ PKCE（RFC 7636、S256 のみ）が必須。アプリは端末内で `code_verif
   "children": [{ "id": "cmx…", "name": "鈴木 美咲" }],
   "coaches": [{ "id": "cmx…", "name": "山田 コーチ", "inCharge": true }] }
 ```
-`coaches` は在籍中のオーナーと、有効なクラスの担当コーチだけ（CEO決定 S6。事務・担当クラスのない管理者は出ない）。本人・子どもの在籍クラスの担当（`inCharge: true`）が先頭。スタッフは `{ "user": { "kind": "staff", id, name, role } }` のみ。
+`coaches` は在籍中のオーナーと、有効なクラスの担当コーチだけ（CEO決定 S6。事務・担当クラスのない管理者は出ない）。本人・子どもの在籍クラスの担当（`inCharge: true`）が先頭。スタッフは `{ "user": { "kind": "staff", id, name, role, canCoach } }` のみ（`canCoach` はログインの説明を参照）。
 
 `DELETE /api/swinglab/me/data` → 自分の SwingLab のデータをサーバーから全部消す（取り消せない。courtbase の会員の籍は消さない。ログインは残る）
 - 会員（保護者）：自分と子どもの共有（骨格・数値・静止画・書き込み・コメントごと）→ `{ ok, deleted: { shares, comments } }`
