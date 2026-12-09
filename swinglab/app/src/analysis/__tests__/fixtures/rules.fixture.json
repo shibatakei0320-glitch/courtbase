@@ -1,0 +1,49 @@
+{
+  "version": "test-0.0.1",
+  "note": "テスト専用。数値はエンジンの動作確認用で、根拠のある目安値ではない（本物は src/analysis/rules.json）。",
+  "metrics": [
+    { "id": "front_knee_flexion_max", "status": "catalog", "computation": "contracts.md" },
+    { "id": "sequence_order_score", "status": "catalog", "computation": "contracts.md" },
+    { "id": "made_up_metric", "status": "proposed", "computation": "エンジンが知らない指標" }
+  ],
+  "rules": [
+    {
+      "id": "t_knee", "strokes": ["serve"], "views": ["side"], "category": "injury", "bodyRegion": "shoulder",
+      "metric": "front_knee_flexion_max", "direction": "below", "caution": 15, "alert": 10, "minConfidence": 0.6,
+      "evidence": ["ref1"], "literatureFinding": "x", "appThresholdRationale": "x", "coachingCue": "x"
+    },
+    {
+      "id": "t_tilt", "strokes": ["serve"], "views": ["back", "front"], "category": "injury", "bodyRegion": "lower_back",
+      "metric": "trunk_lateral_tilt_max", "direction": "above", "caution": 20, "alert": 40, "minConfidence": 0.6,
+      "evidence": ["ref1"], "literatureFinding": "x", "appThresholdRationale": "x", "coachingCue": "x"
+    },
+    {
+      "id": "t_order", "strokes": ["serve", "forehand"], "views": ["side", "back"], "category": "efficiency", "bodyRegion": "whole_chain",
+      "metric": "sequence_order_score", "direction": "below", "caution": 0.8, "alert": 0.6, "minConfidence": 0.5,
+      "evidence": ["ref1"], "literatureFinding": "x", "appThresholdRationale": "x", "coachingCue": "x"
+    },
+    {
+      "id": "t_gain", "strokes": ["serve"], "views": ["side", "back"], "category": "efficiency", "bodyRegion": "whole_chain",
+      "metric": "speed_gain_ratio", "direction": "below", "caution": 1.0, "alert": 0.8, "minConfidence": 0.5,
+      "evidence": ["ref1"], "literatureFinding": "x", "appThresholdRationale": "x", "coachingCue": "x"
+    },
+    {
+      "id": "t_arm", "strokes": ["serve"], "views": ["side", "back"], "category": "injury", "bodyRegion": "shoulder",
+      "metric": "arm_dominance_index", "direction": "above", "caution": 0.55, "alert": 0.75, "minConfidence": 0.5,
+      "evidence": ["ref1"], "literatureFinding": "x", "appThresholdRationale": "x", "coachingCue": "x"
+    },
+    {
+      "id": "t_unknown_metric", "strokes": ["serve"], "views": ["side", "back"], "category": "efficiency", "bodyRegion": "whole_chain",
+      "metric": "made_up_metric", "direction": "above", "caution": 1, "alert": 2, "minConfidence": 0.5,
+      "evidence": [], "literatureFinding": "", "appThresholdRationale": "", "coachingCue": ""
+    },
+    {
+      "id": "t_bh_elbow", "strokes": ["backhand_one"], "views": ["side", "back"], "category": "injury", "bodyRegion": "elbow",
+      "metric": "wrist_lead_at_impact", "direction": "above", "caution": 0.15, "alert": 0.3, "minConfidence": 0.6,
+      "evidence": ["ref1"], "literatureFinding": "x", "appThresholdRationale": "x", "coachingCue": "x"
+    }
+  ],
+  "references": [
+    { "id": "ref1", "authors": "Test A", "year": 2000, "title": "t", "journal": "j", "verified": false }
+  ]
+}

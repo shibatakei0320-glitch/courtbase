@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<title>SwingLab — コマ送りビューア</title><link rel="stylesheet" href="assets/swinglab.css">
+<style>
+.phone{background:var(--video-bg);padding-bottom:0}
+.vtop{display:flex;align-items:center;gap:10px;padding:2px 16px 10px;color:#fff}
+.vtop .back{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center}
+.vtop h1{font-size:18px;line-height:1.3}
+.vtop .sub{font-size:13px;color:#C9D1DA}
+.stage{position:relative;height:430px;background:linear-gradient(180deg,#355F7A 0%,#3B6F63 58%,#2C5E4D 100%)}
+.phase{position:absolute;left:12px;top:10px;background:rgba(17,24,39,.85);color:#fff;font-size:14px;font-weight:700;padding:4px 12px;border-radius:var(--r-pill)}
+.layer{position:absolute;right:12px;top:10px;display:flex;gap:6px}
+.layer span{background:rgba(17,24,39,.85);color:#fff;font-size:13px;font-weight:700;padding:4px 10px;border-radius:var(--r-pill);display:inline-flex;align-items:center;gap:5px}
+.layer i{width:12px;height:4px;border-radius:2px;display:inline-block}
+.tools{display:flex;gap:8px;padding:10px 16px;background:#232A33;align-items:center}
+.tool{width:48px;height:48px;border-radius:12px;background:#323B46;color:#fff;display:grid;place-items:center}
+.tool.on{background:#FF6BE6;color:#1A1F26}
+.tool svg{width:24px;height:24px}
+.sw{margin-left:auto;display:flex;gap:6px}.sw i{width:22px;height:22px;border-radius:50%;display:block;border:2px solid #1A1F26}.sw i.on{box-shadow:0 0 0 2px #fff}
+.disp{display:flex;align-items:center;gap:8px;padding:10px 16px 0;background:var(--video-bg)}
+.seg3{display:flex;background:#323B46;border-radius:10px;padding:3px;flex:1}
+.seg3 span{flex:1;text-align:center;color:#C9D1DA;font-size:13px;font-weight:700;line-height:34px;border-radius:8px}
+.seg3 .on{background:#fff;color:#1A1F26}
+.jump{height:40px;padding:0 10px;border-radius:10px;background:#323B46;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;gap:2px}
+.scrub{padding:8px 16px 4px;background:var(--video-bg);color:#fff}
+.marks{position:relative;height:30px}
+.mk{position:absolute;top:2px;transform:translateX(-50%)}
+.mk svg{width:22px;height:22px;filter:drop-shadow(0 0 1.5px #000)}
+.track{position:relative;height:36px}
+.track .seg{position:absolute;top:12px;height:12px;background:#4A5563;border-radius:2px}
+.track .done{position:absolute;top:12px;height:12px;left:0;background:#9DB8D6;border-radius:6px 0 0 6px}
+.track .thumb{position:absolute;top:2px;width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.3);transform:translateX(-50%)}
+.track .imp{position:absolute;top:4px;height:28px;border-left:3px solid #FFD400;transform:translateX(-1.5px)}
+.phases{position:relative;height:20px;font-size:12px;color:#C9D1DA}
+.phases span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ctrls{display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 16px 14px;background:var(--video-bg)}
+.cbtn{height:52px;min-width:52px;padding:0 12px;border-radius:14px;background:#323B46;color:#fff;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:700}
+.cbtn.play{width:64px;height:64px;border-radius:50%;background:#fff;color:var(--video-bg)}
+.cbtn svg{width:24px;height:24px}
+.sheet{background:var(--bg);border-radius:20px 20px 0 0;padding:10px 16px 24px;min-height:360px}
+.grab{width:40px;height:5px;border-radius:3px;background:#B8C0C8;margin:0 auto 10px}
+.composer{display:flex;gap:8px;align-items:center;margin-top:6px}
+.composer .in{flex:1;height:48px;border-radius:24px;border:1.5px solid var(--border);background:#fff;padding:0 16px;display:flex;align-items:center;color:var(--ink-muted);font-size:15px}
+.composer .sb{width:48px;height:48px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center}
+</style></head>
+<body>
+<!--SPRITE:START-->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Verdict icons: shape = currentColor, glyph = var(--glyph) -->
+  <symbol id="v-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M6.8 12.4l3.4 3.4 7-7.2" fill="none" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="v-caution" viewBox="0 0 24 24"><path d="M12 1.8L23 21.5H1z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 8.5v6.2" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.2" r="1.5" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-alert" viewBox="0 0 24 24"><path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4z" fill="currentColor"/><path d="M12 6v7.5" stroke="var(--glyph,#fff)" stroke-width="2.8" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.7" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.4"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.4" fill="currentColor"/></symbol>
+  <!-- UI icons (stroke, currentColor) -->
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M17 5L9 12l8 7z" fill="currentColor"/><rect x="5" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M7 5l8 7-8 7z" fill="currentColor"/><rect x="16.4" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6.5h14V13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z M13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5L6 5h12l2.5 8.5V19h-17zM3.5 13.5h5l1.2 2.5h4.6l1.2-2.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.2-4 4.2-6 8-6s6.8 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 11.5 9 16M4.5 11.5H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-circle" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="7" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19L18 6M10 6h8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 20h16M4 20L15 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 20a7 7 0 0 0-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+<!--SPRITE:END-->
+<div class="phone">
+  <div class="statusbar" style="color:#fff"><span>9:41</span><span>●●● 5G</span></div>
+  <div class="vtop">
+    <div class="back"><svg class="i"><use href="#i-back"/></svg></div>
+    <div><h1>コマ送り</h1><div class="sub num">コマ 128 / 210　0:02.13　サーブ</div></div>
+  </div>
+
+  <div class="stage">
+    <svg width="390" height="430" viewBox="0 0 390 430" aria-label="骨格オーバーレイ">
+      <rect y="330" width="390" height="100" fill="#2A5949"/><path d="M0 330h390" stroke="#fff" stroke-width="2" opacity=".6"/>
+      <!-- Skeleton: halo (black) under white line; lead (hitting) arm in yellow -->
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g stroke="rgba(0,0,0,.75)" stroke-width="9">
+          <path d="M148 130L138 90L134 44M172 140L205 158L200 112M160 135L205 250M148 130L172 140M196 248L214 252M196 248L180 325L186 400L166 404M214 252L232 328L250 398L232 404"/>
+          <path d="M200 112L222 48" stroke-width="7"/>
+        </g>
+        <path d="M200 112L222 48" stroke="#E5E7EB" stroke-width="3.5"/>
+        <g stroke="#fff" stroke-width="4.5"><path d="M148 130L138 90L134 44M160 135L205 250M148 130L172 140M196 248L214 252M196 248L180 325L186 400L166 404M214 252L232 328L250 398L232 404"/></g>
+        <path d="M172 140L205 158L200 112" stroke="#FFD400" stroke-width="5"/>
+      </g>
+      <g fill="#fff" stroke="rgba(0,0,0,.75)" stroke-width="2">
+        <circle cx="150" cy="102" r="14"/>
+        <circle cx="148" cy="130" r="5"/><circle cx="172" cy="140" r="5"/><circle cx="196" cy="248" r="5"/><circle cx="214" cy="252" r="5"/>
+        <circle cx="180" cy="325" r="5"/><circle cx="232" cy="328" r="5"/><circle cx="138" cy="90" r="5"/>
+      </g>
+      <g fill="#FFD400" stroke="rgba(0,0,0,.75)" stroke-width="2"><circle cx="205" cy="158" r="6"/><circle cx="200" cy="112" r="6"/></g>
+      <!-- Measurement overlay: trunk tilt (alert) -->
+      <path d="M205 250V150" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>
+      <path d="M205 180A70 70 0 0 0 179.5 184.8" fill="none" stroke="rgba(0,0,0,.75)" stroke-width="7"/>
+      <path d="M205 180A70 70 0 0 0 179.5 184.8" fill="none" stroke="#FF4D5E" stroke-width="4"/>
+      <g transform="translate(22,184)">
+        <rect width="124" height="30" rx="15" fill="#C8102E" stroke="#fff" stroke-width="2"/>
+        <use href="#v-alert" x="7" y="6" width="18" height="18" style="color:#fff;--glyph:#C8102E"/>
+        <text x="29" y="20.5" fill="#fff" font-size="14" font-weight="700">腰の傾き 34°</text>
+      </g>
+      <path d="M146 199L176 194" stroke="#FF4D5E" stroke-width="2.5"/>
+      <!-- Coach annotations (magenta, with dark halo) -->
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M222 140c10 18 4 36-14 40-20 4-34-8-32-24 2-14 20-24 34-22 8 1 12 6 14 10" stroke="rgba(0,0,0,.6)" stroke-width="7"/>
+        <path d="M222 140c10 18 4 36-14 40-20 4-34-8-32-24 2-14 20-24 34-22 8 1 12 6 14 10" stroke="#FF6BE6" stroke-width="3.5"/>
+        <path d="M300 260C308 220 306 180 290 130M282 144l8-16 12 12" stroke="rgba(0,0,0,.6)" stroke-width="7"/>
+        <path d="M300 260C308 220 306 180 290 130M282 144l8-16 12 12" stroke="#FF6BE6" stroke-width="3.5"/>
+      </g>
+      <g font-size="15" font-weight="800" paint-order="stroke" stroke="rgba(0,0,0,.75)" stroke-width="4" fill="#FF6BE6">
+        <text x="228" y="104">肘をもう少し上に</text>
+        <text x="282" y="284">上へ伸びる</text>
+      </g>
+    </svg>
+    <div class="phase">溜め（トロフィー）</div>
+    <div class="layer"><span><i style="background:#FFD400"></i>利き腕</span><span><i style="background:#FF6BE6"></i>コーチ</span></div>
+  </div>
+
+  <div class="tools">
+    <div class="tool on"><svg><use href="#i-pen"/></svg></div>
+    <div class="tool"><svg><use href="#i-circle"/></svg></div>
+    <div class="tool"><svg><use href="#i-arrow"/></svg></div>
+    <div class="tool"><svg><use href="#i-angle"/></svg></div>
+    <div class="tool"><svg><use href="#i-undo"/></svg></div>
+    <div class="sw"><i style="background:#FF6BE6" class="on"></i><i style="background:#4CC9F0"></i><i style="background:#B7F34A"></i></div>
+  </div>
+
+  <div class="disp">
+    <div class="seg3"><span>動画のみ</span><span class="on">骨格つき</span><span>骨格のみ</span></div>
+    <div class="jump"><svg class="i" style="width:16px;height:16px"><use href="#i-back"/></svg>注目<svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></div>
+  </div>
+  <div class="scrub">
+    <!-- attention markers sit above the track; same icon+color as verdicts -->
+    <div class="marks">
+      <div class="mk" style="left:58%"><svg style="color:#FF4D5E;--glyph:#1A1F26"><use href="#v-alert"/></svg></div>
+      <div class="mk" style="left:66.5%"><svg style="color:#F2A900;--glyph:#1A1F26"><use href="#v-caution"/></svg></div>
+      <div class="mk" style="left:75%"><svg style="color:#F2A900;--glyph:#1A1F26"><use href="#v-caution"/></svg></div>
+      <div class="mk" style="left:88%;top:4px"><svg style="color:#FF6BE6;width:18px;height:18px"><use href="#i-chat"/></svg></div>
+    </div>
+    <div class="track">
+      <div class="seg" style="left:0;width:calc(30% - 2px)"></div>
+      <div class="seg" style="left:30%;width:calc(34% - 2px)"></div>
+      <div class="seg" style="left:64%;width:calc(16% - 2px)"></div>
+      <div class="seg" style="left:80%;width:20%"></div>
+      <div class="done" style="width:58%"></div>
+      <div class="imp" style="left:80%"></div>
+      <div class="thumb" style="left:58%"></div>
+    </div>
+    <div class="phases"><span style="left:15%">構え</span><span style="left:47%">溜め</span><span style="left:71%">加速</span><span style="left:80%;color:#FFD400;font-weight:700;top:0">打球</span><span style="left:92%">フォロー</span></div>
+  </div>
+  <div class="ctrls">
+    <div class="cbtn"><svg><use href="#i-prev"/></svg>1コマ</div>
+    <div class="cbtn play"><svg style="width:28px;height:28px"><use href="#i-play"/></svg></div>
+    <div class="cbtn">1コマ<svg><use href="#i-next"/></svg></div>
+    <div class="cbtn num">1/4倍</div>
+  </div>
+
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="row between" style="margin-bottom:10px"><h2 style="font-size:18px">コメント</h2><span class="small muted">3件</span></div>
+    <div class="stack" style="gap:12px">
+      <div>
+        <div class="bmeta"><span class="who coach">コーチ</span>山田コーチ<span class="tstamp num"><svg class="i" style="width:14px;height:14px"><use href="#i-film"/></svg>0:02.13</span></div>
+        <div class="bubble coach">トスを上げたあと、腰が横に倒れて高さを作っています。ピンクの矢印のように「上へ」伸びる感覚で打ってみよう。</div>
+      </div>
+      <div>
+        <div class="bmeta right"><span class="tstamp num">0:02.30</span>さくら（会員）<span class="who member">会員</span></div>
+        <div class="bubble member">肘を上げると肩が少しつまる感じがあります。このままで大丈夫ですか？</div>
+      </div>
+      <div>
+        <div class="bmeta"><span class="who coach">コーチ</span>山田コーチ</div>
+        <div class="bubble coach">無理に上げなくて大丈夫。痛みが続くなら練習を休んで、医療機関で相談してね。次のレッスンで一緒に確認しよう。</div>
+      </div>
+    </div>
+    <div class="composer"><div class="in">このコマにコメント…</div><div class="sb"><svg class="i"><use href="#i-send"/></svg></div></div>
+  </div>
+</div>
+</body></html>

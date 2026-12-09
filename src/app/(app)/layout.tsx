@@ -32,6 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           { href: "/waitlist", label: waits > 0 ? `キャンセル待ち（${waits}）` : "キャンセル待ち", section: "スクール" },
           { href: "/renewals", label: "保険・協会の更新", section: "スクール" },
           { href: "/strings", label: "ガット張替", section: "スクール" },
+          { href: "/swinglab-shares", label: "SwingLab共有", section: "スクール" },
           { href: "/events", label: "48Kのイベント", section: "大会・イベント" },
           { href: "/tournaments", label: "協会・外部の大会", section: "大会・イベント" },
           { href: "/tuition", label: "月謝", section: "お金" },
