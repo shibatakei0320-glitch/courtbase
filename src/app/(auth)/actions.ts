@@ -20,10 +20,34 @@ function safeNext(next: string) {
   return next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 }
 
+/**
+ * 管理者のID・パスワードが分からなくなったときの作り直し。
+ * Vercel の環境変数に OWNER_RESET_EMAIL と OWNER_RESET_PASSWORD（12文字以上）を入れて再デプロイし、
+ * その2つでログインすると、そのメールのオーナーアカウントが作られる（あればパスワードが上書きされる）。
+ * ログイン直後に新しいパスワードを決める画面になる。終わったら2つの環境変数は必ず消す。
+ */
+async function ownerReset(email: string, password: string) {
+  const resetEmail = process.env.OWNER_RESET_EMAIL?.trim().toLowerCase();
+  const resetPassword = process.env.OWNER_RESET_PASSWORD ?? "";
+  if (!resetEmail || resetPassword.length < 12 || email !== resetEmail) return null;
+  if (sha256(password) !== sha256(resetPassword)) return null;
+  const passwordHash = await hashPassword(password);
+  const reset = { passwordHash, role: "OWNER" as const, active: true, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null, passwordChangedAt: new Date() };
+  const staff = await db.staff.upsert({ where: { email }, update: reset, create: { email, name: "オーナー", ...reset } });
+  await audit(staff.id, "login.owner_reset", staff.email);
+  return staff;
+}
+
 export async function login(_: ActionState, fd: FormData): Promise<ActionState> {
   const email = str(fd, "email").toLowerCase();
   const password = str(fd, "password");
   if (!email || !password) return { error: "メールアドレスとパスワードを入力してください" };
+
+  const reset = await ownerReset(email, password);
+  if (reset) {
+    await createSession(reset.id);
+    redirect("/password");
+  }
 
   const staff = await db.staff.findUnique({ where: { email } });
   if (!staff || !staff.active) {
