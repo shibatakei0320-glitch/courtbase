@@ -21,6 +21,10 @@ export const POST = handle(async (req: Request) => {
   assertCanWrite(u);
   const input = await readJson(req, createShareSchema, MAX_BODY_BYTES);
   const isRally = input.kind === "rally";
+  // ラリー分析は試験中（CEO 決定 2026-12-17）：会員からのラリーの共有は、会員に開けるまで受け付けない
+  if (isRally && u.kind === "member" && process.env.SWINGLAB_RALLY_MEMBERS !== "on") {
+    throw new ApiError(403, "rally_trial", "ラリー分析は試験中のため、いまは共有できません");
+  }
   // ラリー：判定がないので件数は 0。一覧用の値は球ごとの記録から数え直す（rally-spec §6.3）
   const summary = input.kind === "rally" ? { alertCount: 0, cautionCount: 0, referenceCount: 0, confidence: null } : summarizeResult(input.result);
   const now = new Date();
@@ -99,7 +103,7 @@ export const GET = handle(async (req: NextRequest) => {
   const u = await requireAppUser(req);
   const q = listQuerySchema.safeParse(Object.fromEntries(req.nextUrl.searchParams));
   if (!q.success) throw new ApiError(400, "invalid_input", "条件が正しくありません");
-  const { box, status, memberId, stroke, before, limit } = q.data;
+  const { box, status, memberId, stroke, before, limit, withRally } = q.data;
 
   const boxWhere: Prisma.SwingShareWhereInput =
     box === "all"
@@ -117,6 +121,8 @@ export const GET = handle(async (req: NextRequest) => {
         boxWhere,
         memberId ? { memberId } : {},
         stroke ? { stroke } : {},
+        // 古い版のアプリ（ラリーを知らない）には、スイング解析の共有だけ返す（品質チェック RA-軽微5）
+        withRally ? {} : { kind: "swing" },
         before ? { updatedAt: { lt: new Date(before) } } : {},
       ],
     },

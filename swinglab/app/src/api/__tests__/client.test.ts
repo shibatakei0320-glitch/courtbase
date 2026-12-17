@@ -45,7 +45,7 @@ describe('リクエストの形', () => {
     const a = client(200, { items: [], unreadCount: 0, nextBefore: null });
     const r = await a.api.listShares('inbox', { status: 'unread', memberId: 'm 1', stroke: 'serve', limit: 20, before: 'x' });
     expect(a.calls[0].url).toBe(
-      'https://cb.example/api/swinglab/shares?box=inbox&status=unread&memberId=m%201&stroke=serve&limit=20&before=x',
+      'https://cb.example/api/swinglab/shares?box=inbox&status=unread&withRally=1&memberId=m%201&stroke=serve&limit=20&before=x',
     );
     expect(r.items).toEqual([]);
   });

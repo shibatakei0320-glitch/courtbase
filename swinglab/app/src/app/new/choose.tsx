@@ -1,16 +1,19 @@
 /** 「＋新しく解析」の2択（rally-spec §2.1）：スイング解析／ラリー分析。撮り方がまったく違うため、利用者が選ぶ。 */
-import { router, Stack } from 'expo-router';
+import { Redirect, router, Stack } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
 import { Screen } from '@/components/ui';
 import { rally } from '@/copy/ja';
+import { rallyAvailable } from '@/lib/features';
 import { useApp } from '@/state/app';
 import { colors, radius, spacing, typography } from '@/theme';
 
 export default function Choose() {
-  const { settings } = useApp();
+  const { settings, role } = useApp();
   const swing = () => router.replace(settings.guideSeen ? '/new/import' : '/guide');
+  // ラリー分析は試験中（コーチ・スタッフだけ。lib/features.ts）：会員・保護者・ログインなしは2択を出さずスイング解析へ
+  if (!rallyAvailable(role)) return <Redirect href={settings.guideSeen ? '/new/import' : '/guide'} />;
   const rallyGo = () => router.replace(settings.rallyGuideSeen ? '/rally/import' : '/rally/guide');
   return (
     <>

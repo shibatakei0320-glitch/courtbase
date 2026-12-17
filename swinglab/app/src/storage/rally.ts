@@ -22,7 +22,8 @@ export type RallyMeta = {
   subject: Subject;
   device: 'member' | 'coach' | 'guest';
   hand: Hand;
-  summary: Pick<RallySummary, 'selfShots' | 'deep' | 'speed'>;
+  /** lowQuality は品質チェック第1回の後の記録だけ（打った球を見分けられなかったラリーの数） */
+  summary: Pick<RallySummary, 'selfShots' | 'deep' | 'speed'> & { lowQuality?: RallySummary['lowQuality'] };
   courtSource: 'auto' | 'manual';
   shares: LocalShare[];
   bytes?: number;
@@ -45,7 +46,7 @@ export function rallyMetaOf(rec: RallyRecord, bytes?: number): RallyMeta {
     subject: rec.subject,
     device: rec.device,
     hand: rec.hand,
-    summary: { selfShots: rec.summary.selfShots, deep: rec.summary.deep, speed: rec.summary.speed },
+    summary: { selfShots: rec.summary.selfShots, deep: rec.summary.deep, speed: rec.summary.speed, ...(rec.summary.lowQuality ? { lowQuality: rec.summary.lowQuality } : {}) },
     courtSource: rec.court.source,
     shares: rec.shares,
     bytes: bytes ?? rec.bytes,

@@ -12,10 +12,12 @@ import { notify } from '@/components/confirm';
 import { fitBox, StageButton } from '@/components/frameStage';
 import { Icon } from '@/components/icons';
 import { CourtLinesLayer, HudBottom, HudTop, HudVideoLayer } from '@/components/rallyHud';
-import { RallySummaryPanel, ShotList, speedHelpText } from '@/components/rallyPanels';
+import { RallyGate, RallyTrialNote } from '@/components/rallyGate';
+import { RallyQualityNotice, RallySummaryPanel, ShotList, speedHelpText } from '@/components/rallyPanels';
 import { Button, Loading, Meta, Notice, Screen, Segmented } from '@/components/ui';
 import { WriteBlockedNote } from '@/components/writeBlock';
 import { common, fmt, rally as copy } from '@/copy/ja';
+import { rallyShareAllowed } from '@/lib/features';
 import { formatClock, formatDateTime, formatMonthDay } from '@/lib/format';
 import { seekTo, setRate, setupPlayer } from '@/lib/player';
 import { cameraFollowed, clock, cutInfo, hudAt, jumpTimeOf, neighborShot, overlayAt, swingClipRange, type Overlay } from '@/lib/rallyView';
@@ -33,6 +35,14 @@ const RATE_LABEL: Record<(typeof RATES)[number], string> = { 0.25: '1/4', 0.5: '
 const MAX_STILL_CANDIDATES = 6;
 
 export default function RallyResult() {
+  return (
+    <RallyGate>
+      <RallyResultScreen />
+    </RallyGate>
+  );
+}
+
+function RallyResultScreen() {
   const { id, seq, t } = useLocalSearchParams<{ id: string; seq?: string; t?: string }>();
   const { record, loading, update } = useRally(id);
   if (loading) return <Loading />;
@@ -163,6 +173,9 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
   };
 
   const share = () => router.push({ pathname: '/rally/[id]/share', params: { id: record.id } });
+  const toGuide = () => router.push('/rally/guide');
+  // 試験中（lib/features.ts）：スタッフから会員への送付だけ。会員に開けたら会員→コーチも
+  const canShare = rallyShareAllowed(app.role);
   const selfShots = shots.filter((s) => s.by === 'self');
   const latestSelf = model.latest && model.latest.by === 'self' ? model.latest : null;
 
@@ -172,7 +185,7 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
 
   return (
     <>
-      <Stack.Screen options={{ title: copy.name, headerRight: () => <HeaderShare onPress={share} /> }} />
+      <Stack.Screen options={{ title: copy.name, headerRight: canShare ? () => <HeaderShare onPress={share} /> : undefined }} />
       <ScrollView ref={scrollRef} style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md, paddingBottom: 40 }}>
         <View style={{ gap: 6 }}>
           <Meta>{subtitle}</Meta>
@@ -184,6 +197,7 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
           </View>
         </View>
 
+        <RallyTrialNote />
         {!hasVideo ? <Notice tone="warn">{copy.s24.videoMissing}</Notice> : null}
         {cuts ? <Meta>{fmt(copy.s24.cutNote, { at: cuts.starts.map(clock).join('、') })}</Meta> : null}
 
@@ -216,6 +230,8 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
 
         {tab === 'play' ? (
           <View style={{ gap: spacing.md }}>
+            {/* 再生位置の球が、打った球をうまく見分けられなかったラリーの球：着地点だけ参考と、撮り方の案内 */}
+            {model.lowQuality ? <RallyQualityNotice shots={shots} scope="rally" onGuide={toGuide} /> : null}
             <ShotChips shots={selfShots} currentSeq={model.current?.seq ?? null} onPress={goShot} />
             <Scrub t={t} span={span} shots={shots} onSeek={(x) => { setPlaying(false); seek(x); }} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm }}>
@@ -257,6 +273,7 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
             summary={record.summary}
             shots={shots}
             onPressShot={goSeq}
+            onGuide={toGuide}
             conditions={{
               date: formatMonthDay(record.recordedAt),
               fps: video.fps,
@@ -269,7 +286,7 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
           />
         ) : null}
 
-        {app.writeBlock ? (
+        {!canShare ? null : app.writeBlock ? (
           <WriteBlockedNote block={app.writeBlock} action="share" />
         ) : (
           <Button title={app.role === 'staff' ? copy.s26.shareCoach : copy.s26.share} icon={<Icon name="share" color={colors.inkInverse} />} onPress={share} />
@@ -398,7 +415,7 @@ function ShotChips({ shots, currentSeq, onPress }: { shots: Shot[]; currentSeq: 
           <Pressable
             key={s.seq}
             accessibilityRole="button"
-            accessibilityLabel={fmt(copy.s24.shotNo, { n: s.playerShotNo ?? '' })}
+            accessibilityLabel={s.playerShotNo != null ? fmt(copy.s24.shotNo, { n: s.playerShotNo }) : copy.quality.hudShort}
             onPress={() => onPress(s)}
             hitSlop={8}
             style={{
@@ -414,7 +431,7 @@ function ShotChips({ shots, currentSeq, onPress }: { shots: Shot[]; currentSeq: 
               borderColor: colors.inkInverse,
             }}
           >
-            <Text style={[typography.label, { color: cur ? H.band : colors.inkInverse, fontVariant: ['tabular-nums'] }]}>{s.playerShotNo}</Text>
+            <Text style={[typography.label, { color: cur ? H.band : colors.inkInverse, fontVariant: ['tabular-nums'] }]}>{s.playerShotNo ?? (s.lowQuality ? copy.quality.tag : copy.dash)}</Text>
           </Pressable>
         );
       })}

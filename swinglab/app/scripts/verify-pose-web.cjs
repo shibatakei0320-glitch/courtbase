@@ -8,6 +8,11 @@
  *        [--out track.json]                             # 最後の動画の PoseTrack を保存
  *        [--delegate CPU|GPU]
  *        [--network-only]                               # 動画なしで「外への通信が0件」だけを確かめる
+ *        [--rally-video path/to/rally.webm]             # ラリー分析（'rally' モード）も1回走らせる
+ *
+ * ラリー分析（品質チェック RA-軽微4・RV9）：ラリーのコアは同じ pose.html（同じ CSP・net-guard）で動くので、
+ * 'rally' モードも1回走らせてから外への通信を確かめる。--rally-video が無ければ、ffmpeg があれば
+ * 試験用の短い動画（色の模様・2秒・VP8）を一時フォルダに作って使う。ffmpeg も無ければ飛ばして、その旨を出す。
  *
  * 外への通信（ゲート3 D6）：ページの全リクエストを記録し、file: / blob: / data: / about: 以外が1件でもあれば失敗にする。
  * 最後に推定器を閉じ（MediaPipe はこのとき利用統計を送ろうとする）、さらにページの中から外の宛先へ
@@ -20,9 +25,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 
 function parseArgs(argv) {
-  const out = { videos: [], fps: 30, golden: null, out: null, delegate: undefined, networkOnly: false };
+  const out = { videos: [], fps: 30, golden: null, out: null, delegate: undefined, networkOnly: false, rallyVideo: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--video') out.videos.push(argv[++i]);
@@ -31,6 +38,7 @@ function parseArgs(argv) {
     else if (a === '--out') out.out = argv[++i];
     else if (a === '--delegate') out.delegate = argv[++i];
     else if (a === '--network-only') out.networkOnly = true;
+    else if (a === '--rally-video') out.rallyVideo = argv[++i];
   }
   return out;
 }
@@ -135,6 +143,26 @@ async function main() {
   }
 
   if (args.out && lastTrack) fs.writeFileSync(args.out, JSON.stringify(lastTrack));
+
+  // ---- ラリー分析（'rally' モード）も1回走らせる ----
+  let rallyVideo = args.rallyVideo;
+  if (!rallyVideo) {
+    const tmp = path.join(os.tmpdir(), `swinglab-rally-verify-${process.pid}.webm`);
+    const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30', '-t', '2', '-c:v', 'libvpx', '-b:v', '1M', tmp]);
+    if (r.status === 0 && fs.existsSync(tmp)) rallyVideo = tmp;
+    else console.log('- rally モード：ffmpeg で試験用の動画を作れなかったため飛ばしました（--rally-video で動画を指定できます）');
+  }
+  if (rallyVideo) {
+    const t0 = Date.now();
+    const frames = await page.evaluate(
+      ({ url }) => window.SwingLabPose.analyzeRally({ videoUrl: url, fps: 30, maxFrames: 30, requestId: 'verify-rally' }),
+      { url: pathToFileURL(path.resolve(rallyVideo)).href },
+    );
+    const n = frames && frames.frames ? frames.frames.length : 0;
+    if (!n) ok = false;
+    console.log(`${n ? '✓' : '✗'} rally モード: ${path.basename(rallyVideo)} frames=${n} courts=${frames && frames.courts ? frames.courts.length : 0} elapsed=${Date.now() - t0}ms`);
+    if (!args.rallyVideo) fs.rmSync(rallyVideo, { force: true });
+  }
 
   // ---- 外への通信が0件か（ゲート3 D6） ----
   const probe = await page.evaluate(async () => {

@@ -11,7 +11,7 @@ import { cameraMovedRanges, combineCourtSamples, cornersOf, courtFromCorners } f
 import { detectEvents } from './events';
 import { relativeH } from './courtTrack';
 import { applyH, invertH, mat3Inv, mat3Mul, median, normalizeH } from './geometry';
-import { computeShots } from './metrics';
+import { applyRallyQuality, computeShots } from './metrics';
 import { summarizeRally } from './summary';
 import { trackBall } from './track';
 import type { BallCandidate, CameraTrack, CourtCorners, CourtFit, CourtResult, Homography, PersonPose, Pt, RallyEngineResult, RallyFrame, RallyFrames } from './types';
@@ -254,7 +254,10 @@ export function analyzeRally(input: RallyFrames, opts: AnalyzeRallyOptions = {})
     excludedRanges = fit ? cameraMovedRanges(input.courtChecks ?? [], input.duration, config) : [];
   }
   const ctx = { config, fps, width: W, height: H };
-  const { track, events, shots, rallies } = segFits.length > 1 ? analyzeSegments(frames, segFits, excludedRanges, ctx) : analyzeFrames(frames, fit, excludedRanges, ctx);
+  const raw = segFits.length > 1 ? analyzeSegments(frames, segFits, excludedRanges, ctx) : analyzeFrames(frames, fit, excludedRanges, ctx);
+  const { track, events } = raw;
+  // ラリーごとの品質（同じ側の打球が続く割合）。何球目もここで数え直す（区間をまたいだ通し番号）
+  const { shots, rallies } = applyRallyQuality(raw.shots, raw.rallies, config);
   const summary = summarizeRally(shots, rallies, config);
   return {
     engineVersion: RALLY_ENGINE_VERSION,

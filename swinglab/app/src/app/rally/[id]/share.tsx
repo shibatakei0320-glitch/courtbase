@@ -17,6 +17,7 @@ import { WriteBlockedNote } from '@/components/writeBlock';
 import { common, fmt, rally as copy, s13, s16 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { apiErrorText } from '@/lib/apiErrors';
+import { rallyShareAllowed } from '@/lib/features';
 import { clock, rallySharePayload } from '@/lib/rallyView';
 import { childLinkStatus } from '@/lib/permissions';
 import { MAX_NOTE, MAX_STILLS } from '@/lib/share';
@@ -26,10 +27,19 @@ import { newId, pushOutbox } from '@/storage/analyses';
 import { fileExists } from '@/storage/kv';
 import { addShareToRally } from '@/storage/rally';
 import { colors, radius, spacing, typography } from '@/theme';
+import { RallyGate } from '@/components/rallyGate';
 
 type Target = { kind: 'coach'; id: string; name: string } | { kind: 'facility' };
 
 export default function RallyShare() {
+  return (
+    <RallyGate>
+      <RallyShareScreen />
+    </RallyGate>
+  );
+}
+
+function RallyShareScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { record, loading } = useRally(id);
   const app = useApp();
@@ -74,6 +84,8 @@ export default function RallyShare() {
     </>
   );
 
+  // 試験中（lib/features.ts）：会員→コーチは止め、スタッフ→会員は staffSend のときだけ
+  if (!rallyShareAllowed(role)) return wrap(<Notice>{copy.trial.sendOff}</Notice>);
   if (token && app.writeBlock) return wrap(app.writeBlock === 'junior' ? <Notice>{copy.s27.juniorSelf}</Notice> : <WriteBlockedNote block={app.writeBlock} action="share" />);
   if (!token) {
     return wrap(

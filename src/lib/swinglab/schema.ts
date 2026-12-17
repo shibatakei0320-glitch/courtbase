@@ -126,6 +126,8 @@ const rallyShot = z
     deep: z.boolean().nullable(),
     inCourt: z.enum(["in", "near_line", "out", "net"]).nullable(),
     missing: z.array(z.object({ field: z.enum(RALLY_MISSING_FIELDS), reason: reasonCode }).strict()).max(20),
+    /** 打った球をうまく見分けられなかったラリーの球（着地点だけ参考。アプリの品質チェック第1回の対応） */
+    lowQuality: z.literal(true).optional(),
   })
   .strict();
 const rallySummary = z
@@ -147,7 +149,11 @@ export const rallyPayloadSchema = z
     fps: num.positive().max(1000),
     court: z.object({ source: z.enum(["auto", "manual"]), type: z.enum(["singles"]) }).strict(),
     rallies: z
-      .array(z.object({ index: z.number().int().min(1), start: num.min(0).max(3600), end: num.min(0).max(3600), shotCount: nn }).strict())
+      .array(
+        z
+          .object({ index: z.number().int().min(1), start: num.min(0).max(3600), end: num.min(0).max(3600), shotCount: nn, quality: z.enum(["ok", "low"]).optional() })
+          .strict(),
+      )
       .max(MAX_RALLY_RALLIES),
     shots: z.array(rallyShot).max(MAX_RALLY_SHOTS),
     summary: rallySummary,
@@ -173,14 +179,19 @@ export const createRallyShareSchema = z
 export const createShareSchema = z.union([createRallyShareSchema, createSwingShareSchema]);
 export type CreateShareInput = z.infer<typeof createShareSchema>;
 
-/** ラリーの一覧用の値（S14・S28）。サーバーで球ごとの記録から数え直す（送られたまとめは信じない） */
+/**
+ * ラリーの一覧用の値（S14・S28）。サーバーで球ごとの記録から数え直す（送られたまとめは信じない）。
+ * 打った球をうまく見分けられなかったラリーの球（lowQuality）は数に入れず、そのラリーの数だけ lowRallies に入れる
+ */
 export function rallyStatsOf(p: RallyPayload) {
-  const self = p.shots.filter((s) => s.by === "self");
+  const self = p.shots.filter((s) => s.by === "self" && !s.lowQuality);
   const deepOf = self.filter((s) => s.deep != null);
+  const lowRallies = new Set(p.shots.filter((s) => s.lowQuality).map((s) => s.rally)).size;
   return {
     selfShots: self.length,
     deep: { count: deepOf.filter((s) => s.deep).length, of: deepOf.length },
     speed: { measured: self.filter((s) => s.speedKmh != null).length, total: self.length },
+    lowRallies,
   };
 }
 
@@ -209,6 +220,8 @@ export const listQuerySchema = z.object({
   stroke: z.enum(STROKES).optional(),
   before: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  /** ラリーの共有を知っている版のアプリだけ "1" を付ける。無い（古い版）ときはスイング解析の共有だけ返す */
+  withRally: z.enum(["1"]).optional(),
 });
 
 /** PKCE の codeVerifier（43〜128文字）は必須。形の誤りも 400 invalid_code にそろえる（route 側） */

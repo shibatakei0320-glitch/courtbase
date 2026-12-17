@@ -5,6 +5,7 @@
  */
 import { rally as copy, fmt } from '../copy/ja';
 import {
+  applyRallyQuality,
   cameraAt,
   COURT,
   courtCornersAt,
@@ -89,6 +90,24 @@ export function coreOf(res: RallyEngineResult): RallyCore {
   };
 }
 
+/**
+ * 前の版（rally-0.1.0）のエンジンで保存した記録を、品質チェック第1回の条件で見直す（端末の中の表示だけ。保存は変えない）。
+ * - 最初のバウンドが受ける側のコートに落ちていない球の球速を「—」（理由 net）にする。
+ * - ラリーごとの品質（同じ側の打球が続く割合）を付け、まとめを数え直す。
+ * 時間の下限・信頼度・飛行時間の上限は、解析し直さないと反映できない（新しく解析した記録だけ）。
+ */
+export function upgradeCore<T extends Pick<RallyCore, 'engineVersion' | 'rallies' | 'shots' | 'summary'>>(core: T): T {
+  if (core.rallies.every((r) => r.quality != null) && core.summary.lowQuality) return core;
+  const shots = core.shots.map((s): Shot => {
+    if (s.speedKmh == null || !s.bounce) return s;
+    const wrongSide = s.by === 'self' ? s.bounce.y <= 0 : s.bounce.y >= 0;
+    if (!wrongSide) return s;
+    return { ...s, speedKmh: null, speedConfidence: null, missing: [...s.missing.filter((m) => m.field !== 'speedKmh'), { field: 'speedKmh', reason: 'net' }] };
+  });
+  const q = applyRallyQuality(shots, core.rallies, DEFAULT_RALLY_CONFIG);
+  return { ...core, shots: q.shots, rallies: q.rallies, summary: summarizeRally(q.shots, q.rallies, DEFAULT_RALLY_CONFIG) };
+}
+
 // ───────── 表示の部品 ─────────
 export function speedText(kmh: number | null | undefined): string {
   return kmh == null ? copy.dash : fmt(copy.speed.value, { kmh: Math.round(kmh) });
@@ -118,7 +137,33 @@ export type RecentSlot =
   /** その番号の球が動画にない */
   | { kind: 'empty' };
 
-export type Landing = { seq: number; playerShotNo: number | null; x: number; y: number; current: boolean; deep: boolean | null; inCourt: Shot['inCourt']; type: ShotStroke | null };
+export type Landing = {
+  seq: number;
+  playerShotNo: number | null;
+  x: number;
+  y: number;
+  current: boolean;
+  deep: boolean | null;
+  inCourt: Shot['inCourt'];
+  type: ShotStroke | null;
+  /** 打った球をうまく見分けられなかったラリーの球（着地点は参考） */
+  reference?: boolean;
+};
+
+/** 自分の打球の着地点（相手コートに落ちた球）。見分けられなかったラリーの球は reference */
+export function landingOf(s: Shot, current = false): Landing {
+  return { seq: s.seq, playerShotNo: s.playerShotNo, x: s.bounce!.x, y: s.bounce!.y, current, deep: s.deep, inCourt: s.inCourt, type: s.type, ...(s.lowQuality ? { reference: true } : {}) };
+}
+
+/** 打った球をうまく見分けられなかったラリーの数（球の lowQuality から数える。受け取った共有でも同じ） */
+export function lowQualityRallyCount(shots: Pick<Shot, 'rally' | 'lowQuality'>[]): number {
+  return new Set(shots.filter((s) => s.lowQuality).map((s) => s.rally)).size;
+}
+
+/** すべてのラリーが見分けられなかった（何球目・打球数・球速をどこにも出さない） */
+export function allRalliesLow(shots: Pick<Shot, 'lowQuality'>[]): boolean {
+  return shots.length > 0 && shots.every((s) => s.lowQuality);
+}
 
 export type HudModel = {
   /** 再生位置の直前の自分の打球（なければ null：上の帯は「—」） */
@@ -132,6 +177,8 @@ export type HudModel = {
   /** 再生位置までの自分の打球の着地点（相手コート） */
   landings: Landing[];
   summary: RallySummary;
+  /** 再生位置の球が、打った球をうまく見分けられなかったラリーの球（何球目・球速・種類・コースは「—」、着地点は参考） */
+  lowQuality: boolean;
   /** 読み上げ用 */
   a11y: string;
 };
@@ -160,27 +207,32 @@ export function hudAt(core: Pick<RallyCore, 'shots' | 'rallies'>, t: number, rec
     };
   }
 
-  // 直近5球：今の球を右寄りに置き、まだ打っていない球は右に番号だけ（design-system 8.7）
-  const n = current?.playerShotNo ?? 0;
-  const totalSelf = self.length;
+  // 直近5球：今の球を右寄りに置き、まだ打っていない球は右に番号だけ（design-system 8.7）。
+  // 見分けられなかったラリーの球には番号がないので、番号のある球だけで並べる
+  const numbered = self.filter((s) => s.playerShotNo != null);
+  const lastNumbered = lastShotAt(numbered, t);
+  const n = lastNumbered?.playerShotNo ?? 0;
+  const totalSelf = numbered.reduce((m, s) => Math.max(m, s.playerShotNo!), 0);
   const first = Math.max(1, n - recentCount + 1);
   const recent: RecentSlot[] = [];
   for (let no = first; no < first + recentCount; no++) {
-    const s = self.find((x) => x.playerShotNo === no);
+    const s = numbered.find((x) => x.playerShotNo === no);
     if (!s || no > totalSelf) recent.push({ kind: 'empty' });
     else if (no > n) recent.push({ kind: 'future', playerShotNo: no });
-    else recent.push({ kind: 'shot', playerShotNo: no, seq: s.seq, speedKmh: s.speedKmh, current: no === n });
+    else recent.push({ kind: 'shot', playerShotNo: no, seq: s.seq, speedKmh: s.speedKmh, current: no === n && s === current });
   }
 
   const landings: Landing[] = self
     .filter((s) => s.t <= t + 1e-6 && s.bounce && s.bounceT != null && s.bounceT <= t + 1e-6 && s.bounce.y > 0)
-    .map((s) => ({ seq: s.seq, playerShotNo: s.playerShotNo, x: s.bounce!.x, y: s.bounce!.y, current: s === current, deep: s.deep, inCourt: s.inCourt, type: s.type }));
+    .map((s) => landingOf(s, s === current));
 
-  return { current, latest, opponent, deep: { count: summary.deep.count, of: summary.deep.of }, recent, landings, summary, a11y: hudA11y(current, summary) };
+  const lowQuality = !!(latest ?? current)?.lowQuality;
+  return { current, latest, opponent, deep: { count: summary.deep.count, of: summary.deep.of }, recent, landings, summary, lowQuality, a11y: hudA11y(current, summary) };
 }
 
 function hudA11y(s: Shot | null, sm: RallySummary): string {
   if (!s) return copy.s24.beforeFirst;
+  if (s.lowQuality) return `${copy.quality.hudShort}。${copy.quality.rallyNote}`;
   const none = copy.s24.a11yNoValue;
   const top = fmt(copy.s24.a11yTop, {
     n: s.playerShotNo ?? '',
@@ -264,11 +316,12 @@ export function shotRow(s: Shot): ShotRow {
   const parts = s.by === 'opponent' ? [copy.hitter.opponent, ...(type ? [type] : [])] : [type ?? copy.dash, ...(course ? [course] : [])];
   return {
     shot: s,
-    title: parts.join(' · '),
+    // 見分けられなかったラリーの球：種類・コースの代わりに「参考（着地点のみ）」
+    title: s.lowQuality ? (s.by === 'opponent' ? `${copy.hitter.opponent} · ${copy.quality.rowTitle}` : copy.quality.rowTitle) : parts.join(' · '),
     speed: speedText(s.speedKmh),
     speedReason: s.speedKmh == null ? reasonFor(s, 'speedKmh') : null,
-    typeReason: s.by === 'self' && !s.type ? reasonFor(s, 'type') : null,
-    courseReason: s.by === 'self' && s.type !== 'serve' && !s.course ? reasonFor(s, 'course') : null,
+    typeReason: s.by === 'self' && !s.type && !s.lowQuality ? reasonFor(s, 'type') : null,
+    courseReason: s.by === 'self' && s.type !== 'serve' && !s.course && !s.lowQuality ? reasonFor(s, 'course') : null,
     flight: s.flightSec != null ? fmt(copy.speed.flightShort, { sec: s.flightSec.toFixed(2) }) : null,
     outside: s.inCourt === 'out',
   };
@@ -294,7 +347,7 @@ export type RallySharePayload = {
   engineVersion: string;
   fps: number;
   court: { source: 'auto' | 'manual'; type: 'singles' };
-  rallies: RallySegment[];
+  rallies: Pick<RallySegment, 'index' | 'start' | 'end' | 'shotCount' | 'quality'>[];
   shots: SharedShot[];
   summary: {
     selfShots: number;
@@ -320,7 +373,7 @@ export function rallySharePayload(core: Pick<RallyCore, 'engineVersion' | 'fps' 
     engineVersion: core.engineVersion,
     fps: core.fps,
     court: { source: core.court.source, type: 'singles' },
-    rallies: core.rallies.map((r) => ({ index: r.index, start: r3(r.start), end: r3(r.end), shotCount: r.shotCount })),
+    rallies: core.rallies.map((r) => ({ index: r.index, start: r3(r.start), end: r3(r.end), shotCount: r.shotCount, ...(r.quality === 'low' ? { quality: 'low' as const } : {}) })),
     shots: core.shots.slice(0, MAX_SHARED_SHOTS).map((s) => ({
       seq: s.seq,
       rally: s.rally,
@@ -339,6 +392,7 @@ export function rallySharePayload(core: Pick<RallyCore, 'engineVersion' | 'fps' 
       deep: s.deep,
       inCourt: s.inCourt,
       missing: s.missing.map((m) => ({ field: m.field, reason: m.reason })),
+      ...(s.lowQuality ? { lowQuality: true } : {}),
     })),
     summary: {
       selfShots: sm.selfShots,
@@ -392,7 +446,9 @@ export function shotChip(s: Pick<Shot, 'by' | 'playerShotNo' | 'rally' | 'orderI
 }
 
 // ───────── 一覧の行（S02・S14） ─────────
-export function homeRowText(sm: Pick<RallySummary, 'selfShots' | 'deep'>): string {
+export function homeRowText(sm: Pick<RallySummary, 'selfShots' | 'deep'> & { lowQuality?: RallySummary['lowQuality'] }): string {
+  // 打った球を見分けられたラリーが無い（すべて参考）：打球数・深い球の数は出さない
+  if (sm.selfShots === 0 && sm.lowQuality && sm.lowQuality.rallies > 0) return copy.quality.homeRow;
   return sm.deep.of > 0 ? fmt(copy.home.row, { shots: sm.selfShots, deep: sm.deep.count, of: sm.deep.of }) : fmt(copy.home.rowNoDeep, { shots: sm.selfShots });
 }
 

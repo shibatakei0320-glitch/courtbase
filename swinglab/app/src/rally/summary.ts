@@ -1,6 +1,8 @@
 /**
  * ラリー全体のまとめ（rally-spec.md §4.6・§4.7）。
  * 打球数は数えるだけで、上限・目安・判定は付けない（研究部§8.2）。
+ * 打球の検出が確かでないラリー（quality 'low'、球の lowQuality）の球は、数・球速・深い球・コース・直近5球に入れない
+ * （品質チェック RA-2）。その数と、参考に出せる着地点の数だけを lowQuality に入れる。
  */
 import { DEFAULT_RALLY_CONFIG, type RallyConfig } from './config';
 import type { RallySegment, RallySummary, Shot, ShotStroke } from './types';
@@ -11,7 +13,8 @@ function avg(xs: number[]): number | null {
 
 /** 再生位置 untilT（秒）までに絞ると「直近5球」を再生に合わせて出せる */
 export function summarizeRally(shots: Shot[], rallies: RallySegment[], config: RallyConfig = DEFAULT_RALLY_CONFIG, untilT = Infinity): RallySummary {
-  const upto = shots.filter((s) => s.t <= untilT);
+  const all = shots.filter((s) => s.t <= untilT);
+  const upto = all.filter((s) => !s.lowQuality);
   const self = upto.filter((s) => s.by === 'self');
   const opp = upto.filter((s) => s.by === 'opponent');
   const minN = config.summary.minSpeedShotsForAverage;
@@ -45,9 +48,14 @@ export function summarizeRally(shots: Shot[], rallies: RallySegment[], config: R
 
   const oppServes = opp.filter((s) => s.type === 'serve' && s.speedKmh != null).map((s) => s.speedKmh!);
 
-  const recent = self.slice(-config.summary.recentCount).map((s) => ({ seq: s.seq, playerShotNo: s.playerShotNo!, speedKmh: s.speedKmh }));
+  const recent = self
+    .filter((s) => s.playerShotNo != null)
+    .slice(-config.summary.recentCount)
+    .map((s) => ({ seq: s.seq, playerShotNo: s.playerShotNo!, speedKmh: s.speedKmh }));
 
-  const rs = rallies.filter((r) => r.start <= untilT);
+  const started = rallies.filter((r) => r.start <= untilT);
+  const rs = started.filter((r) => r.quality !== 'low');
+  const low = all.filter((s) => s.lowQuality);
   return {
     selfShots: self.length,
     selfShotsByType: byType,
@@ -67,5 +75,6 @@ export function summarizeRally(shots: Shot[], rallies: RallySegment[], config: R
     opponentServeAvgKmh: avg(oppServes),
     opponentServeMeasured: oppServes.length,
     recent,
+    lowQuality: { rallies: started.length - rs.length, landings: low.filter((s) => s.by === 'self' && s.bounce).length },
   };
 }

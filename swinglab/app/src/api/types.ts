@@ -87,7 +87,8 @@ export type ShareListItem = {
   hand?: Hand;
   view?: View | null;
   /** ラリーの共有の一覧用の値（S14・S28） */
-  rally?: { selfShots: number; deep: { count: number; of: number }; speed: { measured: number; total: number } } | null;
+  /** lowRallies：打った球をうまく見分けられなかったラリーの数（selfShots などには入れていない。前の共有には無い） */
+  rally?: { selfShots: number; deep: { count: number; of: number }; speed: { measured: number; total: number }; lowRallies?: number } | null;
   recordedAt?: string;
   createdAt: string;
   updatedAt?: string;

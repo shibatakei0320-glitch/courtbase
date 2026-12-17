@@ -18,6 +18,7 @@ import { useApp } from '@/state/app';
 import { rallyDraft } from '@/state/rallyRun';
 import type { Subject } from '@/storage/types';
 import { colors, radius, spacing, typography } from '@/theme';
+import { RallyGate } from '@/components/rallyGate';
 
 const c = rally.s21;
 /** 範囲の上限（分）【仮置き：開発部の処理時間の実測で確定】 */
@@ -27,6 +28,14 @@ const RALLY_MIN_FPS = 30;
 type Picked = { uri: string; duration: number; width: number; height: number };
 
 export default function RallyImport() {
+  return (
+    <RallyGate>
+      <RallyImportScreen />
+    </RallyGate>
+  );
+}
+
+function RallyImportScreen() {
   const params = useLocalSearchParams<{ uri?: string; duration?: string; w?: string; h?: string }>();
   const { role, me, api, settings, updateSettings } = useApp();
   const prev = rallyDraft.get();

@@ -59,6 +59,23 @@ export function accuracy(rally: Rally, res: RallyEngineResult): Accuracy {
   return acc;
 }
 
+/**
+ * 時刻の不確かさの較正（品質チェック RA-3）：見つけた打球・バウンドの「真の時刻とのずれ ÷ tSigma」。
+ * tSigma が小さく出すぎていれば大きくなる。0.12 秒より離れた（別の事象の）組は入れない
+ */
+export function timeZ(rally: Rally, res: RallyEngineResult): number[] {
+  const out: number[] = [];
+  for (const e of res.events) {
+    let err = Infinity;
+    for (const s of rally.shots) {
+      const tt = e.kind === 'hit' ? s.hitT : s.bounceT;
+      if (Math.abs(e.t - tt) < Math.abs(err)) err = e.t - tt;
+    }
+    if (Math.abs(err) < 0.12) out.push(Math.abs(err) / e.tSigma);
+  }
+  return out;
+}
+
 export const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : NaN);
 export const max = (xs: number[]) => (xs.length ? Math.max(...xs) : NaN);
 

@@ -502,7 +502,10 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
         image: h3.image,
         vBefore: { x: 0, y: 0 },
         vAfter: { x: 0, y: 0 },
-        kick: ev.minHitKickPxPerSec,
+        // 前後のバウンドからの 3D の当てはめで見つけた打球：画面の折れ（kick）は測っていないので、信頼度は当てはめの残差（fitC）
+        // で決める（kickC=1）。前は下限の値を入れていたため、正しい奥の打球がすべて信頼度 0.5 になり、球速の判定に使えなかった
+        // （品質チェック RA-4。合成データで較正：奥の正しい打球 0.5 → 0.99）
+        kick: ev.minHitKickPxPerSec * 2,
         dvy: 0,
         rms: h3.rms * toN,
       };
@@ -544,7 +547,7 @@ function makeHit(k: Kink, side: Side, pose: PersonPose | null, ratio: number | n
     kind: 'hit',
     frame: k.frame,
     t: k.t,
-    tSigma: k.tSigma,
+    tSigma: timeSigma(k.tSigma, ctx),
     image: k.image,
     side,
     confidence: round3(kickC * wristC * (0.5 + 0.5 * fitC)),
@@ -576,13 +579,19 @@ function makeBounce(k: Kink, ctx: EventContext): BounceEvent | null {
     kind: 'bounce',
     frame: k.frame,
     t: k.t,
-    tSigma: k.tSigma,
+    tSigma: timeSigma(k.tSigma, ctx),
     image: k.image,
     court: court ? { x: round3(court.x), y: round3(court.y) } : null,
     sigmaM: sigmaM == null ? null : round3(sigmaM),
     residualPx: round3(k.rms),
     confidence: round3(kickC * inside * (0.5 + 0.5 * fitC)),
   };
+}
+
+/** 時刻の不確かさ（1σ、秒）に下限（config.speed.minTimeSigmaFrames コマ）を置く（品質チェック RA-3） */
+function timeSigma(tSigma: number, ctx: EventContext): number {
+  const config = ctx.config ?? DEFAULT_RALLY_CONFIG;
+  return Math.max(tSigma, config.speed.minTimeSigmaFrames / ctx.fps);
 }
 
 function round3(v: number): number {

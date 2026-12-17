@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { upgradeCore } from '@/lib/rallyView';
 import { getRally, saveRally, type RallyRecord } from '@/storage/rally';
 
 import { useApp } from './app';
@@ -15,7 +16,8 @@ export function useRally(id: string | undefined) {
     if (!id) return;
     getRally(id).then((r) => {
       if (!alive) return;
-      setRecord(r);
+      // 前の版のエンジンで保存した記録は、品質チェック第1回の条件で見直して表示する
+      setRecord(r ? upgradeCore(r) : r);
       setLoading(false);
     });
     return () => {

@@ -18,6 +18,7 @@ import { rallyDraft, rallyRun } from '@/state/rallyRun';
 import { newId } from '@/storage/analyses';
 import { deleteFileUri, importClip } from '@/storage/kv';
 import { colors, radius, spacing, typography } from '@/theme';
+import { RallyGate } from '@/components/rallyGate';
 
 const c = rally.s22;
 type Step = 'prepare' | 'court' | 'track' | 'events' | 'numbers';
@@ -35,6 +36,14 @@ const GUIDE_FOCUS: Record<string, string> = {
 };
 
 export default function RallyAnalyzing() {
+  return (
+    <RallyGate>
+      <RallyAnalyzingScreen />
+    </RallyGate>
+  );
+}
+
+function RallyAnalyzingScreen() {
   const { role, bumpData } = useApp();
   const draft = rallyDraft.get();
   const pose = useRef<PoseEstimatorHandle>(null);

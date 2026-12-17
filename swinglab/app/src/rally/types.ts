@@ -249,7 +249,11 @@ export type MissingReason =
   | 'center_hit'
   | 'no_court'
   | 'few_track_points'
-  | 'out_of_range';
+  | 'out_of_range'
+  /** 最初のバウンドが打った人の相手側のコートに落ちていない（受ける側のコートの条件。品質チェック RA-1） */
+  | 'net'
+  /** 打球の検出が確かでないラリー（同じ側の打球が相手を挟まずに続く割合が上限を超えた。品質チェック RA-2） */
+  | 'rally_unreliable';
 
 export type MissingField = 'speedKmh' | 'course' | 'deep' | 'type' | 'bounce' | 'hitPos' | 'inCourt';
 
@@ -286,6 +290,11 @@ export type Shot = {
   deep: boolean | null;
   inCourt: InCourt | null;
   missing: { field: MissingField; reason: MissingReason }[];
+  /**
+   * 打球の検出が確かでないラリーの球（RallySegment.quality === 'low'）。何球目・種類・球速・コース・深い球は出さず、
+   * 着地点（bounce・inCourt）だけを「参考」として出す。前の版の記録には無い（＝確か）
+   */
+  lowQuality?: boolean;
   /** エンジンの内部の値（確かめ用・画面の重ね描き用。共有には送らない） */
   detail: ShotDetail;
 };
@@ -332,9 +341,26 @@ export type RallySummary = {
   opponentServeMeasured: number;
   /** 直近の自分の打球（古い順、最大 recentCount）。「—」の球も入る */
   recent: { seq: number; playerShotNo: number; speedKmh: number | null }[];
+  /**
+   * 打球の検出が確かでないラリー（quality 'low'）の数と、その中で着地点だけ参考に出せる球の数。
+   * ここまでの数（selfShots・speed・deep・course・recent など）には、そのラリーの球を入れない
+   */
+  lowQuality: { rallies: number; landings: number };
 };
 
-export type RallySegment = { index: number; start: number; end: number; shotCount: number };
+export type RallySegment = {
+  index: number;
+  start: number;
+  end: number;
+  shotCount: number;
+  /**
+   * ラリーの品質（品質チェック RA-2・CEO 決定）。'low'＝同じ側の打球が相手を挟まずに続く割合が
+   * config.quality.maxSameSideRatio を超えた（打球の見落とし・取り違えが多い）。前の版の記録には無い（＝'ok'）
+   */
+  quality?: 'ok' | 'low';
+  /** 同じ側が続いた組 ÷ 隣り合う打球の組（打球が1つなら 0） */
+  sameSideRatio?: number;
+};
 
 /** エンジンの出力。画面側（UI）はこれに profile・video などを足して rally-spec.md §6.2 の RallyAnalysis にする */
 export type RallyEngineResult = {

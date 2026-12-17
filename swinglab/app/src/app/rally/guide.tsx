@@ -12,10 +12,19 @@ import { Body, Button, Card, H2, Meta, Notice, Screen } from '@/components/ui';
 import { rally } from '@/copy/ja';
 import { useApp } from '@/state/app';
 import { colors, radius, spacing, typography } from '@/theme';
+import { RallyGate } from '@/components/rallyGate';
 
 const c = rally.s20;
 
 export default function RallyGuide() {
+  return (
+    <RallyGate>
+      <RallyGuideScreen />
+    </RallyGate>
+  );
+}
+
+function RallyGuideScreen() {
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const { updateSettings } = useApp();
   const seen = () => updateSettings({ rallyGuideSeen: true });

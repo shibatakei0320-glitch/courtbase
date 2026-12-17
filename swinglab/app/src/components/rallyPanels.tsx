@@ -8,12 +8,12 @@ import Svg, { G, Line, Rect } from 'react-native-svg';
 
 import { notify } from '@/components/confirm';
 import { rally as copy, fmt } from '@/copy/ja';
-import { clock, filterShots, MISSING_REASON_SHORT, MISSING_REASON_TEXT, percent, shotRow, type Landing, type RallySharePayload } from '@/lib/rallyView';
+import { allRalliesLow, clock, filterShots, landingOf, lowQualityRallyCount, MISSING_REASON_SHORT, MISSING_REASON_TEXT, percent, shotRow, type Landing, type RallySharePayload } from '@/lib/rallyView';
 import type { MissingReason, Shot, ShotStroke } from '@/rally';
 import { colors, radius, rallyHud, spacing, typography } from '@/theme';
 
 import { CourtMap } from './courtMap';
-import { Card, Chip, H2, Meta, Notice, Segmented, styles as ui } from './ui';
+import { Button, Card, Chip, H2, Meta, Notice, Segmented, styles as ui } from './ui';
 
 const tab = { fontVariant: ['tabular-nums' as const] };
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -96,7 +96,9 @@ export function ShotList({
             })}
           >
             <View style={{ width: 40, height: 40, borderRadius: radius.sm, backgroundColor: self ? rallyHud.band : colors.surfaceSunken, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={[typography.label, tab, { color: self ? '#FFFFFF' : colors.ink2 }]}>{self && s.playerShotNo != null ? pad2(s.playerShotNo) : copy.hitter.opponent}</Text>
+              <Text style={[typography.label, tab, { color: self ? '#FFFFFF' : colors.ink2 }]}>
+                {self ? (s.playerShotNo != null ? pad2(s.playerShotNo) : s.lowQuality ? copy.quality.tag : copy.dash) : copy.hitter.opponent}
+              </Text>
             </View>
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -212,15 +214,35 @@ function CourseBar({ course }: { course: SummaryLike['course'] }) {
   );
 }
 
+/**
+ * 打った球をうまく見分けられなかったラリーの案内（品質チェック RA-2・CEO 決定）。
+ * all：すべてのラリーがそう（何球目・打球数・球速はどこにも出さない）。onGuide があれば撮り方の画面へのボタン
+ */
+export function RallyQualityNotice({ shots, onGuide, scope = 'summary' }: { shots: Shot[]; onGuide?: () => void; scope?: 'summary' | 'rally' }) {
+  const low = lowQualityRallyCount(shots);
+  if (!low) return null;
+  const all = allRalliesLow(shots);
+  const head = scope === 'rally' ? copy.quality.rallyNote : all ? `${copy.quality.allLow.title}。${copy.quality.allLow.body}` : fmt(copy.quality.summaryNote, { count: low });
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Notice tone="warn">{`${head}\n${copy.quality.guideHint}`}</Notice>
+      {onGuide ? <Button kind="secondary" title={copy.quality.guideAction} onPress={onGuide} /> : null}
+    </View>
+  );
+}
+
 export function RallySummaryPanel({
   summary,
   shots,
   onPressShot,
+  onGuide,
   conditions,
 }: {
   summary: SummaryLike;
   shots: Shot[];
   onPressShot?: (seq: number) => void;
+  /** 撮り方の画面へ（見分けられなかったラリーがあるとき） */
+  onGuide?: () => void;
   conditions?: {
     date: string;
     fps: number;
@@ -237,15 +259,19 @@ export function RallySummaryPanel({
   const pct = percent(sm.deep.count, sm.deep.of);
   const byType = (Object.entries(sm.selfShotsByType) as [keyof SummaryLike['selfShotsByType'], number][]).filter(([, n]) => n > 0);
   const returns = shots.filter((s) => s.by === 'self' && s.isReturn).length;
-  const landings: Landing[] = shots
-    .filter((s) => s.by === 'self' && s.bounce && s.bounce.y > 0)
-    .map((s) => ({ seq: s.seq, playerShotNo: s.playerShotNo, x: s.bounce!.x, y: s.bounce!.y, current: false, deep: s.deep, inCourt: s.inCourt, type: s.type }));
-  const noLanding = shots.filter((s) => s.by === 'self' && s.type !== 'serve' && !s.bounce).length;
+  const landings: Landing[] = shots.filter((s) => s.by === 'self' && s.bounce && s.bounce.y > 0).map((s) => landingOf(s));
+  const noLanding = shots.filter((s) => s.by === 'self' && !s.lowQuality && s.type !== 'serve' && !s.bounce).length;
+  const refLandings = landings.filter((l) => l.reference).length;
   const maxShot = sm.speed.maxShotSeq != null ? shots.find((s) => s.seq === sm.speed.maxShotSeq) : null;
+  // すべてのラリーが見分けられなかった：打球数・推定の平均球速・深い球・コースは出さず、案内と参考の着地点だけ
+  const allLow = allRalliesLow(shots);
   return (
     <View style={{ gap: spacing.md }}>
       <Card>
         <H2>{copy.s26.title}</H2>
+        <RallyQualityNotice shots={shots} onGuide={onGuide} />
+        {allLow ? null : (
+        <>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
           <Stat label={copy.s26.shots.label} sub={fmt(copy.s26.shots.sub, { rallies: sm.rallyCount, longest: sm.longestRally })}>
             <Big value={sm.selfShots} unit="球" />
@@ -290,16 +316,19 @@ export function RallySummaryPanel({
           ) : null}
         </View>
         <Notice>{copy.s26.shotsNote}</Notice>
+        </>
+        )}
       </Card>
 
       <Card>
-        <H2>{copy.s26.landing.title}</H2>
+        <H2>{allLow ? copy.quality.landingRef : copy.s26.landing.title}</H2>
         <View style={{ flexDirection: 'row', gap: spacing.md }}>
           <View style={{ backgroundColor: rallyHud.band, borderRadius: radius.md, padding: 6 }}>
             <CourtMap width={150} height={300} landings={landings} onPressLanding={onPressShot} />
           </View>
           <View style={{ flex: 1, gap: spacing.sm }}>
-            <Meta>{`● ${copy.s26.landing.legend}`}</Meta>
+            {landings.length > refLandings ? <Meta>{`● ${copy.s26.landing.legend}`}</Meta> : null}
+            {refLandings > 0 ? <Meta>{`◌ ${copy.quality.tag}：${fmt(copy.quality.landingCount, { count: refLandings })}`}</Meta> : null}
             <Meta>{`▨ ${copy.s26.landing.deepZone}（${copy.deep.zone}）`}</Meta>
             {noLanding > 0 ? <Meta>{fmt(copy.s26.landing.missing, { count: noLanding })}</Meta> : null}
             {onPressShot ? <Meta>{copy.s26.landing.tapHint}</Meta> : null}

@@ -1,7 +1,7 @@
 /** 合成ラリーの通し（夜間：白っぽい球・長い露光でぶれる・照明のちらつき） */
 import { describe, expect, it } from 'vitest';
 
-import { max, runScenario } from './fixtures/accuracy';
+import { max, runScenario, timeZ } from './fixtures/accuracy';
 import { standardRally } from './fixtures/synthRally';
 
 describe('rally pipeline, night', () => {
@@ -23,5 +23,9 @@ describe('rally pipeline, night', () => {
     expect(max(acc.landingErrM)).toBeLessThan(0.6);
     expect(acc.speedShown).toBeGreaterThanOrEqual(4);
     expect(max(acc.speedErrPct)).toBeLessThan(8);
+    // 時刻の不確かさ（tSigma）が真のずれに対して小さく出すぎていない（品質チェック RA-3：下限 0.5 コマで較正）
+    const z = timeZ(rally, res);
+    expect(z.length).toBeGreaterThanOrEqual(12);
+    expect(max(z)).toBeLessThan(2);
   }, 120_000);
 });

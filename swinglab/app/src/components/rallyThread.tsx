@@ -7,7 +7,7 @@ import { Image, Pressable, Text, View } from 'react-native';
 
 import type { RallyShareDetail } from '@/api/types';
 import { rally as copy, fmt } from '@/copy/ja';
-import { clock, shotFromShared, type Landing } from '@/lib/rallyView';
+import { clock, landingOf, shotFromShared, type Landing } from '@/lib/rallyView';
 import type { Shot } from '@/rally';
 import { colors, radius, rallyHud, spacing, typography } from '@/theme';
 
@@ -87,16 +87,7 @@ function LandingReplay({ shots }: { shots: Shot[] }) {
     step(0);
   };
   const shown = n == null ? self : self.slice(0, n);
-  const landings: Landing[] = shown.map((s, i) => ({
-    seq: s.seq,
-    playerShotNo: s.playerShotNo,
-    x: s.bounce!.x,
-    y: s.bounce!.y,
-    current: n != null && i === shown.length - 1,
-    deep: s.deep,
-    inCourt: s.inCourt,
-    type: s.type,
-  }));
+  const landings: Landing[] = shown.map((s, i) => landingOf(s, n != null && i === shown.length - 1));
   const cur = n != null && shown.length ? shown[shown.length - 1] : null;
   return (
     <Card>

@@ -3,9 +3,12 @@
  *
  * - 打った位置：手前の人＝両足首の中点、奥の人＝人の枠の下端の中央を地面に写した点（研究部§4.2）。
  *   ボールの画面位置は地面に写さない（高さがあるので奥で 10m 以上ずれる）。
- * - 最初のバウンド：その打球の後、次の打球の前の最初のバウンド。
+ * - 最初のバウンド：その打球の後、次の打球の前の最初のバウンド（打ってから config.rally.maxFlightSec 以内）。
  * - 推定の球速：打った位置→最初のバウンドの地上距離 ÷ 時間（平均の速さ。レーダーの初速への換算はしない）。
- *   「—」(null) の条件は研究部§4.4・§9 と CEO 指示（時間の不確かさ 10% 超）。
+ *   「—」(null) の条件は研究部§4.4・§9 と CEO 指示（時間の不確かさ 10% 超）、品質チェック第1回の対応
+ *   （最初のバウンドが受ける側のコートに落ちた球だけ・打球とバウンドの信頼度）。
+ * - ラリーの品質（applyRallyQuality）：同じ側の打球が相手を挟まずに続く割合が上限を超えたラリーは、
+ *   何球目・種類・球速・コース・深い球を出さず、着地点だけを参考に残す。
  * - 種類・コース・深い球は自分（手前）の打球だけ。相手はサーブかどうかだけ。
  */
 import { byFps, COURT, DEFAULT_RALLY_CONFIG, type RallyConfig } from './config';
@@ -223,8 +226,9 @@ export function computeShots(events: RallyEvent[], track: BallTrack, frames: Ral
     const isReturn = by === 'self' && !firstInRally && !!prevShot && prevShot.rally === rally && prevShot.by === 'opponent' && prevShot.type === 'serve';
 
     // 最初のバウンド（次の打球の前）
-    const endT = next ? next.t : Infinity;
-    const bounce = bounces.find((b) => b.t > hit.t && b.t < endT) ?? null;
+    // 飛行時間の上限を超えたバウンドは、別の球のバウンドとみなして結び付けない（品質チェック RA-1）
+    const endT = Math.min(next ? next.t : Infinity, hit.t + config.rally.maxFlightSec);
+    const bounce = bounces.find((b) => b.t > hit.t && b.t <= endT) ?? null;
     const bounceT = bounce ? r2(bounce.t) : null;
     const flightSec = bounce ? r2(bounce.t - hit.t) : null;
     const bouncePos = bounce?.court ? { x: r2(bounce.court.x), y: r2(bounce.court.y) } : null;
@@ -259,7 +263,11 @@ export function computeShots(events: RallyEvent[], track: BallTrack, frames: Ral
     if (!ctx.court) miss('speedKmh', 'no_court');
     else if (moved) miss('speedKmh', 'camera_moved');
     else if (!bounce || !bouncePos) miss('speedKmh', bounceReason);
-    else if (!hp) miss('speedKmh', 'hit_unclear');
+    else if (by === 'self' ? bounce.court!.y <= 0 : bounce.court!.y >= 0) {
+      // 受ける側のコートに落ちていない：バウンドと打球の取り違えが疑われる（品質チェック RA-1）
+      miss('speedKmh', 'net');
+    } else if (!hp) miss('speedKmh', 'hit_unclear');
+    else if (hit.confidence < sp.minHitConfidence || bounce.confidence < sp.minBounceConfidence) miss('speedKmh', 'low_confidence');
     else {
       const flight = bounce.t - hit.t;
       distanceM = Math.hypot(bounce.court!.x - hp.pos.x, bounce.court!.y - hp.pos.y);
@@ -357,4 +365,66 @@ export function computeShots(events: RallyEvent[], track: BallTrack, frames: Ral
     }
   }
   return { shots, rallies };
+}
+
+/** 同じラリーの中で、同じ側の打球が相手の打球を挟まずに続いた組の数と、隣り合う打球の組の数 */
+export function sameSidePairs(shots: Pick<Shot, 'rally' | 'by'>[], rally: number): { same: number; pairs: number } {
+  const list = shots.filter((s) => s.rally === rally);
+  let same = 0;
+  for (let i = 1; i < list.length; i++) if (list[i].by === list[i - 1].by) same++;
+  return { same, pairs: Math.max(0, list.length - 1) };
+}
+
+/**
+ * ラリーごとの品質（品質チェック RA-2・CEO 決定 2026-12-17）。shots・rallies は時刻順で、rally の番号が付いていること。
+ * - 同じ側が続く割合（sameSidePairs）が config.quality.maxSameSideRatio を超えたラリーは 'low'：
+ *   球に lowQuality を付け、何球目・種類・リターン・球速・コース・深い球を出さない（着地点だけ残す）。
+ * - 'ok' のラリーでも、同じ側が続いた後ろの打球は「打球かどうか確かでない」として、種類・球速・コース・深い球を出さない。
+ * - 何球目（playerShotNo）は 'ok' のラリーの自分の打球だけで数え直す。
+ * 新しい配列を返す（入力は変えない）。
+ */
+export function applyRallyQuality(shots: Shot[], rallies: RallySegment[], config: RallyConfig = DEFAULT_RALLY_CONFIG): { shots: Shot[]; rallies: RallySegment[] } {
+  const quality = new Map<number, { quality: 'ok' | 'low'; ratio: number }>();
+  for (const r of rallies) {
+    const { same, pairs } = sameSidePairs(shots, r.index);
+    const ratio = pairs ? same / pairs : 0;
+    quality.set(r.index, { quality: ratio > config.quality.maxSameSideRatio ? 'low' : 'ok', ratio: Math.round(ratio * 1000) / 1000 });
+  }
+  const strip = (s: Shot, reason: MissingReason, keepNo: boolean): Shot => {
+    const missing = s.missing.filter((m) => m.field !== 'speedKmh' && m.field !== 'type' && m.field !== 'course' && m.field !== 'deep');
+    missing.push({ field: 'speedKmh', reason });
+    if (s.by === 'self') {
+      missing.push({ field: 'type', reason });
+      if (s.type !== 'serve' || reason === 'rally_unreliable') missing.push({ field: 'course', reason }, { field: 'deep', reason });
+    }
+    return {
+      ...s,
+      playerShotNo: keepNo ? s.playerShotNo : null,
+      type: null,
+      isReturn: false,
+      speedKmh: null,
+      speedConfidence: null,
+      course: null,
+      deep: null,
+      missing,
+    };
+  };
+  let no = 0;
+  const out: Shot[] = [];
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i];
+    const q = quality.get(s.rally)?.quality ?? 'ok';
+    if (q === 'low') {
+      out.push({ ...strip(s, 'rally_unreliable', false), lowQuality: true });
+      continue;
+    }
+    const prev = shots[i - 1];
+    const renumbered: Shot = { ...s, playerShotNo: s.by === 'self' ? ++no : null };
+    if (prev && prev.rally === s.rally && prev.by === s.by) out.push(strip(renumbered, 'hit_unclear', true));
+    else out.push(renumbered);
+  }
+  return {
+    shots: out,
+    rallies: rallies.map((r) => ({ ...r, quality: quality.get(r.index)!.quality, sameSideRatio: quality.get(r.index)!.ratio })),
+  };
 }

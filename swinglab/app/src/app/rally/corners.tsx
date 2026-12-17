@@ -22,6 +22,7 @@ import { useApp } from '@/state/app';
 import { computeRally, saveRallyResult } from '@/state/rallyFinish';
 import { rallyDraft, rallyRun } from '@/state/rallyRun';
 import { colors, radius, rallyHud, spacing, typography } from '@/theme';
+import { RallyGate } from '@/components/rallyGate';
 
 const c = rally.s23;
 type P = { x: number; y: number };
@@ -30,6 +31,14 @@ const LENS = 124;
 const LENS_ZOOM = 3;
 
 export default function RallyCorners() {
+  return (
+    <RallyGate>
+      <RallyCornersScreen />
+    </RallyGate>
+  );
+}
+
+function RallyCornersScreen() {
   const params = useLocalSearchParams<{ video?: string }>();
   const { role, bumpData } = useApp();
   const run = rallyRun.get();

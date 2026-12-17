@@ -24,7 +24,7 @@ export const COURT = {
   netHeightCenter: 0.914,
 } as const;
 
-export const RALLY_ENGINE_VERSION = 'rally-0.1.0';
+export const RALLY_ENGINE_VERSION = 'rally-0.2.0';
 export const RALLY_PARAMS_VERSION = '0.1.0-research';
 
 export type FpsDependent = { fps30: number; fps60: number };
@@ -229,6 +229,17 @@ export type RallyConfig = {
     hitPosSigmaFarM: number;
     /** バウンド位置の不確かさの下限（px、画面上の 1σ）【開発部】 */
     bounceMinSigmaPx: number;
+    /**
+     * 打球・バウンドの時刻の不確かさ（1σ）の下限（コマ）。当てはめの残差だけでは小さく出すぎるため
+     * （合成データで真の時刻とのずれが 30fps で最大 0.85 コマ、残差からの σ は 0.1 コマ）【品質チェック RA-3・開発部（合成で較正）】
+     */
+    minTimeSigmaFrames: number;
+    /**
+     * 球速を出す打球・バウンドの信頼度の下限（0〜1）。合成データの正しい打球は 0.75 以上、
+     * 実データで取り違えた「打球」は 0.49【品質チェック RA-4・開発部（合成で較正）】
+     */
+    minHitConfidence: number;
+    minBounceConfidence: number;
   };
   // ---- 深い球・コース・種類 ----
   depth: {
@@ -258,6 +269,19 @@ export type RallyConfig = {
   rally: {
     /** ボールがこの時間（秒）見えなければラリーを区切る【企画部§4.1 仮置き】 */
     gapSec: number;
+    /**
+     * 打ってから「最初のバウンド」までの時間の上限（秒）。超えたバウンドは別の球として結び付けない
+     * （研究部§5.2 の「15〜20m を 1.5〜2.0秒」より長いロブまで含める）【品質チェック RA-1・開発部】
+     */
+    maxFlightSec: number;
+  };
+  /** ラリーごとの品質（品質チェック RA-2・CEO 決定 2026-12-17） */
+  quality: {
+    /**
+     * 同じラリーの中で、同じ側の打球が相手の打球を挟まずに続く組の割合がこれを超えたら、そのラリーは
+     * 「打球の検出が確かでない」として何球目・打球数・球速を出さない【CEO決定 初期値 25%・β で較正】
+     */
+    maxSameSideRatio: number;
   };
   summary: {
     /** 直近何球【企画部§4.6】 */
@@ -368,6 +392,9 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     hitPosSigmaNearM: 0.5,
     hitPosSigmaFarM: 1.0,
     bounceMinSigmaPx: 0.5,
+    minTimeSigmaFrames: 0.5,
+    minHitConfidence: 0.5,
+    minBounceConfidence: 0.5,
   },
   depth: {
     deepWithinFromBaselineM: 4.0,
@@ -384,7 +411,8 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     minUpperLimbConfidence: 0.5,
     serveBaselineWithinM: 1.5,
   },
-  rally: { gapSec: 2 },
+  rally: { gapSec: 2, maxFlightSec: 3 },
+  quality: { maxSameSideRatio: 0.25 },
   summary: { recentCount: 5, minSpeedShotsForAverage: 3 },
   hand: 'right',
 };

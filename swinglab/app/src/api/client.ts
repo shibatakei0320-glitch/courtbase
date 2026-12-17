@@ -113,7 +113,8 @@ export function createApiClient(opts: ApiClientOptions) {
       return request<CreateShareResponse>('POST', '/api/swinglab/shares', body);
     },
     listShares(box: ShareBox, q: ShareListQuery = {}) {
-      const params = [`box=${enc(box)}`, `status=${enc(q.status ?? 'all')}`];
+      // withRally=1：ラリーの共有も受け取れる版（付けない古い版にはサーバーがスイング解析の共有だけ返す）
+      const params = [`box=${enc(box)}`, `status=${enc(q.status ?? 'all')}`, 'withRally=1'];
       if (q.memberId) params.push(`memberId=${enc(q.memberId)}`);
       if (q.stroke) params.push(`stroke=${enc(q.stroke)}`);
       if (q.limit) params.push(`limit=${q.limit}`);

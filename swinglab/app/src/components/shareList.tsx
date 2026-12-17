@@ -151,7 +151,9 @@ function ShareRow({ item, coach, fixed }: { item: ShareListItem; coach: boolean;
         <Meta>
           {rallyItem
             ? item.rally
-              ? fmt(rally.s28.inboxRow, { shots: item.rally.selfShots, deep: item.rally.deep.count, of: item.rally.deep.of, measured: item.rally.speed.measured, total: item.rally.speed.total })
+              ? item.rally.selfShots === 0 && (item.rally.lowRallies ?? 0) > 0
+                ? rally.quality.homeRow
+                : fmt(rally.s28.inboxRow, { shots: item.rally.selfShots, deep: item.rally.deep.count, of: item.rally.deep.of, measured: item.rally.speed.measured, total: item.rally.speed.total })
               : rally.name
             : item.stroke
               ? strokeLabel[item.stroke]

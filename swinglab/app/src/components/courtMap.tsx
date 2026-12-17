@@ -1,5 +1,6 @@
 /**
- * コートの縮図（上＝奥のベースライン）。着地点（今の球＝黄色の輪、前の球＝白い点、コートの外＝灰色の点）と、
+ * コートの縮図（上＝奥のベースライン）。着地点（今の球＝黄色の輪、前の球＝白い点、コートの外＝灰色の点、
+ * 打った球を見分けられなかったラリーの球＝白抜きの点線の輪「参考」）と、
  * 深い球のゾーン（ベースラインから4m・水色＋45°の斜線、design-system 8.3）。
  * mini：HUD の下の帯（相手コート側だけ強調）。large：まとめ・受け取った側の着地点の図（点をタップでその球へ）。
  */
@@ -99,6 +100,8 @@ export function CourtMap({
             .filter((l) => !l.current)
             .map((l) => {
               const p = m(l.x, l.y);
+              // 見分けられなかったラリーの球（参考）：白抜きの点線の輪
+              if (l.reference) return <Circle key={l.seq} cx={p.px} cy={p.py} r={dotR + 0.6} fill="none" stroke={rallyHud.ballPrevious} strokeWidth={1.2} strokeDasharray={[2, 1.5]} />;
               return <Circle key={l.seq} cx={p.px} cy={p.py} r={dotR} fill={l.inCourt === 'out' ? '#8A96A3' : rallyHud.ballPrevious} stroke="#0E1B2A" strokeWidth={0.8} />;
             })}
           {landings

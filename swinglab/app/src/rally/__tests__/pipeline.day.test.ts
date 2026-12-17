@@ -1,7 +1,7 @@
 /** 合成ラリーの通し（日中）。WebView と同じフレーム処理 → 追跡 → 打球・バウンド → 数値 → まとめ */
 import { describe, expect, it } from 'vitest';
 
-import { max, mean, runScenario } from './fixtures/accuracy';
+import { max, mean, runScenario, timeZ } from './fixtures/accuracy';
 import { standardRally } from './fixtures/synthRally';
 
 describe('rally pipeline, day', () => {
@@ -38,5 +38,9 @@ describe('rally pipeline, day', () => {
     expect(sm.recent.map((r) => r.playerShotNo)).toEqual([1, 2, 3, 4]);
     expect(sm.rallyCount).toBe(1);
     expect(sm.longestRally).toBe(8);
+    // 時刻の不確かさ（tSigma）が真のずれに対して小さく出すぎていない（品質チェック RA-3：下限 0.5 コマで較正）
+    const z = timeZ(rally, res);
+    expect(z.length).toBeGreaterThanOrEqual(12);
+    expect(max(z)).toBeLessThan(2);
   }, 120_000);
 });

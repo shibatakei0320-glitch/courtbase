@@ -1,11 +1,12 @@
 /**
- * S24 の HUD（design-system §8・theme.rallyHud）：上の帯（何球目・推定平均球速・ショット・コース）、
+ * S24 の HUD（design-system §8・theme.rallyHud）：上の帯（何球目・推定球速・ショット・コース）、
  * 動画の上（軌跡・今の球の輪・ラベル・相手の札・球速が出ない札）、下の帯（深い球・直近5球・着地点）。
  * 判定の色（赤・黄土・緑）は使わない。「—」（測れない）と「まだ打っていない球」は見た目を分ける（8.7）。
  */
-import { Text, View, type TextStyle } from 'react-native';
+import { Pressable, Text, View, type TextStyle } from 'react-native';
 import Svg, { Circle, G, Line, Polygon, Polyline } from 'react-native-svg';
 
+import { notify } from '@/components/confirm';
 import { rally as copy, fmt } from '@/copy/ja';
 import { courseText, deepTicks, MISSING_REASON_SHORT, percent, reasonFor, shotTypeText, type HudModel, type Overlay, type RecentSlot } from '@/lib/rallyView';
 import { rallyHud as H } from '@/theme';
@@ -57,20 +58,33 @@ export function HudTop({ model, overlay, landscape }: { model: HudModel; overlay
       ) : null}
       <View style={[cell, { width: H.layout.columnsTop[0] }]}>
         <Label>{copy.s25.columns.shotNo}</Label>
-        <Text style={[H.type.bigNumber, tab, { color: s ? H.accent : H.inkMuted }]}>{s?.playerShotNo != null ? pad2(s.playerShotNo) : H.noValue}</Text>
+        <Text style={[H.type.bigNumber, tab, { color: s && !model.lowQuality ? H.accent : H.inkMuted }]}>{s?.playerShotNo != null && !model.lowQuality ? pad2(s.playerShotNo) : H.noValue}</Text>
       </View>
-      <View style={[cell, { width: H.layout.columnsTop[1] }]}>
-        <Label>{copy.s26.speed.avgLabel}</Label>
-        {s ? <Speed kmh={s.speedKmh} /> : <Text style={[H.type.bigNumber, { color: H.inkMuted, fontStyle: 'normal' }]}>{H.noValue}</Text>}
-      </View>
-      <View style={[cell, { flex: 1 }]}>
-        <Label>{copy.s24.typeLabel}</Label>
-        <Word text={s ? shotTypeText(s) : null} />
-      </View>
-      <View style={[cell, { flex: 1, borderRightWidth: 0 }]}>
-        <Label>{copy.s24.courseLabel}</Label>
-        <Word text={s ? courseText(s) : null} />
-      </View>
+      {model.lowQuality ? (
+        // 打った球をうまく見分けられなかったラリー：球速・ショット・コースの欄の代わりに「参考：着地点のみ」
+        <View style={[cell, { flex: 1, borderRightWidth: 0, gap: 2 }]}>
+          <Label style={{ color: H.ink }}>{copy.quality.hudShort}</Label>
+          <Text style={[H.type.label, { color: H.inkMuted, fontWeight: '400' }]} numberOfLines={2}>
+            {copy.quality.allLow.title}
+          </Text>
+        </View>
+      ) : (
+        <>
+          <View style={[cell, { width: H.layout.columnsTop[1] }]}>
+            {/* 1球の値なので「推定球速」（まとめの平均「推定の平均球速」と呼び分ける。品質チェック RA-6） */}
+            <Label>{copy.speed.label}</Label>
+            {s ? <Speed kmh={s.speedKmh} /> : <Text style={[H.type.bigNumber, { color: H.inkMuted, fontStyle: 'normal' }]}>{H.noValue}</Text>}
+          </View>
+          <View style={[cell, { flex: 1 }]}>
+            <Label>{copy.s24.typeLabel}</Label>
+            <Word text={s ? shotTypeText(s) : null} />
+          </View>
+          <View style={[cell, { flex: 1, borderRightWidth: 0 }]}>
+            <Label>{copy.s24.courseLabel}</Label>
+            <Word text={s ? courseText(s) : null} />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -165,19 +179,24 @@ export function HudBottom({ model, overlay, landscape, onPressLanding }: { model
         <View style={{ justifyContent: 'center', gap: 4, flex: 1 }}>
           <Legend kind="ring" text={copy.s24.landingLegend.current} />
           <Legend kind="dot" text={copy.s24.landingLegend.previous} />
-          <Legend kind="hatch" text={copy.s24.deepLabel} />
+          {model.landings.some((l) => l.reference) ? <Legend kind="reference" text={copy.quality.tag} /> : null}
+          {/* 狭いので「アプリの定義」はタップで説明を開く（品質チェック RA-軽微2） */}
+          <Pressable accessibilityRole="button" accessibilityHint={copy.deep.help.title} onPress={() => notify([copy.deep.help.title, ...copy.deep.help.body].join('\n\n'))} hitSlop={6}>
+            <Legend kind="hatch" text={copy.s24.deepLabel} />
+          </Pressable>
         </View>
       </View>
     </View>
   );
 }
 
-function Legend({ kind, text }: { kind: 'ring' | 'dot' | 'hatch'; text: string }) {
+function Legend({ kind, text }: { kind: 'ring' | 'dot' | 'hatch' | 'reference'; text: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <Svg width={12} height={12}>
         {kind === 'ring' ? <Circle cx={6} cy={6} r={4.5} fill="none" stroke={H.ballCurrent} strokeWidth={2} /> : null}
         {kind === 'dot' ? <Circle cx={6} cy={6} r={2.5} fill={H.ballPrevious} /> : null}
+        {kind === 'reference' ? <Circle cx={6} cy={6} r={3.5} fill="none" stroke={H.ballPrevious} strokeWidth={1.4} strokeDasharray={[2, 1.5]} /> : null}
         {kind === 'hatch' ? (
           <G>
             <Polyline points="1,1 11,1 11,11 1,11 1,1" fill={H.deepZoneFill} stroke={H.deepZoneHatch} strokeWidth={1} />
