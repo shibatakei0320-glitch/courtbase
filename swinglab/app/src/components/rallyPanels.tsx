@@ -40,6 +40,7 @@ export function ShotList({
   onPress,
   onLongPress,
   limit,
+  cuts,
 }: {
   shots: Shot[];
   currentSeq?: number | null;
@@ -47,6 +48,8 @@ export function ShotList({
   onLongPress?: (s: Shot) => void;
   /** 最初に出す行数（「n球すべて表示」で全部） */
   limit?: number;
+  /** 撮る位置が変わった時刻（秒）。その前後の行の間に区切りを入れる */
+  cuts?: number[];
 }) {
   const [scope, setScope] = useState<'self' | 'all'>('self');
   const [type, setType] = useState<ShotStroke | null>(null);
@@ -66,13 +69,16 @@ export function ShotList({
       ) : null}
       <Meta>{onLongPress ? `${copy.s25.tapHint}・${copy.s25.longPressHint}` : copy.s25.tapHint}</Meta>
       {shown.length === 0 ? <Meta>{copy.s25.empty}</Meta> : null}
-      {shown.map((s) => {
+      {shown.map((s, i) => {
         const r = shotRow(s);
         const cur = s.seq === currentSeq;
         const self = s.by === 'self';
+        const prev = i > 0 ? shown[i - 1] : null;
+        const cut = prev && cuts ? cuts.find((c) => prev.t < c && s.t >= c) : undefined;
         return (
+          <View key={s.seq}>
+          {cut != null ? <CutDivider at={cut} /> : null}
           <Pressable
-            key={s.seq}
             accessibilityRole="button"
             onPress={onPress ? () => onPress(s) : undefined}
             onLongPress={onLongPress && self ? () => onLongPress(s) : undefined}
@@ -115,6 +121,7 @@ export function ShotList({
               {r.speedReason ? <ReasonTag reason={r.speedReason} /> : null}
             </View>
           </Pressable>
+          </View>
         );
       })}
       {!all && list.length > shown.length ? (
@@ -122,6 +129,17 @@ export function ShotList({
           <Text style={[typography.label, { color: colors.primary, textDecorationLine: 'underline' }]}>{fmt(copy.s25.showAll, { count: list.length })}</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/** 球ごとの一覧の区切り：ここから撮る位置が変わった（控えめに、細い点線と小さな文字） */
+function CutDivider({ at }: { at: number }) {
+  return (
+    <View accessibilityRole="text" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs }}>
+      <View style={{ flex: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.inkMuted }} />
+      <Text style={[typography.caption, { color: colors.ink2 }]}>{fmt(copy.s25.cutDivider, { at: clock(at) })}</Text>
+      <View style={{ flex: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.inkMuted }} />
     </View>
   );
 }
@@ -203,7 +221,17 @@ export function RallySummaryPanel({
   summary: SummaryLike;
   shots: Shot[];
   onPressShot?: (seq: number) => void;
-  conditions?: { date: string; fps: number; courtSource: 'auto' | 'manual'; engineVersion: string; excludedRanges: { start: number; end: number }[] };
+  conditions?: {
+    date: string;
+    fps: number;
+    courtSource: 'auto' | 'manual';
+    engineVersion: string;
+    excludedRanges: { start: number; end: number }[];
+    /** 撮る位置が変わった時刻（秒） */
+    cuts?: number[];
+    /** カメラの動きに合わせてコートを追った */
+    cameraFollowed?: boolean;
+  };
 }) {
   const sm = summary;
   const pct = percent(sm.deep.count, sm.deep.of);
@@ -286,6 +314,8 @@ export function RallySummaryPanel({
           <Meta>{fmt(copy.s26.conditions.date, { date: conditions.date })}</Meta>
           <Meta>{fmt(copy.s26.conditions.fps, { fps: conditions.fps })}</Meta>
           <Meta>{conditions.courtSource === 'manual' ? copy.s26.conditions.courtManual : copy.s26.conditions.courtAuto}</Meta>
+          {conditions.cameraFollowed ? <Meta>{copy.s26.conditions.cameraFollowed}</Meta> : null}
+          {conditions.cuts?.length ? <Meta>{fmt(copy.s26.conditions.cuts, { count: conditions.cuts.length, at: conditions.cuts.map(clock).join('、') })}</Meta> : null}
           {conditions.excludedRanges.map((r) => (
             <Meta key={r.start}>{fmt(copy.s22.cameraMovedExcluded, { start: clock(r.start), end: clock(r.end) })}</Meta>
           ))}

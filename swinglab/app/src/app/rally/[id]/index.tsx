@@ -11,14 +11,14 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type Ges
 import { notify } from '@/components/confirm';
 import { fitBox, StageButton } from '@/components/frameStage';
 import { Icon } from '@/components/icons';
-import { BounceMark, HudBottom, HudTop, HudVideoLayer } from '@/components/rallyHud';
+import { CourtLinesLayer, HudBottom, HudTop, HudVideoLayer } from '@/components/rallyHud';
 import { RallySummaryPanel, ShotList, speedHelpText } from '@/components/rallyPanels';
 import { Button, Loading, Meta, Notice, Screen, Segmented } from '@/components/ui';
 import { WriteBlockedNote } from '@/components/writeBlock';
 import { common, fmt, rally as copy } from '@/copy/ja';
 import { formatClock, formatDateTime, formatMonthDay } from '@/lib/format';
 import { seekTo, setRate, setupPlayer } from '@/lib/player';
-import { clock, hudAt, jumpTimeOf, neighborShot, swingClipRange } from '@/lib/rallyView';
+import { cameraFollowed, clock, cutInfo, hudAt, jumpTimeOf, neighborShot, overlayAt, swingClipRange, type Overlay } from '@/lib/rallyView';
 import type { Shot } from '@/rally';
 import { useApp } from '@/state/app';
 import { useRally } from '@/state/useRally';
@@ -31,8 +31,6 @@ type Display = 'all' | 'topOnly' | 'videoOnly';
 const RATES = [0.25, 0.5, 1] as const;
 const RATE_LABEL: Record<(typeof RATES)[number], string> = { 0.25: '1/4', 0.5: '1/2', 1: '1' };
 const MAX_STILL_CANDIDATES = 6;
-/** 【仮置き：ライティング部に正式な文言を依頼】ja.ts に無い文言 */
-const DEV_COPY = { landscape: '横向きで見る' } as const;
 
 export default function RallyResult() {
   const { id, seq, t } = useLocalSearchParams<{ id: string; seq?: string; t?: string }>();
@@ -66,8 +64,10 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
   const scrollRef = useRef<ScrollViewInstance>(null);
   const span = Math.max(0.1, video.range.end - video.range.start);
   const fps = record.fps || 30;
-  const frame = Math.round(t * fps);
   const model = useMemo(() => hudAt(record, t), [record, t]);
+  // 軌跡・ボール・バウンドの輪は、再生時刻のカメラ（動き・カット）に合わせて写す
+  const overlay = useMemo(() => overlayAt(record, model.latest, t), [record, model.latest, t]);
+  const cuts = cutInfo(record);
 
   // 再生中だけ、動画の時刻 → 再生位置（解析範囲の始まりから）。止まっているときの位置は seek() だけで決める
   useEffect(() => {
@@ -179,11 +179,13 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
           <View style={{ flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' }}>
             <Pill text={`${video.fps}fps`} />
             <Pill text={record.court.source === 'manual' ? copy.s23.manualTag : copy.s26.conditions.courtAuto} />
+            {cameraFollowed(record) ? <Pill text={copy.s26.conditions.cameraFollowed} /> : null}
             {record.court.excludedRanges.length ? <Pill text={fmt(copy.s22.cameraMovedExcluded, { start: clock(record.court.excludedRanges[0].start), end: clock(record.court.excludedRanges[0].end) })} /> : null}
           </View>
         </View>
 
         {!hasVideo ? <Notice tone="warn">{copy.s24.videoMissing}</Notice> : null}
+        {cuts ? <Meta>{fmt(copy.s24.cutNote, { at: cuts.starts.map(clock).join('、') })}</Meta> : null}
 
         {!landscape ? (
           <View style={{ backgroundColor: H.band, marginHorizontal: -spacing.md, overflow: 'hidden' }}>
@@ -194,7 +196,7 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
               width={winW}
               maxH={tallVideo ? winH * 0.62 : winH * 0.4}
               model={model}
-              frame={frame}
+              overlay={overlay}
               display={display}
               overlayBands={tallVideo}
             />
@@ -233,7 +235,7 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
                 <Button kind="secondary" title={copy.s24.saveStill} onPress={saveStill} />
               </View>
               <View style={{ flex: 1 }}>
-                <Button kind="secondary" title={DEV_COPY.landscape} onPress={() => setLandscape(true)} />
+                <Button kind="secondary" title={copy.s24.landscape} onPress={() => setLandscape(true)} />
               </View>
             </View>
             {!playing && latestSelf ? <Button kind="secondary" title={copy.toSwing.action} onPress={() => seeForm(latestSelf)} /> : null}
@@ -248,14 +250,22 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
           </View>
         ) : null}
 
-        {tab === 'list' ? <ShotList shots={shots} currentSeq={model.current?.seq ?? null} onPress={goShot} onLongPress={seeForm} /> : null}
+        {tab === 'list' ? <ShotList shots={shots} currentSeq={model.current?.seq ?? null} onPress={goShot} onLongPress={seeForm} cuts={cuts?.starts} /> : null}
 
         {tab === 'summary' ? (
           <RallySummaryPanel
             summary={record.summary}
             shots={shots}
             onPressShot={goSeq}
-            conditions={{ date: formatMonthDay(record.recordedAt), fps: video.fps, courtSource: record.court.source, engineVersion: record.engineVersion, excludedRanges: record.court.excludedRanges }}
+            conditions={{
+              date: formatMonthDay(record.recordedAt),
+              fps: video.fps,
+              courtSource: record.court.source,
+              engineVersion: record.engineVersion,
+              excludedRanges: record.court.excludedRanges,
+              cuts: cuts?.starts ?? [],
+              cameraFollowed: cameraFollowed(record),
+            }}
           />
         ) : null}
 
@@ -272,7 +282,7 @@ function Body({ record, update, initialSeq, initialT }: { record: RallyRecord; u
           record={record}
           player={hasVideo ? player : null}
           model={model}
-          frame={frame}
+          overlay={overlay}
           display={display}
           playing={playing}
           onPlay={() => setPlaying(!playing)}
@@ -334,7 +344,7 @@ function VideoStage({
   width,
   maxH,
   model,
-  frame,
+  overlay,
   display,
   overlayBands,
 }: {
@@ -343,7 +353,7 @@ function VideoStage({
   width: number;
   maxH: number;
   model: ReturnType<typeof hudAt>;
-  frame: number;
+  overlay: Overlay;
   display: Display;
   overlayBands?: boolean;
 }) {
@@ -352,13 +362,8 @@ function VideoStage({
   return (
     <View style={{ width, height: h, alignItems: 'center', backgroundColor: '#000' }}>
       <View style={{ width: w, height: h }}>
-        {player ? <VideoView player={player} nativeControls={false} contentFit="contain" style={{ position: 'absolute', width: w, height: h }} /> : <CourtOnly w={w} h={h} />}
-        {display === 'all' ? (
-          <>
-            <BounceMark shot={model.latest && model.latest.bounceT != null && model.latest.bounceT <= frame / record.fps + 1e-6 ? model.latest : null} w={w} h={h} W={record.width} Hh={record.height} />
-            <HudVideoLayer w={w} h={h} model={model} trail={record.trail} frame={frame} fps={record.fps} top={overlayBands ? H.layout.portrait.topBand : 0} />
-          </>
-        ) : null}
+        {player ? <VideoView player={player} nativeControls={false} contentFit="contain" style={{ position: 'absolute', width: w, height: h }} /> : <CourtOnly w={w} h={h} overlay={overlay} />}
+        {display === 'all' ? <HudVideoLayer w={w} h={h} model={model} overlay={overlay} top={overlayBands ? H.layout.portrait.topBand : 0} /> : null}
         {overlayBands && display !== 'videoOnly' ? (
           <View style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>
             <HudTop model={model} overlay />
@@ -374,9 +379,13 @@ function VideoStage({
   );
 }
 
-/** 動画がないとき：コートの四隅だけを線で出す */
-function CourtOnly({ w, h }: { w: number; h: number }) {
-  return <View style={{ position: 'absolute', width: w, height: h, backgroundColor: '#11202F' }} />;
+/** 動画がないとき：再生時刻のコマのコートの線だけを出す */
+function CourtOnly({ w, h, overlay }: { w: number; h: number; overlay: Overlay }) {
+  return (
+    <View style={{ position: 'absolute', width: w, height: h, backgroundColor: '#11202F' }}>
+      <CourtLinesLayer overlay={overlay} w={w} h={h} />
+    </View>
+  );
 }
 
 /** 自分の打球の番号札（球速が出ない球は点線の枠）。タップでその球へ */
@@ -456,7 +465,7 @@ function LandscapePlayer({
   record,
   player,
   model,
-  frame,
+  overlay,
   display,
   playing,
   onPlay,
@@ -467,7 +476,7 @@ function LandscapePlayer({
   record: RallyRecord;
   player: VideoPlayer | null;
   model: ReturnType<typeof hudAt>;
-  frame: number;
+  overlay: Overlay;
   display: Display;
   playing: boolean;
   onPlay: () => void;
@@ -496,9 +505,9 @@ function LandscapePlayer({
           style={{ width: LW, height: LH, transform: rotate ? [{ rotate: '90deg' }] : [], alignItems: 'center', justifyContent: 'center' }}
         >
           <View style={{ width: w, height: h }}>
-            {player ? <VideoView player={player} nativeControls={false} contentFit="contain" style={{ position: 'absolute', width: w, height: h }} /> : <CourtOnly w={w} h={h} />}
+            {player ? <VideoView player={player} nativeControls={false} contentFit="contain" style={{ position: 'absolute', width: w, height: h }} /> : <CourtOnly w={w} h={h} overlay={overlay} />}
             {display === 'all' ? (
-              <HudVideoLayer w={w} h={h} model={model} trail={record.trail} frame={frame} fps={record.fps} top={Math.max(0, H.layout.landscape.topBand - (LH - h) / 2)} bottom={Math.max(0, H.layout.landscape.bottomBand - (LH - h) / 2)} />
+              <HudVideoLayer w={w} h={h} model={model} overlay={overlay} top={Math.max(0, H.layout.landscape.topBand - (LH - h) / 2)} bottom={Math.max(0, H.layout.landscape.bottomBand - (LH - h) / 2)} />
             ) : null}
           </View>
           {display !== 'videoOnly' ? (

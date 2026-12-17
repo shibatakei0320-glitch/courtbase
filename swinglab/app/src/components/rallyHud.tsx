@@ -4,11 +4,10 @@
  * 判定の色（赤・黄土・緑）は使わない。「—」（測れない）と「まだ打っていない球」は見た目を分ける（8.7）。
  */
 import { Text, View, type TextStyle } from 'react-native';
-import Svg, { Circle, Ellipse, G, Line, Polyline } from 'react-native-svg';
+import Svg, { Circle, G, Line, Polygon, Polyline } from 'react-native-svg';
 
 import { rally as copy, fmt } from '@/copy/ja';
-import { ballAt, courseText, deepTicks, MISSING_REASON_SHORT, percent, reasonFor, shotTypeText, trailSegments, type HudModel, type RecentSlot, type TrailPoint } from '@/lib/rallyView';
-import type { Shot } from '@/rally';
+import { courseText, deepTicks, MISSING_REASON_SHORT, percent, reasonFor, shotTypeText, type HudModel, type Overlay, type RecentSlot } from '@/lib/rallyView';
 import { rallyHud as H } from '@/theme';
 
 import { CourtMap } from './courtMap';
@@ -194,36 +193,33 @@ function Legend({ kind, text }: { kind: 'ring' | 'dot' | 'hatch'; text: string }
 }
 
 /**
- * 動画の上に重ねる：軌跡（黒の縁取り→水色、見失った区間は灰色の点線）、今の球の黄色い輪、最初のバウンドの楕円、
+ * 動画の上に重ねる：軌跡（黒の縁取り→水色、見失った区間は灰色の点線）、今の球の黄色い輪、最初のバウンドの輪、
  * 引き出し線つきのラベル、相手の打球の札、球速が出ない札。w・h は動画の表示の大きさ（px）。
+ * 位置は overlay（lib/rallyView の overlayAt：再生時刻のカメラで写した正規化座標）。
  */
 export function HudVideoLayer({
   w,
   h,
   model,
-  trail,
-  frame,
-  fps,
+  overlay,
   top = 0,
   bottom = 0,
 }: {
   w: number;
   h: number;
   model: HudModel;
-  trail: TrailPoint[];
-  frame: number;
-  fps: number;
+  overlay: Overlay;
   /** 上に帯が重なるとき、札をその下に置く */
   top?: number;
   /** 下に帯が重なるとき、「推定球速 —」の札をその上に置く */
   bottom?: number;
 }) {
   const latest = model.latest;
-  const segs = latest ? trailSegments(trail, latest.detail.hitFrame, frame, fps) : [];
-  const ball = ballAt(trail, frame);
+  const segs = overlay.trail;
+  const ball = overlay.ball;
   const toPx = ([x, y]: [number, number]) => `${(x * w).toFixed(1)},${(y * h).toFixed(1)}`;
   const s = model.current && model.current === latest ? model.current : null;
-  const label = s ? [shotTypeText(s), courseText(s)].filter(Boolean).join(' · ') : '';
+  const label = s && (segs.length || overlay.bounce) ? [shotTypeText(s), courseText(s)].filter(Boolean).join(' · ') : '';
   const anchor = ball ?? (segs.length ? segs[segs.length - 1].pts[segs[segs.length - 1].pts.length - 1] : null);
   const noSpeed = s && s.speedKmh == null ? reasonFor(s, 'speedKmh') : null;
   return (
@@ -239,6 +235,9 @@ export function HudVideoLayer({
             <Polyline key={i} points={sg.pts.map(toPx).join(' ')} fill="none" stroke={H.trajectory.lostColor} strokeWidth={2} strokeDasharray={[...H.trajectory.lostDash]} />
           ),
         )}
+        {overlay.bounce ? (
+          <Polygon points={overlay.bounce.ring.map(toPx).join(' ')} fill="none" stroke={H.accent} strokeWidth={2.5} strokeLinejoin="round" />
+        ) : null}
         {ball ? <Circle cx={ball[0] * w} cy={ball[1] * h} r={9} fill="none" stroke={H.ballCurrent} strokeWidth={3} /> : null}
       </Svg>
       {anchor && label ? (
@@ -295,13 +294,14 @@ export function HudVideoLayer({
   );
 }
 
-/** 最初のバウンドの水色の楕円（今の打球）。HudVideoLayer と同じ座標 */
-export function BounceMark({ shot, w, h, W, Hh }: { shot: Shot | null; w: number; h: number; W: number; Hh: number }) {
-  const b = shot?.detail.bounceImage;
-  if (!b) return null;
+/** コートの線（動画が無いとき・静止画の下書き用）。再生時刻のコマの位置で描く */
+export function CourtLinesLayer({ overlay, w, h, color = 'rgba(255,255,255,0.55)' }: { overlay: Overlay; w: number; h: number; color?: string }) {
+  if (!overlay.lines.length) return null;
   return (
     <Svg width={w} height={h} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
-      <Ellipse cx={(b.x / W) * w} cy={(b.y / Hh) * h} rx={10} ry={4} fill="none" stroke={H.accent} strokeWidth={2.5} />
+      {overlay.lines.map((ln, i) => (
+        <Polyline key={i} points={ln.map(([x, y]) => `${(x * w).toFixed(1)},${(y * h).toFixed(1)}`).join(' ')} fill="none" stroke={color} strokeWidth={1.5} />
+      ))}
     </Svg>
   );
 }

@@ -1,15 +1,17 @@
 /**
  * S27 ラリーの共有（会員→コーチ／コーチ→会員）。宛先・権限・同意はスイング解析の共有（S13）と同じ規則。
  * 送るもの：まとめの数値・球ごとの記録・コートの形（どれも必須）、静止画（任意・既定オフ・最大6枚、相手が写る）。
+ * 静止画には、その時刻の HUD（上の帯・軌跡・バウンドの輪・下の帯）を焼き込む（components/rallyStillBake.tsx）。
  * 動画・音声・骨格の時系列・ボールの全軌道・画面の座標は送らない（lib/rallyView.ts の rallySharePayload）。
  */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, Text, TextInput, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import type { Consent, CreateRallyShareRequest, StillUpload } from '@/api/types';
 import { notify } from '@/components/confirm';
+import { RallyStillBaker, stillHeight } from '@/components/rallyStillBake';
 import { Body, Button, Card, H2, Loading, Meta, Notice, Screen, ToggleRow } from '@/components/ui';
 import { WriteBlockedNote } from '@/components/writeBlock';
 import { common, fmt, rally as copy, s13, s16 } from '@/copy/ja';
@@ -19,7 +21,6 @@ import { clock, rallySharePayload } from '@/lib/rallyView';
 import { childLinkStatus } from '@/lib/permissions';
 import { MAX_NOTE, MAX_STILLS } from '@/lib/share';
 import { useApp } from '@/state/app';
-import { makeStills } from '@/state/stills';
 import { useRally } from '@/state/useRally';
 import { newId, pushOutbox } from '@/storage/analyses';
 import { fileExists } from '@/storage/kv';
@@ -62,14 +63,7 @@ export default function RallyShare() {
     };
   }, [api, me, memberId, role]);
 
-  useEffect(() => {
-    if (!includeStills || stills || !record) return;
-    let alive = true;
-    makeStills(record.video.localUri, record.video.range.start, record.stillCandidates.slice(0, MAX_STILLS).map((c) => c.t)).then((s) => alive && setStills(s));
-    return () => {
-      alive = false;
-    };
-  }, [includeStills, record, stills]);
+  const stillTimes = useMemo(() => (record ? record.stillCandidates.slice(0, MAX_STILLS).map((c) => c.t) : []), [record]);
 
   if (loading || !record) return <Loading />;
   const title = role === 'staff' ? copy.s27.titleCoach : copy.s27.titleMember;
@@ -180,13 +174,18 @@ export default function RallyShare() {
           {includeStills && stillsAllowed ? (
             <>
               <Notice tone="warn">{copy.s27.stillsOthers}</Notice>
+              <Meta>{copy.s27.stillsHud}</Meta>
               {preparing ? (
                 <Meta>{missing.s13.preparingStills}</Meta>
               ) : (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
                   {(stills ?? []).map((s) => (
                     <View key={s.t} style={{ alignItems: 'center', gap: 2 }}>
-                      <Image source={{ uri: `data:image/jpeg;base64,${s.jpegBase64}` }} style={{ width: 96, height: 54, borderRadius: radius.sm, backgroundColor: colors.videoBg }} />
+                      <Image
+                        source={{ uri: `data:image/jpeg;base64,${s.jpegBase64}` }}
+                        resizeMode="contain"
+                        style={{ width: 96, height: Math.round((96 * stillHeight(record)) / 390), borderRadius: radius.sm, backgroundColor: colors.videoBg }}
+                      />
                       <Text style={[typography.caption, { color: colors.ink2 }]}>{clock(s.t)}</Text>
                     </View>
                   ))}
@@ -196,6 +195,7 @@ export default function RallyShare() {
           ) : null}
           <Notice>{copy.s27.noVideo}</Notice>
         </Card>
+        {includeStills && stillsAllowed && stills === null ? <RallyStillBaker record={record} times={stillTimes} onDone={setStills} /> : null}
 
         <Card>
           <H2>{copy.s27.message}</H2>

@@ -5,9 +5,16 @@
  */
 import { rally as copy, fmt } from '../copy/ja';
 import {
+  cameraAt,
+  COURT,
+  courtCornersAt,
   DEFAULT_RALLY_CONFIG,
+  frameImagePoint,
   summarizeRally,
+  type CameraTrack,
   type CourtFailReason,
+  type CourtFit,
+  type Homography,
   type MissingField,
   type MissingReason,
   type RallyEngineResult,
@@ -48,6 +55,11 @@ export type RallyCore = {
   shots: Shot[];
   summary: RallySummary;
   trail: TrailPoint[];
+  /**
+   * 再生中の重ね描き用（端末の中だけ。共有には送らない）。trail・detail の画像座標は「基準の座標」なので、
+   * 再生時刻のカメラ（frameImagePoint）でそのコマの座標に直して描く。これより前に保存した記録には無い（固定のカメラとして描く）。
+   */
+  view?: { fit: CourtFit; camera?: StoredCamera };
 };
 
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
@@ -73,6 +85,7 @@ export function coreOf(res: RallyEngineResult): RallyCore {
     shots: res.shots,
     summary: res.summary,
     trail,
+    ...(fit?.H?.length === 9 && fit.Hinv && fit.corners ? { view: { fit: roundFit(fit), ...(res.camera ? { camera: packCamera(res.camera) } : {}) } } : {}),
   };
 }
 
@@ -447,4 +460,258 @@ export function doublesToSingles(p: P2[]): P2[] {
   const lerp = (a: P2, b: P2, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
   const [nl, nr, fr, fl] = p;
   return [lerp(nl, nr, DOUBLES_INSET), lerp(nr, nl, DOUBLES_INSET), lerp(fr, fl, DOUBLES_INSET), lerp(fl, fr, DOUBLES_INSET)];
+}
+
+// ───────── カメラの動き・カット（再生時刻のカメラで重ね描く） ─────────
+/**
+ * 保存用のカメラの動き。frames は [t, 追えたら1, H の9要素]（H はコート座標 → そのコマの解析フレームの px）。
+ * 前に残したコマからコートの四隅が CAMERA_KEEP_PX 以上動いたコマ・追えた/追えないが変わったコマ・区間の始まりだけを残す
+ * （止まっている間は1つで足りる。cameraAt はその時刻より前で最後のコマを使うので、間引いても描く位置は KEEP_PX 以内）。
+ */
+export type StoredCamera = {
+  frames: number[][];
+  maxMovePx: number;
+  lostSec: number;
+  /** 場面の切り替え（カット・撮る位置の変更）で区間が分かれたときだけ。start は秒 */
+  segments?: { start: number; courtH: Homography }[];
+};
+
+/** 間引きの許容（解析フレームの px） */
+export const CAMERA_KEEP_PX = 0.4;
+/** これより大きく動いたら「カメラの動きに合わせた」と結果の条件に書く（解析フレームの px） */
+export const CAMERA_MOVED_PX = 8;
+
+const sig = (x: number, d = 7) => (Number.isFinite(x) ? +x.toPrecision(d) : x);
+const roundH = (h: Homography): Homography => h.map((v) => sig(v));
+
+function applyHom(h: Homography, x: number, y: number): [number, number] {
+  const w = h[6] * x + h[7] * y + h[8];
+  return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
+}
+
+const SINGLES_CORNERS: [number, number][] = [
+  [-COURT.singlesHalfWidth, -COURT.halfLength],
+  [COURT.singlesHalfWidth, -COURT.halfLength],
+  [COURT.singlesHalfWidth, COURT.halfLength],
+  [-COURT.singlesHalfWidth, COURT.halfLength],
+];
+
+function roundFit(f: CourtFit): CourtFit {
+  const p = (q: { x: number; y: number }) => ({ x: sig(q.x, 6), y: sig(q.y, 6) });
+  return {
+    ...f,
+    H: roundH(f.H),
+    Hinv: roundH(f.Hinv),
+    corners: { nearLeft: p(f.corners.nearLeft), nearRight: p(f.corners.nearRight), farRight: p(f.corners.farRight), farLeft: p(f.corners.farLeft) },
+  };
+}
+
+/** エンジンの CameraTrack を保存用に間引く */
+export function packCamera(cam: CameraTrack): StoredCamera {
+  const starts = (cam.segments ?? []).map((s) => s.start).filter((s) => s > 0);
+  const out: number[][] = [];
+  let last: { t: number; ok: boolean; pts: [number, number][] } | null = null;
+  const n = cam.frames.length;
+  cam.frames.forEach((f, i) => {
+    const pts = SINGLES_CORNERS.map(([x, y]) => applyHom(f.H, x, y));
+    const crossedCut = last != null && starts.some((s) => last!.t < s - 1e-6 && f.t >= s - 1e-6);
+    const moved = last != null && pts.some((p, k) => Math.hypot(p[0] - last!.pts[k][0], p[1] - last!.pts[k][1]) >= CAMERA_KEEP_PX);
+    if (!last || i === n - 1 || crossedCut || moved || f.ok !== last.ok) {
+      out.push([sig(f.t, 6), f.ok ? 1 : 0, ...roundH(f.H)]);
+      last = { t: f.t, ok: f.ok, pts };
+    }
+  });
+  return {
+    frames: out,
+    maxMovePx: cam.maxMovePx,
+    lostSec: cam.lostSec,
+    ...(cam.segments?.length ? { segments: cam.segments.map((s) => ({ start: sig(s.start, 6), courtH: roundH(s.courtH) })) } : {}),
+  };
+}
+
+type ViewSource = Pick<RallyCore, 'width' | 'height' | 'court'> & { view?: RallyCore['view'] };
+/** エンジンの frameImagePoint・courtCornersAt・cameraAt に渡す形 */
+export type EngineView = Pick<RallyEngineResult, 'camera' | 'court' | 'width' | 'height'>;
+
+const viewCache = new WeakMap<object, EngineView | null>();
+
+/** 保存した記録から、エンジンの関数に渡す形を作る（同じ記録なら作り直さない）。コートが無い記録は null */
+export function engineView(core: ViewSource): EngineView | null {
+  const hit = viewCache.get(core);
+  if (hit !== undefined) return hit;
+  const v = core.view;
+  let out: EngineView | null = null;
+  if (v?.fit) {
+    const camera: CameraTrack | undefined = v.camera
+      ? {
+          frames: v.camera.frames.map((r) => ({ t: r[0], ok: r[1] === 1, H: r.slice(2, 11) })),
+          maxMovePx: v.camera.maxMovePx,
+          lostSec: v.camera.lostSec,
+          ...(v.camera.segments?.length ? { segments: v.camera.segments } : {}),
+        }
+      : undefined;
+    out = {
+      court: { result: { fit: v.fit }, corners: core.court.corners, excludedRanges: core.court.excludedRanges },
+      width: core.width,
+      height: core.height,
+      ...(camera ? { camera } : {}),
+    };
+  }
+  viewCache.set(core, out);
+  return out;
+}
+
+/** 時刻 t を含む区間の番号（区間が分かれていなければ 0） */
+export function segmentAt(core: ViewSource, t: number): number {
+  const sg = core.view?.camera?.segments;
+  if (!sg?.length) return 0;
+  let k = 0;
+  sg.forEach((s, i) => {
+    if (s.start <= t + 1e-6) k = i;
+  });
+  return k;
+}
+
+/** 時刻 t のコマのコートを追えていたか（追跡していない記録は true） */
+export function cameraOkAt(core: ViewSource, t: number): boolean {
+  const fr = core.view?.camera?.frames;
+  if (!fr?.length) return true;
+  let lo = 0;
+  let hi = fr.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (fr[mid][0] <= t + 1e-6) lo = mid;
+    else hi = mid - 1;
+  }
+  return fr[lo][1] === 1;
+}
+
+/** 区間の切り替え（カット）の情報。区間が分かれていなければ null */
+export type CutInfo = { count: number; starts: number[] };
+export function cutInfo(core: ViewSource): CutInfo | null {
+  const sg = core.view?.camera?.segments;
+  if (!sg || sg.length < 2) return null;
+  const starts = sg.slice(1).map((s) => s.start);
+  return { count: starts.length, starts };
+}
+
+/** カメラの動きに合わせてコートを追った（手で四隅を指定したときは追わない） */
+export function cameraFollowed(core: ViewSource): boolean {
+  const c = core.view?.camera;
+  return !!c && core.court.source !== 'manual' && c.maxMovePx >= CAMERA_MOVED_PX;
+}
+
+/** 球ごとの一覧で、前の行との間に入れる「撮る位置が変わった」の区切り（その行の球の前にカットがあれば、その時刻） */
+export function cutBefore(core: ViewSource, prev: Pick<Shot, 't'> | null, s: Pick<Shot, 't'>): number | null {
+  const info = cutInfo(core);
+  if (!info || !prev) return null;
+  return info.starts.find((c) => prev.t < c && s.t >= c) ?? null;
+}
+
+export type OverlayTrail = { solid: boolean; pts: [number, number][] };
+/** 動画の上に描くもの（どれも再生時刻のコマの正規化座標） */
+export type Overlay = {
+  trail: OverlayTrail[];
+  ball: [number, number] | null;
+  /** 今の打球の最初のバウンド：中心と、地面の上の輪（半径 BOUNCE_RING_M）をそのコマに写した点の列 */
+  bounce: { c: [number, number]; ring: [number, number][] } | null;
+  /** そのコマのコートの線（シングルスの外枠・サービスライン・センター・ネット）。コートが分からなければ空 */
+  lines: [number, number][][];
+  /** そのコマはコートを追えていない（軌跡・印は出さない） */
+  lost: boolean;
+  segment: number;
+};
+
+export const BOUNCE_RING_M = 0.32;
+
+/** 時刻 t のコマでの、コート座標（m）→ 正規化座標。コートが分からなければ null */
+function courtToFrame(core: ViewSource, t: number): ((x: number, y: number) => [number, number]) | null {
+  const v = engineView(core);
+  const H = v ? cameraAt(v, t) : null;
+  if (!H) return null;
+  const W = core.width || 1;
+  const Hh = core.height || 1;
+  return (x, y) => {
+    const [px, py] = applyHom(H, x, y);
+    return [r4(px / W), r4(py / Hh)];
+  };
+}
+
+/** 基準の座標（正規化）→ 時刻 t のコマの正規化座標 */
+function refToFrame(core: ViewSource, t: number): (p: [number, number]) => [number, number] {
+  const v = engineView(core);
+  if (!v) return (p) => p;
+  const W = core.width || 1;
+  const Hh = core.height || 1;
+  return ([x, y]) => {
+    const q = frameImagePoint(v, t, { x: x * W, y: y * Hh });
+    return [r4(q.x / W), r4(q.y / Hh)];
+  };
+}
+
+/** 時刻 t のコマのシングルスの四隅（正規化座標）。コートが分からなければ記録の四隅 */
+export function cornersAt(core: ViewSource, t: number): [number, number][] | null {
+  const v = engineView(core);
+  return (v ? courtCornersAt(v, t) : null) ?? core.court.corners;
+}
+
+/** コートの線（m）：外枠・サービスライン2本・センターサービスライン・ネット */
+const COURT_LINES: [number, number][][] = (() => {
+  const w = COURT.singlesHalfWidth;
+  const L = COURT.halfLength;
+  const s = COURT.serviceLineFromNet;
+  return [
+    [[-w, -L], [w, -L], [w, L], [-w, L], [-w, -L]],
+    [[-w, -s], [w, -s]],
+    [[-w, s], [w, s]],
+    [[0, -s], [0, s]],
+    [[-COURT.doublesHalfWidth, 0], [COURT.doublesHalfWidth, 0]],
+  ];
+})();
+
+/**
+ * 再生時刻 t の重ね描き（軌跡・今のボール・最初のバウンドの輪・コートの線）。
+ * - 軌跡と今のボールは、保存した「基準の座標」を再生時刻のカメラで写す（frameImagePoint）。
+ * - 区間（カット）が分かれているときは、今の区間の点だけを描く（前の区間の点は別の画角なので描かない）。
+ *   今の打球が前の区間の球なら、軌跡・ラベル・バウンドの輪は出さない。
+ * - そのコマのコートを追えていないときは、軌跡・輪を出さない（位置がずれるため）。
+ */
+export function overlayAt(core: ViewSource & Pick<RallyCore, 'trail' | 'fps'>, latest: Shot | null, t: number): Overlay {
+  const fps = core.fps || 30;
+  const frame = Math.round(t * fps);
+  const segment = segmentAt(core, t);
+  const lost = !cameraOkAt(core, t);
+  const toCourt = courtToFrame(core, t);
+  const lines = toCourt ? COURT_LINES.map((ln) => ln.map(([x, y]) => toCourt(x, y))) : [];
+  if (lost) return { trail: [], ball: null, bounce: null, lines, lost, segment };
+
+  const mine = core.view?.camera?.segments?.length ? core.trail.filter(([f]) => segmentAt(core, f / fps) === segment) : core.trail;
+  const toFrame = refToFrame(core, t);
+  const sameSeg = latest != null && segmentAt(core, latest.t) === segment;
+  const trail = latest && sameSeg ? trailSegments(mine, latest.detail.hitFrame, frame, fps).map((sg) => ({ solid: sg.solid, pts: sg.pts.map(toFrame) })) : [];
+  const b = ballAt(mine, frame);
+  const ball = b ? toFrame(b) : null;
+
+  let bounce: Overlay['bounce'] = null;
+  if (latest && sameSeg && latest.bounceT != null && latest.bounceT <= t + 1e-6) {
+    if (latest.bounce && toCourt && core.view) {
+      const { x, y } = latest.bounce;
+      const ring: [number, number][] = [];
+      for (let k = 0; k < 24; k++) {
+        const a = (2 * Math.PI * k) / 24;
+        ring.push(toCourt(x + BOUNCE_RING_M * Math.cos(a), y + BOUNCE_RING_M * Math.sin(a)));
+      }
+      bounce = { c: toCourt(x, y), ring };
+    } else if (latest.detail.bounceImage) {
+      // カメラの記録が無い（前の版の）記録：基準の座標のまま、横長の楕円
+      const c: [number, number] = [r4(latest.detail.bounceImage.x / (core.width || 1)), r4(latest.detail.bounceImage.y / (core.height || 1))];
+      const ring: [number, number][] = [];
+      for (let k = 0; k < 24; k++) {
+        const a = (2 * Math.PI * k) / 24;
+        ring.push([r4(c[0] + 0.012 * Math.cos(a)), r4(c[1] + 0.006 * Math.sin(a))]);
+      }
+      bounce = { c, ring };
+    }
+  }
+  return { trail, ball, bounce, lines, lost, segment };
 }

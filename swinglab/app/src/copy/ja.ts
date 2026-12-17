@@ -1215,7 +1215,8 @@ export const s14 = {
   empty: 'まだ届いた解析はありません。',
   emptyWaiting: '返信待ちの相談はありません。',
   offline: 'オフラインのため、最後に取得した一覧を表示しています。',
-  subtitle: '会員から届いたスイングの相談',
+  // TODO(writer) ラリーの相談も届くようになったため「スイングの相談」から直した（開発部の仮置き）
+  subtitle: '会員から届いたスイング・ラリーの相談',
   filterReset: 'すべて',
   sent: '送った解析',
   /** 最後のコメントの書き手（{who} は s15.coachBadge / guardianBadge など） */
@@ -2041,6 +2042,10 @@ export const rally = {
     stillSaved: '静止画を残しました（共有のときに選べます）',
     stillMax: '静止画は{max}枚まで残せます。',
     landscapeHint: '横向きにすると大きく表示できます。',
+    /** 横向きの全画面で開くボタン */
+    landscape: '横向きで見る', // TODO(writer) 開発部の仮置きを ja.ts に移した
+    /** 途中で撮る位置が変わった（カット・編集した動画）。{at} は時刻（0:12、複数は「、」でつなぐ） */
+    cutNote: '途中で撮る位置が変わったところ（{at}）で、ラリーを分けて数えています。', // TODO(writer)
     videoMissing: '動画がスマホから見つからないため、再生できません。「球ごと」と「まとめ」、着地点の図は見られます。',
     /** 読み上げ（上の帯） */
     a11yTop: '{n}球目、{type}、{speed}、{course}',
@@ -2066,6 +2071,8 @@ export const rally = {
       deep: '深い球',
     },
     outsideCourt: 'コートの外に落ちたようです',
+    /** 球の一覧の区切り（ここから撮る位置が変わった）。{at} は時刻 */
+    cutDivider: 'ここから撮る位置が変わりました（{at}）', // TODO(writer)
     tapHint: 'タップでその場面へ',
     longPressHint: '長押しで「この1球のフォームを見る」',
     showAll: '{count}球すべて表示',
@@ -2157,6 +2164,10 @@ export const rally = {
       fps: '{fps}コマ/秒',
       courtAuto: 'コートは自動で検出',
       courtManual: 'コートは手で指定',
+      /** カメラが動いた動画で、コートの位置を追いかけて分析したとき */
+      cameraFollowed: 'カメラの動きに合わせてコートを追いました', // TODO(writer)
+      /** 撮る位置が変わった（カット）。{count} は回数、{at} は時刻 */
+      cuts: '撮る位置の変更 {count}回（{at}）。変わる前と後は別のラリーとして数えています。', // TODO(writer)
       engine: '分析の版 {version}',
     },
     /** 固定の注意（画面の下） */
@@ -2194,6 +2205,8 @@ export const rally = {
     stillsOthers: '静止画には、相手の方やほかの人が写っています。送る前に、写っている方の了承を得てください。',
     stillsChild: 'お子さまの静止画は、保護者の方が設定で「静止画を共有に含める」に同意しているときだけ選べます。',
     stillsNone: '静止画はまだありません。再生画面の「静止画を残す」で選べます。',
+    /** 静止画に HUD を焼き込むことの説明 */
+    stillsHud: '静止画には、その場面の数値（何球目・推定球速・ショット・コース）と軌跡・着地点の図も入ります。', // TODO(writer)
     noVideo: '動画と音声は送られません。体の骨格のデータも送りません。',
     message: 'ひとこと（任意）',
     messagePlaceholder: '例：深い球を意識して打ちました',
