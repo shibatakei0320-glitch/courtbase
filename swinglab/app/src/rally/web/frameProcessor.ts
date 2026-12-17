@@ -16,12 +16,12 @@
  */
 import { DEFAULT_RALLY_CONFIG, type RallyConfig } from '../config';
 import { combineCourtSamples, detectCourt, lineAgreement } from '../court';
-import { detectBallCandidates, makeEdgeMap, personBoxes, rangeMap, warpMap, type ToAnalysis } from '../ball';
+import { detectBalls, lumaOf, makeEdgeMap, personBoxes, rangeMap, warpMap, type BallSource, type ToAnalysis } from '../ball';
 import { boostOnCourtLines, homographyDistance, relativeH, trackCourt, type CourtTrackResult } from '../courtTrack';
 import { lumaPyramid, makeRegisterRef, registerFrames, type RegisterRef, type RegisterResult } from '../register';
 import { applyH, cameraCenter, cameraFromHomography, mat3Inv, mat3Mul, median, normalizeH, scaleH } from '../geometry';
-import type { CourtCheck, CourtFit, CourtSample, FollowRef, Homography, PersonPose, Pt, RallyFrame, RgbaImage } from '../types';
-import { estimateShift, makeStabRef, shiftImage, warpImage, type StabRef } from './stabilize';
+import type { BallCandidate, CourtCheck, CourtFit, CourtSample, FollowRef, Homography, PersonPose, Pt, RallyFrame, RgbaImage } from '../types';
+import { estimateShift, makeStabRef, type StabRef } from './stabilize';
 import { COURT } from '../config';
 
 /** 動画から切り出す範囲（動画の px）と、描く大きさ */
@@ -41,6 +41,12 @@ type RingItem = {
   i: number;
   t: number;
   img: RgbaImage;
+  /** 明るさ（ボール検出・位置合わせで共有） */
+  lum: Float32Array;
+  /** このコマと同じ画像だったあとのコマ（動画の重複コマ）。このコマを出したあとに球なしで出す */
+  dups?: RallyFrame[];
+  /** 候補を出し済み */
+  emitted?: boolean;
   poses?: PersonPose[];
   shift: Pt;
   /** 追跡したとき：コート → このコマの解析フレームの px */
@@ -97,8 +103,13 @@ export class RallyFrameProcessor {
   /** 背景の縁（明るさの幅）の地図：数コマおきに作り、少し古い方（old）を今のコマへ写して使う */
   private rangeNew: { i: number; seg: number; H: Homography; map: Float32Array } | null = null;
   private rangeOld: { i: number; seg: number; H: Homography; map: Float32Array } | null = null;
-  private warpBufA: Uint8ClampedArray | null = null;
-  private warpBufC: Uint8ClampedArray | null = null;
+  /** 出す順番待ちのコマ（2 コマ遅れ。重複コマの分も入る） */
+  private outQ: RallyFrame[] = [];
+  /** 止まっている物の抑制：升目ごとの減衰つきの候補の数（区間ごと） */
+  private hot = new Map<number, { v: number; i: number }>();
+  /** まだ数に入れていない候補の升目（staticDelaySec 遅れで hot に入れる。ゆっくり動く球が自分を消さないように） */
+  private hotPending: { i: number; keys: number[] }[] = [];
+  private hotSeg = 0;
   /** 追跡：最後に追えた H */
   private lastH: { i: number; H: Homography } | null = null;
   /** 大域的な動き：前のコマの点、直前の動き（次のコマの初期値）、最後に白線で合わせた時刻 */
@@ -111,6 +122,8 @@ export class RallyFrameProcessor {
   /** 場面が切り替わったらしいが、まだ検出し直せていない */
   private pendingCut = false;
   readonly follow: FollowStats = { frames: 0, lost: 0, motionOnly: 0, relocks: 0, trackMs: 0, warpMs: 0, cuts: 0 };
+  /** 前のコマと同じ画像だったコマの数（画面収録・可変フレームレートの動画、シークのずれ） */
+  duplicates = 0;
   /**
    * 追跡の区間。区間 0 の refH は追跡で最初に追えたコマの H（解析フレームの px）。コマどうしの動きは追跡の H どうしの比で求め
    * （線の当てはめの癖が打ち消し合う）、絶対の位置合わせは冒頭のコート（courts の結合）に合わせる。
@@ -162,6 +175,10 @@ export class RallyFrameProcessor {
     this.farCrop = this.court ? this.farPersonCrop(this.court) : null;
     this.map = this.mapOf(this.crop);
     this.ring = [];
+    this.outQ = [];
+    this.hot.clear();
+    this.hotPending = [];
+    this.hotSeg = 0;
     this.stabRef = null;
     this.edgeMap = null;
     this.edgeH = null;
@@ -307,14 +324,29 @@ export class RallyFrameProcessor {
   }
 
   /**
-   * 切り出した画像（crop の dw×dh）を1コマ入れる。前後がそろった1コマ前の結果を返す（最初は null）。
+   * 切り出した画像（crop の dw×dh）を1コマ入れる。前後がそろったコマの結果を返す（2 コマ遅れ。最初のうちは null）。
    * poses はそのコマで姿勢推定をしたときだけ（正規化座標、動画全体に対する）。
+   * 前のコマと同じ画像（重複コマ）は検出に使わず、球なしのコマとして出す（前後の差分が消えて球を見落とすため）。
    */
   pushFrame(i: number, t: number, img: RgbaImage, poses?: PersonPose[]): RallyFrame | null {
+    const lum = lumaOf(img);
+    const last = this.ring[this.ring.length - 1];
+    if (last && this.isDuplicate(last.lum, lum)) {
+      this.duplicates++;
+      const f: RallyFrame = { i, t: r4(t), balls: [] };
+      if (poses) f.poses = poses;
+      if (last.H) {
+        f.camera = { H: last.H.map((v) => +v.toPrecision(9)), ok: !!last.ok, agreement: last.agreement ?? 0 };
+        if (last.seg) f.camera.seg = last.seg;
+        if (this.lastH && this.lastH.i === last.i) this.lastH = { i, H: this.lastH.H };
+      } else if (last.shift.x || last.shift.y) f.shift = [r4(last.shift.x * this.map.s), r4(last.shift.y * this.map.s)];
+      (last.dups ??= []).push(f);
+      return this.outQ.shift() ?? null;
+    }
     let shift: Pt = { x: 0, y: 0 };
     let tracked: { H: Homography; ok: boolean; agreement: number; seg: number } | null = null;
     if (this.following()) {
-      tracked = this.trackFrame(i, t, img, poses);
+      tracked = this.trackFrame(i, t, img, poses, lum);
     } else if (this.config.frames.stabilize) {
       if (!this.stabRef) this.stabRef = makeStabRef(img);
       else shift = estimateShift(this.stabRef, img);
@@ -337,14 +369,34 @@ export class RallyFrameProcessor {
         this.rangeNew = { i, seg: tracked.seg, H: tracked.H, map: rangeMap(img, spare) };
       }
     }
-    this.ring.push({ i, t, img, poses, shift, ...(tracked ?? {}) });
-    if (this.ring.length > 3) this.ring.shift();
-    if (this.ring.length < 2) return null;
-    if (this.ring.length === 2) {
-      // 最初のコマは前がないので、次のコマを前の代わりに使う
-      return this.emit(this.ring[1], this.ring[0], this.ring[1]);
+    this.ring.push({ i, t, img, lum, poses, shift, ...(tracked ?? {}) });
+    // 2 コマ遅れで出す：ring の後ろから 3 番目（前に 2 コマ、後ろに 2 コマ）
+    const k = this.ring.length - 3;
+    if (k >= 0) this.emitAt(k);
+    while (this.ring.length > 5) this.ring.shift();
+    return this.outQ.shift() ?? null;
+  }
+
+  /**
+   * 前のコマと同じ画像か：変わった画素がほとんどなく（|Δ|>10 が max(12, 画素数×2e-5) 以下）、かつ全体の平均 |Δ| も
+   * ごく小さい（0.25 未満）。画面収録の重複コマは平均 0.01〜0.12、本当の次のコマはセンサーの揺らぎで 0.4 以上ある
+   * （参考動画で実測）。小さな球だけが動くコマを重複と取り違えないよう、平均の条件も見る。
+   */
+  private isDuplicate(a: Float32Array, b: Float32Array): boolean {
+    if (a.length !== b.length || !a.length) return false;
+    const limit = Math.max(12, a.length * 2e-5);
+    const sumLimit = 0.25 * a.length;
+    let changed = 0;
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) {
+      const d = a[i] - b[i];
+      if (d > 10 || d < -10) {
+        if (++changed > limit) return false;
+      }
+      sum += d < 0 ? -d : d;
+      if (sum > sumLimit) return false;
     }
-    return this.emit(this.ring[0], this.ring[1], this.ring[2]);
+    return true;
   }
 
   /** 切り出し画像の px → 解析フレームの px（3×3） */
@@ -392,7 +444,7 @@ export class RallyFrameProcessor {
    *   3. 白線が合わない（人で隠れた・画面の外）ときは、大域的な動きだけで続ける（motionOnlyMaxSec まで）
    *   4. どちらもだめなら追えていない（ok: false）。数コマごとに全体から検出し直す
    */
-  private trackFrame(i: number, t: number, img: RgbaImage, poses?: PersonPose[]): { H: Homography; ok: boolean; agreement: number; seg: number } {
+  private trackFrame(i: number, t: number, img: RgbaImage, poses: PersonPose[] | undefined, lum: Float32Array): { H: Homography; ok: boolean; agreement: number; seg: number } {
     const t0 = Date.now();
     this.follow.frames++;
     const cfg = this.config.court;
@@ -403,7 +455,7 @@ export class RallyFrameProcessor {
     const last = this.lastH!;
     const chain = last.i === i - 1;
     // 1) 大域的な動き
-    const pyr = lumaPyramid(img);
+    const pyr = lumaPyramid(img, lum);
     let reg: RegisterResult | null = null;
     if (this.regRef && chain) {
       const cam = cameraFromHomography(last.H, this.width, this.height);
@@ -497,22 +549,31 @@ export class RallyFrameProcessor {
     return { H: last.H, ok: false, agreement: r.agreement, seg: sg };
   }
 
-  /** 最後のコマ（後がないので前を後の代わりに使う） */
+  /**
+   * 残りのコマを1つずつ返す（後がないコマは前のコマで代える）。null になるまで呼ぶ。
+   */
   flush(): RallyFrame | null {
-    if (this.ring.length < 2) return null;
-    const n = this.ring.length;
-    const last = this.ring[n - 1];
-    const prev = this.ring[n - 2];
-    this.ring = [];
-    return this.emit(prev, last, prev);
+    if (this.outQ.length) return this.outQ.shift()!;
+    // まだ出していないコマ：ring の後ろの 2 つ（ring が短ければその分）
+    const pending = this.ring.filter((r) => !r.emitted);
+    if (!pending.length) return null;
+    this.emitAt(this.ring.indexOf(pending[0]));
+    return this.outQ.shift() ?? null;
   }
 
-  private align(src: RingItem, target: RingItem, slot: 'a' | 'c'): RgbaImage {
-    if (src === target) return src.img;
+  /** すべての残りのコマ */
+  flushAll(): RallyFrame[] {
+    const out: RallyFrame[] = [];
+    for (let f = this.flush(); f; f = this.flush()) out.push(f);
+    return out;
+  }
+
+  /** src のコマを target のコマに位置合わせする射影（target の切り出し px → src の切り出し px）。動かなければ null */
+  private alignM(src: RingItem, target: RingItem): number[] | null {
+    if (src === target) return null;
     if (src.H && target.H) {
-      // 目標のコマの px → src のコマの px：(crop←analysis)·Hsrc·Htarget⁻¹·(analysis←crop)
       const G = relativeH(src.H, target.H);
-      if (!G) return src.img;
+      if (!G) return null;
       const A = this.cropToAnalysis();
       const M = normalizeH(mat3Mul(mat3Inv(A)!, mat3Mul(G, A)));
       // 画面の四隅での動きが 0.05px 未満なら動かさない（固定カメラ）
@@ -523,31 +584,45 @@ export class RallyFrameProcessor {
         const q = applyH(M, { x, y });
         mv = Math.max(mv, Math.hypot(q.x - x, q.y - y));
       }
-      if (mv < 0.05) return src.img;
-      const t0 = Date.now();
-      const buf = slot === 'a' ? this.warpBufA : this.warpBufC;
-      const out = warpImage(src.img, M, target.img, buf ?? undefined);
-      if (slot === 'a') this.warpBufA = out.data as Uint8ClampedArray;
-      else this.warpBufC = out.data as Uint8ClampedArray;
-      this.follow.warpMs += Date.now() - t0;
-      return out;
+      return mv < 0.05 ? null : M;
     }
+    // 手ブレの補正（平行移動）：target の px → src の px
     const d = { x: target.shift.x - src.shift.x, y: target.shift.y - src.shift.y };
-    if (Math.abs(d.x) < 0.05 && Math.abs(d.y) < 0.05) return src.img;
-    return shiftImage(src.img, d);
+    if (Math.abs(d.x) < 0.05 && Math.abs(d.y) < 0.05) return null;
+    return [1, 0, -d.x, 0, 1, -d.y, 0, 0, 1];
   }
 
-  private emit(a: RingItem, target: RingItem, c: RingItem): RallyFrame {
+  /** ring[k] のコマの候補を出して outQ に入れる（そのあとに重複コマも） */
+  private emitAt(k: number): void {
+    const target = this.ring[k];
+    if (!target || target.emitted) return;
+    const seg = target.seg ?? 0;
+    const same = (r: RingItem | undefined) => (r && (r.seg ?? 0) === seg ? r : undefined);
     // 場面の切り替えをまたぐ前後のコマは使わない（反対側のコマで代える）
-    if ((a.seg ?? 0) !== (target.seg ?? 0)) a = (c.seg ?? 0) === (target.seg ?? 0) ? c : target;
-    if ((c.seg ?? 0) !== (target.seg ?? 0)) c = a;
+    let a = same(this.ring[k - 1]);
+    let c = same(this.ring[k + 1]);
+    const a2 = a ? same(this.ring[k - 2]) : undefined;
+    const c2 = c ? same(this.ring[k + 2]) : undefined;
+    if (!a) a = c ?? target;
+    if (!c) c = a;
+    this.outQ.push(this.emit(a, target, c, a2 ?? null, c2 ?? null));
+    target.emitted = true;
+    if (target.dups) this.outQ.push(...target.dups);
+  }
+
+  private emit(a: RingItem, target: RingItem, c: RingItem, a2: RingItem | null, c2: RingItem | null): RallyFrame {
     const s = this.map.s;
     const following = !!target.H && !!this.court;
     // 候補の座標は基準のコマ（ずれを戻した）の座標で返す。追跡しているときは、今のコマの座標で検出してから G で写す
     const map = following ? this.map : { ox: this.map.ox - target.shift.x * s, oy: this.map.oy - target.shift.y * s, s };
-    const pa = this.align(a, target, 'a');
-    const pc = this.align(c, target, 'c');
-    const warped = pa !== a.img || pc !== c.img;
+    const t0 = Date.now();
+    const src = (r: RingItem): BallSource => ({ img: r.img, lum: r.lum, M: this.alignM(r, target) });
+    const sa = src(a);
+    const sc = src(c);
+    const sa2 = a2 ? src(a2) : null;
+    const sc2 = c2 ? src(c2) : null;
+    const warped = !!(sa.M || sc.M);
+    if (warped) this.follow.warpMs += Date.now() - t0;
     const seg = target.seg ?? 0;
     const old = this.prevEdge && this.prevEdge.seg === seg ? this.prevEdge : null;
     let edge = (old ? old.map : this.edgeMap) ?? undefined;
@@ -558,7 +633,7 @@ export class RallyFrameProcessor {
     if (following && edgeH && bgr && (warped || homographyDistance(edgeH, target.H!, this.width, this.height) > 1.0)) {
       // カメラが動いた（前後のコマを補間して位置合わせした）：背景の縁は、数コマ前に作った明るさの幅の地図を今のコマへ写して使う。
       // 補間で細い線の山が低くなり差分に残るので、勾配ではなく幅で許し、コートの白線の上はさらに広く許す
-      const t0 = Date.now();
+      const t1 = Date.now();
       const A = this.cropToAnalysis();
       const Ai = mat3Inv(A)!;
       // 目標のコマの px → 背景の地図のコマの px
@@ -581,16 +656,23 @@ export class RallyFrameProcessor {
       boostOnCourtLines(this.dynEdge, Hc, target.img.width, target.img.height, this.config.ball.warpLineTolerance / this.config.ball.warpTolerance);
       edge = this.dynEdge;
       edgeTolerance = this.config.ball.warpTolerance;
-      this.follow.warpMs += Date.now() - t0;
+      this.follow.warpMs += Date.now() - t1;
     }
-    let balls = detectBallCandidates(pa, target.img, pc, {
-      config: this.config,
-      persons: target.poses ?? this.nearestPoses(),
-      toAnalysis: map,
-      analysisSize: { width: this.width, height: this.height },
-      edgeMap: edge,
-      edgeTolerance,
-    });
+    const persons = target.poses ?? this.nearestPoses();
+    const cap = this.config.frames.maxCandidatesPerFrame;
+    let balls = detectBalls(
+      { cur: { img: target.img, lum: target.lum }, prev: sa, next: sc, prev2: sa2, next2: sc2 },
+      {
+        config: this.config,
+        persons,
+        toAnalysis: map,
+        analysisSize: { width: this.width, height: this.height },
+        edgeMap: edge,
+        edgeTolerance,
+        // 止まっている物を除いてから上限で切るので、多めに出す
+        maxCandidates: cap * 3,
+      },
+    );
     if (following) {
       // 今のコマ → 最初に追えたコマ（＝冒頭のコートの座標）
       const ref = this.segs[seg]?.refH ?? target.H!;
@@ -601,6 +683,7 @@ export class RallyFrameProcessor {
           return { ...b, x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 };
         });
     }
+    balls = this.suppressStatic(target.i, seg, balls, persons, following ? target : null).slice(0, cap);
     const frame: RallyFrame = { i: target.i, t: r4(target.t), balls };
     if (target.poses) frame.poses = target.poses;
     if (!following && (target.shift.x || target.shift.y)) frame.shift = [r4(target.shift.x * s), r4(target.shift.y * s)];
@@ -609,6 +692,68 @@ export class RallyFrameProcessor {
       if (seg) frame.camera.seg = seg;
     }
     return frame;
+  }
+
+  /**
+   * 止まっている物（街灯・窓の明かりのちらつき、反射、光る看板）の抑制：基準の座標の小さな升目ごとに、最近の候補の数を
+   * 減衰つきで数え（半減期 staticHalfLifeSec）、周り 3×3 の合計が staticHotCount 以上の升目の候補は出さない。
+   * 数えるのは人の枠の外の候補だけ（人はよく同じ所に立つ）。消した候補も数え続ける（消えている間に冷めないように）。
+   */
+  private suppressStatic(i: number, seg: number, balls: BallCandidate[], persons: PersonPose[] | undefined, target: RingItem | null): BallCandidate[] {
+    const cfg = this.config.ball;
+    if (!(cfg.staticHotCount > 0) || !balls.length) return balls;
+    if (seg !== this.hotSeg) {
+      this.hot.clear();
+      this.hotPending = [];
+      this.hotSeg = seg;
+    }
+    const cell = Math.max(1, cfg.staticCellPx * (this.width / 640));
+    const decay = Math.pow(0.5, 1 / Math.max(1, cfg.staticHalfLifeSec * this.fpsGuess(target)));
+    const key = (x: number, y: number) => (Math.floor(y / cell) + 4096) * 8192 + (Math.floor(x / cell) + 4096);
+    const valueAt = (k: number) => {
+      const h = this.hot.get(k);
+      return h ? h.v * Math.pow(decay, i - h.i) : 0;
+    };
+    const heat = (k: number) => {
+      let sum = 0;
+      for (const d of [0, -8193, -8192, -8191, -1, 1, 8191, 8192, 8193]) sum += valueAt(k + d);
+      return sum;
+    };
+    // staticDelaySec より前のコマの候補だけを数に入れる（球は 0.5 秒もすれば別の所にいる。明かりのちらつきは何秒も同じ所）
+    const delay = Math.max(1, Math.round(cfg.staticDelaySec * this.fpsGuess(target)));
+    while (this.hotPending.length && this.hotPending[0].i <= i - delay) {
+      const p = this.hotPending.shift()!;
+      for (const k of p.keys) {
+        const h = this.hot.get(k);
+        this.hot.set(k, { v: (h ? h.v * Math.pow(decay, p.i - h.i) : 0) + 1, i: p.i });
+      }
+    }
+    const boxes = personBoxes(persons, this.width, this.height, this.config.ball.personBoxPad);
+    const inBox = (b: BallCandidate) => boxes.some((q) => b.x >= q.x0 && b.x <= q.x1 && b.y >= q.y0 && b.y <= q.y1);
+    const out: BallCandidate[] = [];
+    const seen = new Set<number>();
+    for (const b of balls) {
+      const person = inBox(b);
+      const k = key(b.x, b.y);
+      if (person || heat(k) < cfg.staticHotCount) out.push(b);
+      if (!person) seen.add(k);
+    }
+    if (seen.size) this.hotPending.push({ i, keys: [...seen] });
+    // 古い升目を捨てる（数が増えすぎないように）
+    if (this.hot.size > 20000) for (const [k, h] of this.hot) if (h.v * Math.pow(decay, i - h.i) < 0.05) this.hot.delete(k);
+    return out;
+  }
+
+  /** コマの間隔から fps の目安（ring の時刻から。分からなければ 30） */
+  private fpsGuess(_target: RingItem | null): number {
+    const r = this.ring;
+    if (r.length >= 2) {
+      const a = r[r.length - 2];
+      const b = r[r.length - 1];
+      const dt = (b.t - a.t) / Math.max(1, b.i - a.i);
+      if (dt > 1e-4) return 1 / dt;
+    }
+    return 30;
   }
 
   private nearestPoses(): PersonPose[] | undefined {

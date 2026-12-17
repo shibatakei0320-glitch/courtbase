@@ -542,8 +542,8 @@
           post({ type: 'rally_progress', requestId: requestId, stage: 'frames', done: k + 1, total: count, ballFrames: ballFrames });
         }
       }
-      let last = proc.flush();
-      if (last) frames.push(last);
+      // 残りのコマ（ボール検出は 2 コマ遅れ。重複コマの分も）
+      for (let last = proc.flush(); last; last = proc.flush()) frames.push(last);
       stats.elapsedMs = Math.round(performance.now() - t0);
       stats.msPerFrame = r(stats.elapsedMs / Math.max(1, count), 2);
       stats.seekMs = Math.round(stats.seekMs);

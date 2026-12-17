@@ -9,7 +9,7 @@
  * 時刻と位置は、前後の当てはめ直線の交点からコマの間まで求める（研究部§4.3）。
  * ボールの画面位置をそのまま地面に写すのはバウンドだけ（バウンドは地面にあるため。研究部§4.2）。
  */
-import { DEFAULT_RALLY_CONFIG, type RallyConfig } from './config';
+import { COURT, DEFAULT_RALLY_CONFIG, type RallyConfig } from './config';
 import { hitBetweenBounces, projectionOfCourt } from './ballistic';
 import { applyH } from './geometry';
 import { assignSides, bodySize, LM, nearestPoseFrame, point, poseBox } from './persons';
@@ -144,6 +144,21 @@ export function findKinks(track: BallTrack, ctx: EventContext): Kink[] {
   }
   const minKick = config.events.minBounceKickPxPerSec;
   const out: Kink[] = [];
+  // 長い欠けの中の折れ：欠けの前後それぞれの放物線が欠けの中で交わるなら、そこを折れとする（奥のバウンドは小さく見えにくい）
+  const maxSpanF = Math.round(config.events.gapKinkMaxSec * ctx.fps);
+  let prevF = -1;
+  for (let f = 0; f < pts.length; f++) {
+    const p = pts[f];
+    if (!p || p.interpolated) continue;
+    if (prevF >= 0 && f - prevF > span && f - prevF <= maxSpanF) {
+      const g = gapKink(pts, prevF, f, n, ctx.fps);
+      if (g && g.kick * toN >= minKick && g.miss * toN <= 1.5 + 2 * g.rms * toN) {
+        raw.push({ k: g.frame, kick: g.kick * toN });
+        kickAt[g.frame] = Math.max(kickAt[g.frame], g.kick * toN);
+      }
+    }
+    prevF = f;
+  }
   for (const { k, kick } of raw) {
     if (kick < minKick) continue;
     let isMax = true;
@@ -151,12 +166,58 @@ export function findKinks(track: BallTrack, ctx: EventContext): Kink[] {
       if (j !== k && (kickAt[j] > kick || (kickAt[j] === kick && j < k))) isMax = false;
     }
     if (!isMax) continue;
-    const r = refineKink(pts, k, n, span, ctx.fps);
+    let r = refineKink(pts, k, n, span, ctx.fps);
+    if (!pts[k]) {
+      // 欠けの中の折れ：前後の見えた点までが遠いときは、探す幅を欠けの長さまで広げる
+      const wide = refineKink(pts, k, n, span + maxSpanF, ctx.fps);
+      if (wide && (!r || wide.tSigma < r.tSigma * 0.9 || sidePoints(pts, k, -1, 3, span).length < 2)) r = wide;
+    }
     if (!r) continue;
+    // 下向きの折れ（奥の打球の候補）で、前後を 1 本の放物線で表せる（重力だけで曲がった山の頂上など）なら折れではない。
+    // 上向きの折れ（バウンド・手前の打球）には使わない：奥のバウンドは画面では小さく折れるだけで、放物線でも表せてしまう
+    if (r.vAfter.y > r.vBefore.y && smoothThrough(pts, k, n, span + (pts[k] ? 0 : maxSpanF), r.rms)) continue;
     const kick2 = Math.hypot(r.vAfter.x - r.vBefore.x, r.vAfter.y - r.vBefore.y) * toN;
     out.push({ ...r, frame: k, kick: Math.max(kick, kick2), rms: r.rms * toN, dvy: (r.vAfter.y - r.vBefore.y) * toN });
   }
   return out;
+}
+
+/** k の前後の点（各 n+1 点）が 1 本の 2 次曲線でよく表せるか（残差が小さい、または前後に分けても大して良くならない） */
+function smoothThrough(pts: (TrackPoint | null)[], k: number, n: number, span: number, pieceRms: number): boolean {
+  const p = pts[k];
+  const all = [...sidePoints(pts, k, -1, n + 1, span), ...(p && !p.interpolated ? [p] : []), ...sidePoints(pts, k, 1, n + 1, span)];
+  if (all.length < 6) return false;
+  const f = fitPoly(all);
+  if (!f) return false;
+  return f.rms < 0.6 || f.rms < 1.3 * pieceRms + 0.2;
+}
+
+/** 欠け（frame a〜b の間に見えた点がない）の前後の当てはめが交わるコマと、速度の差・交わりの近さ（px、解析フレーム） */
+function gapKink(pts: (TrackPoint | null)[], a: number, b: number, n: number, fps: number): { frame: number; kick: number; miss: number; rms: number } | null {
+  const L = sidePoints(pts, a + 1, -1, n + 1, n + 8);
+  const R = sidePoints(pts, b - 1, 1, n + 1, n + 8);
+  if (L.length < 3 || R.length < 3) return null;
+  const fl = fitPoly(L);
+  const fr = fitPoly(R);
+  if (!fl || !fr) return null;
+  let bestT = 0;
+  let bestD = Infinity;
+  const t0 = fl.t1;
+  const t1 = fr.t0;
+  for (let i = 0; i <= 40; i++) {
+    const t = t0 + ((t1 - t0) * i) / 40;
+    const p = evalPoly(fl, t);
+    const q = evalPoly(fr, t);
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < bestD) {
+      bestD = d;
+      bestT = t;
+    }
+  }
+  const vl = velPoly(fl, bestT);
+  const vr = velPoly(fr, bestT);
+  const frame = Math.min(b - 1, Math.max(a + 1, a + Math.round((bestT - pts[a]!.t) * fps)));
+  return { frame, kick: Math.hypot(vr.x - vl.x, vr.y - vl.y), miss: bestD, rms: Math.sqrt((fl.rms * fl.rms + fr.rms * fr.rms) / 2) };
 }
 
 /** 前後の当てはめ曲線がいちばん近づく時刻と位置。k の点は前・後どちらに入れるかを残差の小さい方で決める */
@@ -212,8 +273,16 @@ function refineKink(
   const dv = Math.hypot(vAfter.x - vBefore.x, vAfter.y - vBefore.y);
   // 時刻の不確かさ：当てはめの残差÷速度の差（交点のずれ）＋ 曲線の近さの残り ＋ 下限（モデルの誤差）
   const miss = Math.sqrt(bestD) / Math.max(dv, 1e-6);
-  // 球が見えなかった間（2 コマを超える欠け）のどこで折れたかは分からない（一様分布の σ）
-  const gap = Math.max(0, hi - lo - 2 / fps) / Math.sqrt(12);
+  // 球が見えなかった間（2 コマを超える欠け）：前後の放物線を欠けの中へ延ばした分だけ位置の誤差が増える
+  // （当てはめの点の時間の幅に対する、延ばした時間の比の 2 乗で増やす）。交わりが悪ければ一様分布の σ
+  const gapLen = Math.max(0, hi - lo - 2 / fps);
+  let gap = gapLen / Math.sqrt(12);
+  if (gapLen > 0) {
+    const spanL = Math.max(1 / fps, fl.t1 - fl.t0);
+    const spanR = Math.max(1 / fps, fr.t1 - fr.t0);
+    const ext = rms * (1 + ((t - fl.t1) / spanL) ** 2 + ((fr.t0 - t) / spanR) ** 2);
+    if (Math.sqrt(bestD) <= 1.5 + 2 * rms) gap = Math.min(gap, ext / Math.max(dv, 1e-6));
+  }
   const tSigma = Math.sqrt(((rms * Math.SQRT2) / Math.max(dv, 1e-6)) ** 2 + miss * miss + gap * gap + (0.1 / fps) ** 2);
   return { t, tSigma, image, vBefore, vAfter, rms };
 }
@@ -290,6 +359,18 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
     return f ? assignSides(f.poses, W, H, ctx.court) : { near: null, far: null };
   };
   const ground = (p: Pt) => (ctx.court ? applyH(ctx.court.Hinv, p) : null);
+  // 奥の打球の折れがあってよい範囲：奥のベースラインの左右（ダブルス＋余白）の、地面から farHitMaxHeightM まで（画面上の換算）
+  const farZone = (() => {
+    if (!ctx.court) return null;
+    const m = ev.bounceCourtMarginM;
+    const L = applyH(ctx.court.H, { x: -COURT.doublesHalfWidth - m, y: COURT.halfLength });
+    const R = applyH(ctx.court.H, { x: COURT.doublesHalfWidth + m, y: COURT.halfLength });
+    const sL = applyH(ctx.court.H, { x: -COURT.singlesHalfWidth, y: COURT.halfLength });
+    const sR = applyH(ctx.court.H, { x: COURT.singlesHalfWidth, y: COURT.halfLength });
+    const pxPerM = Math.hypot(sR.x - sL.x, sR.y - sL.y) / COURT.singlesWidth;
+    return { x0: Math.min(L.x, R.x), x1: Math.max(L.x, R.x), top: Math.min(L.y, R.y) - pxPerM * ev.farHitMaxHeightM };
+  })();
+  const plausibleFarHit = (p: Pt) => !farZone || (p.x >= farZone.x0 && p.x <= farZone.x1 && p.y >= farZone.top);
 
   type Cand = { k: Kink; side: Side; ratio: number | null; pose: PersonPose | null; prio: number };
   const hitCands: Cand[] = [];
@@ -314,7 +395,7 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
       }
     }
     // 奥の人の打球：強い下向きの折れ（奥の打球は画面ではほとんど折れないので、多くは下の 3D の当てはめで見つける）
-    if (!insideBox(s.near, k.image, W, H, 0.3)) {
+    if (!insideBox(s.near, k.image, W, H, 0.3) && plausibleFarHit(k.image)) {
       const strongDown = k.dvy > 0 && k.kick >= ev.minHitKickPxPerSec;
       const wristFar = farRatio != null && farRatio > ev.wristNearRatio * 2.5;
       if (strongDown && !wristFar) {
@@ -324,6 +405,34 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
     }
     // バウンド：縦方向に上向きに折れる（横方向だけの折れは雑音）
     if (k.dvy <= -ev.minBounceKickPxPerSec) bounceKinks.push(k);
+  }
+  // 手前の「下→上の折れ」が短い間に続き、間に奥の打球がない：前の折れは打つ前のバウンド（手前のコートで跳ねた）。
+  // 打球なら球は相手コートまで行って戻るので、次の手前の折れまで時間がかかる
+  // 同じ折れが2つの候補になったもの（時刻がほぼ同じ）は、優先度・折れの大きさで1つに
+  for (const c of [...hitCands].sort((a, b) => a.k.t - b.k.t)) {
+    const twin = hitCands.find((d) => d !== c && d.side === c.side && Math.abs(d.k.t - c.k.t) < ev.minHitIntervalSec * 0.5);
+    if (!twin) continue;
+    const drop = twin.prio > c.prio || (twin.prio === c.prio && twin.k.kick >= c.k.kick) ? c : twin;
+    hitCands.splice(hitCands.indexOf(drop), 1);
+  }
+  // 手前の折れのすぐあと（球が相手のところへ届く前）の「奥の打球」は、手前で跳ねた球の山の頂上などの見間違い
+  for (const c of [...hitCands]) {
+    if (c.side !== 'far' || c.prio >= 2) continue;
+    if (hitCands.some((d) => d.side === 'near' && c.k.t > d.k.t && c.k.t - d.k.t < ev.farAfterNearMinSec)) hitCands.splice(hitCands.indexOf(c), 1);
+  }
+  const nearCands = hitCands.filter((c) => c.side === 'near').sort((a, b) => a.k.t - b.k.t);
+  for (let j = 0; j + 1 < nearCands.length; j++) {
+    const a = nearCands[j];
+    const b = nearCands[j + 1];
+    const dt = b.k.t - a.k.t;
+    if (dt < ev.minHitIntervalSec * 0.5 || dt > ev.nearBounceBeforeHitSec) continue;
+    // 前の方がはっきり手首に近い（打球らしい）ときは変えない
+    if (a.ratio != null && (b.ratio == null ? a.prio > b.prio : a.ratio * 1.5 < b.ratio)) continue;
+    if (hitCands.some((c) => c.side === 'far' && c.k.t > a.k.t && c.k.t < b.k.t)) continue;
+    const g = ground(a.k.image);
+    if (g && !(g.y < 0.5 && g.y > -COURT.halfLength - ev.bounceCourtMarginM && Math.abs(g.x) < COURT.doublesHalfWidth + ev.bounceCourtMarginM)) continue;
+    hitCands.splice(hitCands.indexOf(a), 1);
+    if (a.k.dvy <= -ev.minBounceKickPxPerSec) bounceKinks.push(a.k);
   }
   // 打球どうしが近すぎるものは、優先度（手首）・折れの大きさで1つに
   const hits: Cand[] = [];

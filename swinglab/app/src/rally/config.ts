@@ -139,6 +139,15 @@ export type RallyConfig = {
     insidePersonWeight: number;
     /** 骨格の外接矩形を広げる比率【開発部】 */
     personBoxPad: number;
+    /**
+     * 止まっている物（街灯・窓の明かりのちらつき・反射）の抑制：基準の座標の升目（px、640 幅）ごとに最近の候補を
+     * 減衰つき（半減期 秒）で数え、周り 3×3 の合計がこれ以上の所の候補は出さない。0 で使わない【研究部§2.2-5・開発部】
+     */
+    staticCellPx: number;
+    staticHalfLifeSec: number;
+    staticHotCount: number;
+    /** 候補を升目の数に入れるまでの遅れ（秒）。ゆっくり動く球が自分の通った跡で消えないように */
+    staticDelaySec: number;
   };
   // ---- 追跡 ----
   track: {
@@ -156,6 +165,16 @@ export type RallyConfig = {
     outlierPx: number;
     /** 新しい軌跡を始める候補の最低スコア【開発部】 */
     minStartScore: number;
+    /**
+     * 止まっている物（照明・反射など）の候補を除く：基準の座標の升目（px、640 幅）の周り 3×3 に、
+     * 候補の出たコマの staticMinFraction 以上（かつ staticMinFrames 以上。30fps のコマ数、fps に比例）で候補が出た所は使わない。
+     * 奥の打球の前後は球が画面でほとんど動かず 10 コマ以上同じ所に出るので、下限は 1 秒分にする【開発部】
+     */
+    staticCellPx: number;
+    staticMinFraction: number;
+    staticMinFrames: number;
+    /** 軌跡のつなぎ：折れ（打球・バウンド）をまたいでつなぐ欠けの最大のコマ数（30fps 換算ではなくコマ数）。これより長い欠けは一続きの飛行だけ【開発部】 */
+    linkKinkMaxGapFrames: number;
   };
   // ---- 打球・バウンド ----
   events: {
@@ -171,6 +190,17 @@ export type RallyConfig = {
     bounceCourtMarginM: number;
     /** 打球どうしの最小間隔（秒）【開発部】 */
     minHitIntervalSec: number;
+    /**
+     * 手前の「下→上の折れ」がこの時間（秒）以内に続き、間に奥の打球がなければ、前の折れは手前のバウンド（打つ前に跳ねた）。
+     * 打球なら球は相手コートまで行って戻るので、次の手前の折れまで 1 秒以上かかる【開発部】
+     */
+    nearBounceBeforeHitSec: number;
+    /** 手前の折れ（打球・バウンド）からこの時間（秒）以内の奥の打球は採らない（球が奥の人に届くまでの最短の目安）【開発部】 */
+    farAfterNearMinSec: number;
+    /** 奥の打球の折れは、奥のベースラインの上この高さ（m、画面上の換算）より下にあるはず【開発部】 */
+    farHitMaxHeightM: number;
+    /** 追跡の欠け（隠れ・小さすぎ）をまたいで折れ（バウンド）を探す最大の長さ（秒）。前後の放物線の交わりで求める【開発部】 */
+    gapKinkMaxSec: number;
   };
   // ---- 球速 ----
   speed: {
@@ -294,6 +324,10 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     maxElongation: 6,
     insidePersonWeight: 0.3,
     personBoxPad: 0.15,
+    staticCellPx: 3,
+    staticHalfLifeSec: 3,
+    staticHotCount: 5,
+    staticDelaySec: 1,
   },
   track: {
     gatePx: 30,
@@ -303,6 +337,10 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     minTravelPx: 10,
     outlierPx: 5,
     minStartScore: 0.25,
+    staticCellPx: 3,
+    staticMinFraction: 0.08,
+    staticMinFrames: 30,
+    linkKinkMaxGapFrames: 12,
   },
   events: {
     fitPoints: 4,
@@ -311,6 +349,10 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     wristNearRatio: 0.6,
     bounceCourtMarginM: 3,
     minHitIntervalSec: 0.4,
+    nearBounceBeforeHitSec: 1.1,
+    farAfterNearMinSec: 0.45,
+    farHitMaxHeightM: 4,
+    gapKinkMaxSec: 0.4,
   },
   speed: {
     minTrackedPoints: { fps30: 8, fps60: 12 },

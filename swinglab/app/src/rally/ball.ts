@@ -56,39 +56,33 @@ function inBoxes(boxes: Box[], x: number, y: number): boolean {
 type Work = {
   n: number;
   gn: number;
-  sig: Int16Array;
-  dr: Int16Array;
-  dg: Int16Array;
-  db: Int16Array;
-  gsig: Int16Array;
-  garg: Int32Array;
+  sig: Float32Array;
+  gsig: Float32Array;
   label: Int32Array;
   stack: Int32Array;
 };
 let work: Work | null = null;
 function getWork(n: number, gn: number): Work {
   if (!work || work.n !== n || work.gn !== gn) {
-    work = {
-      n,
-      gn,
-      sig: new Int16Array(n),
-      dr: new Int16Array(n),
-      dg: new Int16Array(n),
-      db: new Int16Array(n),
-      gsig: new Int16Array(gn),
-      garg: new Int32Array(gn),
-      label: new Int32Array(gn),
-      stack: new Int32Array(gn),
-    };
+    work = { n, gn, sig: new Float32Array(n), gsig: new Float32Array(gn), label: new Int32Array(gn), stack: new Int32Array(gn) };
   }
   return work;
 }
 
-function meanLuma(d: Uint8ClampedArray | Uint8Array): number {
+/** RGBA → 明るさ（0.299R + 0.587G + 0.114B） */
+export function lumaOf(img: RgbaImage, out?: Float32Array): Float32Array {
+  const { width: W, height: H, data } = img;
+  const n = W * H;
+  const l = out && out.length === n ? out : new Float32Array(n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) l[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  return l;
+}
+
+function meanLumaOf(l: Float32Array): number {
   let s = 0;
   let k = 0;
-  for (let p = 0; p < d.length; p += 4 * 7) {
-    s += 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+  for (let i = 0; i < l.length; i += 7) {
+    s += l[i];
     k++;
   }
   return k ? s / k : 0;
@@ -106,6 +100,50 @@ function hueSat(r: number, g: number, b: number): { h: number; s: number } {
   }
   if (h < 0) h += 360;
   return { h, s: mx > 0 ? d / mx : 0 };
+}
+
+/**
+ * 検出に使う1コマ。lum は明るさ（無ければ作る）。M は「今のコマの px → このコマの px」の射影（カメラが動いたときの位置合わせ）。
+ * null なら同じ位置（固定カメラ）。
+ */
+export type BallSource = { img: RgbaImage; lum?: Float32Array; M?: number[] | null };
+
+/** 双線形で明るさを読む（外なら NaN） */
+function sampleL(l: Float32Array, W: number, H: number, sx: number, sy: number): number {
+  if (!(sx >= 0 && sy >= 0 && sx <= W - 1.0001 && sy <= H - 1.0001)) return NaN;
+  const x0 = sx | 0;
+  const y0 = sy | 0;
+  const fx = sx - x0;
+  const fy = sy - y0;
+  const a = y0 * W + x0;
+  return (l[a] * (1 - fx) + l[a + 1] * fx) * (1 - fy) + (l[a + W] * (1 - fx) + l[a + W + 1] * fx) * fy;
+}
+
+/** 位置合わせした先の明るさ（M が無ければそのまま） */
+function lumAt(src: { l: Float32Array; M: number[] | null }, W: number, H: number, x: number, y: number, i: number): number {
+  const M = src.M;
+  if (!M) return src.l[i];
+  const w = M[6] * x + M[7] * y + M[8];
+  return sampleL(src.l, W, H, (M[0] * x + M[1] * y + M[2]) / w, (M[3] * x + M[4] * y + M[5]) / w);
+}
+
+/** 位置合わせした先の RGB（最近傍。色の手がかりだけに使う） */
+function rgbAt(src: BallSource, x: number, y: number, out: number[]): boolean {
+  const { width: W, height: H, data } = src.img;
+  let sx = x;
+  let sy = y;
+  const M = src.M;
+  if (M) {
+    const w = M[6] * x + M[7] * y + M[8];
+    sx = Math.round((M[0] * x + M[1] * y + M[2]) / w);
+    sy = Math.round((M[3] * x + M[4] * y + M[5]) / w);
+    if (sx < 0 || sy < 0 || sx >= W || sy >= H) return false;
+  }
+  const p = (sy * W + sx) * 4;
+  out[0] = data[p];
+  out[1] = data[p + 1];
+  out[2] = data[p + 2];
+  return true;
 }
 
 export type BallDetectOptions = {
@@ -130,63 +168,113 @@ export type BallDetectOptions = {
  * 座標は解析フレームの px（toAnalysis で換算）。スコアの高い順、最大 maxCandidates 個。
  */
 export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: RgbaImage, opts: BallDetectOptions = {}): BallCandidate[] {
+  return detectBalls({ cur: { img: cur }, prev: { img: prev }, next: { img: next } }, opts);
+}
+
+/**
+ * ボール候補（detectBallCandidates の本体）。前後のコマ（prev/next）に加えて、2 コマ離れたコマ（prev2/next2）があれば、
+ * 遅い球（1 コマの動きが球の大きさより小さく、前後のコマの球と重なる：バウンドの直前・山の頂上・手前の弱い球）でも
+ * 「重なった側だけ 2 コマ離れたコマと比べる」ことで取りこぼさない。
+ * 前後のコマはカメラが動いていれば M で位置合わせして読む（明るさだけ双線形。色は候補の画素だけ読む）。
+ */
+export function detectBalls(
+  frames: { cur: BallSource; prev: BallSource; next: BallSource; prev2?: BallSource | null; next2?: BallSource | null },
+  opts: BallDetectOptions = {},
+): BallCandidate[] {
   const config = opts.config ?? DEFAULT_RALLY_CONFIG;
   const cfg = config.ball;
   const maxCandidates = opts.maxCandidates ?? config.frames.maxCandidatesPerFrame;
   const map = opts.toAnalysis ?? { ox: 0, oy: 0, s: 1 };
+  const cur = frames.cur.img;
   const W = cur.width;
   const H = cur.height;
   const n = W * H;
   const pool = Math.max(1, Math.round(opts.pool ?? config.frames.ballPool));
   const GW = Math.ceil(W / pool);
   const GH = Math.ceil(H / pool);
-  const A = prev.data;
-  const B = cur.data;
-  const C = next.data;
   const w = getWork(n, GW * GH);
-  const { sig, dr, dg, db, gsig, garg, label, stack } = w;
-  // 1) 明るさをそろえる係数
-  let gA = 1;
-  let gC = 1;
-  if (cfg.normalizeBrightness) {
-    const mB = meanLuma(B);
-    const mA = meanLuma(A);
-    const mC = meanLuma(C);
-    gA = mA > 1 ? mB / mA : 1;
-    gC = mC > 1 ? mB / mC : 1;
-  }
+  const { sig, gsig, label, stack } = w;
+  const lumOf = (s: BallSource) => s.lum ?? (s.lum = lumaOf(s.img));
+  const LB = lumOf(frames.cur);
+  const mB = cfg.normalizeBrightness ? meanLumaOf(LB) : 0;
+  type Side = { l: Float32Array; M: number[] | null; g: number; src: BallSource };
+  const side = (s: BallSource | null | undefined): Side | null => {
+    if (!s || s.img.width !== W || s.img.height !== H) return null;
+    const l = lumOf(s);
+    let g = 1;
+    if (cfg.normalizeBrightness) {
+      const m = meanLumaOf(l);
+      g = m > 1 ? mB / m : 1;
+    }
+    return { l, M: s.M ?? null, g, src: s };
+  };
+  const A = side(frames.prev)!;
+  const C = side(frames.next)!;
+  const A2 = side(frames.prev2);
+  const C2 = side(frames.next2);
   const thr = cfg.diffThreshold;
   // 背景の縁（白線など）は、コマの間の 0.1px 程度のずれでも差分が出る。背景の勾配に比例して閾値を上げる
-  // （勾配は球のない基準のコマから作る。前後のコマには遅い球が写っていて、球の縁で閾値が上がってしまうため）
   const edge = opts.edgeMap && opts.edgeMap.length === n ? opts.edgeMap : null;
   const eps = edge ? (opts.edgeTolerance ?? cfg.edgeTolerancePx) : 0;
-  // 2) 前後差分の小さい方（チャンネルごと）→ 輝度の信号。max-pool も同時に
+  // 1) 「今のコマが前後どちらよりも明るい」量（前後の小さい方）→ max-pool
   gsig.fill(0);
+  const MA = A.M;
+  const MC = C.M;
   for (let y = 0; y < H; y++) {
     const gy = (y / pool) | 0;
+    let ua = 0, va = 0, wa = 1, uc = 0, vc = 0, wc = 1;
+    if (MA) {
+      ua = MA[1] * y + MA[2];
+      va = MA[4] * y + MA[5];
+      wa = MA[7] * y + MA[8];
+    }
+    if (MC) {
+      uc = MC[1] * y + MC[2];
+      vc = MC[4] * y + MC[5];
+      wc = MC[7] * y + MC[8];
+    }
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
-      const p = i * 4;
+      const lb = LB[i];
+      let la: number;
+      let lc: number;
+      if (MA) {
+        la = sampleL(A.l, W, H, ua / wa, va / wa);
+        ua += MA[0];
+        va += MA[3];
+        wa += MA[6];
+      } else la = A.l[i];
+      if (MC) {
+        lc = sampleL(C.l, W, H, uc / wc, vc / wc);
+        uc += MC[0];
+        vc += MC[3];
+        wc += MC[6];
+      } else lc = C.l[i];
+      sig[i] = 0;
+      if (la !== la || lc !== lc) continue; // 前後のコマの外
       const t = edge ? thr + eps * edge[i] : thr;
-      const r = Math.min(B[p] - A[p] * gA, B[p] - C[p] * gC);
-      const g = Math.min(B[p + 1] - A[p + 1] * gA, B[p + 1] - C[p + 1] * gC);
-      const bl = Math.min(B[p + 2] - A[p + 2] * gA, B[p + 2] - C[p + 2] * gC);
-      const l = 0.299 * r + 0.587 * g + 0.114 * bl;
-      const s = l > t ? Math.round(l) : 0;
-      sig[i] = s;
-      dr[i] = r;
-      dg[i] = g;
-      db[i] = bl;
-      if (s) {
-        const gi = gy * GW + ((x / pool) | 0);
-        if (s > gsig[gi]) {
-          gsig[gi] = s;
-          garg[gi] = i;
+      let da = lb - A.g * la;
+      let dc = lb - C.g * lc;
+      if (da <= t && dc <= t) continue;
+      if (da <= t || dc <= t) {
+        // 片側だけ：重なった側を 2 コマ離れたコマと比べる
+        if (da <= t && A2) {
+          const v = lumAt(A2, W, H, x, y, i);
+          if (v === v) da = Math.max(da, lb - A2.g * v);
         }
+        if (dc <= t && C2) {
+          const v = lumAt(C2, W, H, x, y, i);
+          if (v === v) dc = Math.max(dc, lb - C2.g * v);
+        }
+        if (da <= t || dc <= t) continue;
       }
+      const s = da < dc ? da : dc;
+      sig[i] = s;
+      const gi = gy * GW + ((x / pool) | 0);
+      if (s > gsig[gi]) gsig[gi] = s;
     }
   }
-  // 3) 連結成分（縮めた格子の 8 近傍）
+  // 2) 連結成分（縮めた格子の 8 近傍）
   label.fill(0);
   const s2 = map.s * map.s;
   const aW = opts.analysisSize?.width ?? W * map.s;
@@ -194,10 +282,17 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
   const scale = aW / 640;
   const minArea = Math.max(1, cfg.minArea * scale * scale);
   const maxArea = Math.max(minArea + 1, cfg.maxArea * scale * scale);
+  // ブラーで伸びた球（夜間・速い球）：細い帯なら面積・細長さの上限を広げる
+  const streakArea = maxArea * 2.5;
+  const streakWidth = 2.5 * scale; // 短い方向の標準偏差（解析フレームの px）
   const boxes = personBoxes(opts.persons, aW, aH, cfg.personBoxPad);
   const out: BallCandidate[] = [];
   let nextLabel = 1;
   const GN = GW * GH;
+  const rgbB = [0, 0, 0];
+  const rgbA = [0, 0, 0];
+  const rgbC = [0, 0, 0];
+  const B = cur.data;
   for (let start = 0; start < GN; start++) {
     if (!gsig[start] || label[start]) continue;
     const lab = nextLabel++;
@@ -206,7 +301,6 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
     label[start] = lab;
     let cells = 0;
     let tooBig = false;
-    // 元の解像度での重心・モーメント
     let area = 0;
     let sw = 0;
     let mx = 0;
@@ -217,6 +311,7 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
     let cr = 0;
     let cg = 0;
     let cb = 0;
+    let nc = 0;
     let peak = 0;
     let peakI = -1;
     while (sp > 0) {
@@ -224,7 +319,7 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
       cells++;
       const gx = gi % GW;
       const gy = (gi - gx) / GW;
-      if (cells * pool * pool * s2 > maxArea * 8) tooBig = true;
+      if (cells * pool * pool * s2 > streakArea * 4) tooBig = true;
       if (!tooBig) {
         const x0 = gx * pool;
         const y0 = gy * pool;
@@ -240,12 +335,22 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
             sxx += s * x * x;
             syy += s * y * y;
             sxy += s * x * y;
-            cr += dr[i];
-            cg += dg[i];
-            cb += db[i];
             if (s > peak) {
               peak = s;
               peakI = i;
+            }
+            // 増えた色（前後の小さい方、チャンネルごと）。数が多い塊は間引いて読む
+            if (area <= 64 || (area & 3) === 0) {
+              const p = i * 4;
+              rgbB[0] = B[p];
+              rgbB[1] = B[p + 1];
+              rgbB[2] = B[p + 2];
+              if (rgbAt(A.src, x, y, rgbA) && rgbAt(C.src, x, y, rgbC)) {
+                cr += Math.min(rgbB[0] - rgbA[0] * A.g, rgbB[0] - rgbC[0] * C.g);
+                cg += Math.min(rgbB[1] - rgbA[1] * A.g, rgbB[1] - rgbC[1] * C.g);
+                cb += Math.min(rgbB[2] - rgbA[2] * A.g, rgbB[2] - rgbC[2] * C.g);
+                nc++;
+              }
             }
           }
       }
@@ -264,7 +369,7 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
       }
     }
     const areaA = area * s2; // 解析フレームでの面積
-    if (tooBig || areaA < minArea * 0.5 || areaA > maxArea || sw <= 0 || area === 0) continue;
+    if (tooBig || areaA < minArea * 0.5 || areaA > streakArea || sw <= 0 || area === 0) continue;
     const cx = mx / sw;
     const cy = my / sw;
     // 細長さ（重みつき2次モーメントの固有値比）
@@ -277,18 +382,22 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
     const l1 = tr / 2 + disc;
     const l2 = Math.max(tr / 2 - disc, 0.08);
     const elong = Math.sqrt(l1 / l2);
-    if (area >= 6 && elong > cfg.maxElongation) continue;
+    const thin = Math.sqrt(l2) * map.s <= streakWidth;
+    const streak = elong >= 3 && thin;
+    if (areaA > maxArea && !streak) continue;
+    if (area >= 6 && elong > (streak ? cfg.maxElongation * 2 : cfg.maxElongation)) continue;
     // 色：増えた色の平均。黄緑は青の増え方が小さい
-    const mr = cr / area;
-    const mg = cg / area;
-    const mb = cb / area;
+    const mr = nc ? cr / nc : 0;
+    const mg = nc ? cg / nc : 0;
+    const mb = nc ? cb / nc : 0;
     const top = Math.max(mr, mg);
-    if (top <= 0) continue;
-    const blueRatio = mb / top;
     let color = 0;
-    if (blueRatio < 0.55) color = 1;
-    else if (blueRatio < 0.85) color = 1 - ((blueRatio - 0.55) / 0.3) * 0.5;
-    else if (cfg.allowWhitish && blueRatio < 1.25) color = 0.4;
+    if (top > 0) {
+      const blueRatio = mb / top;
+      if (blueRatio < 0.55) color = 1;
+      else if (blueRatio < 0.85) color = 1 - ((blueRatio - 0.55) / 0.3) * 0.5;
+      else if (cfg.allowWhitish && blueRatio < 1.25) color = 0.4;
+    }
     // 絶対の色（大きく写った球）：黄緑なら加点、夜間の白っぽい明るい画素も許す
     if (peakI >= 0) {
       const ar = B[peakI * 4];
@@ -301,7 +410,7 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
     if (mg < mr * 0.4) color *= 0.5; // 赤・橙の増加（服など）は弱める
     if (color <= 0) continue;
     const motion = Math.min(1, peak / (thr * 4));
-    const sizeScore = areaA <= maxArea * 0.5 ? 1 : 0.6;
+    const sizeScore = areaA <= maxArea * 0.5 ? 1 : areaA <= maxArea ? 0.6 : 0.5;
     const shapeScore = elong <= 3 ? 1 : 0.75;
     const ax = map.ox + cx * map.s;
     const ay = map.oy + cy * map.s;

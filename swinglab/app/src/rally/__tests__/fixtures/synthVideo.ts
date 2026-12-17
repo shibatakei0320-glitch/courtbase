@@ -218,8 +218,7 @@ export function makeRallyFrames(
     const f = proc.pushFrame(k, t, input, poses);
     if (f) out.push(f);
   }
-  const last = proc.flush();
-  if (last) out.push(last);
+  out.push(...proc.flushAll());
   const msPerFrame = (Date.now() - t0) / Math.max(1, nFrames);
   return {
     frames: {

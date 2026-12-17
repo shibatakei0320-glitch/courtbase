@@ -139,7 +139,7 @@ function analyzeFrames(
 ): Analysis {
   const { config, fps, width: W, height: H } = ctx;
   const keep = fit ? ballRegionFilter(fit, config.court.ballRegionMarginM) : undefined;
-  const track = trackBall(frames, { config, fps, width: W, keep });
+  const track = trackBall(frames, { config, fps, width: W, height: H, keep });
   const events = detectEvents(track, frames, { court: fit, fps, width: W, height: H, config });
   const { shots, rallies } = computeShots(events, track, frames, { court: fit, fps, width: W, height: H, excludedRanges, config });
   return { track, events, shots, rallies };

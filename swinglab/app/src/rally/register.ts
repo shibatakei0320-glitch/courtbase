@@ -30,10 +30,14 @@ export type RegisterResult = {
   ok: boolean;
 };
 
-export function lumaPyramid(img: RgbaImage): LumaPyramid {
+/** 明るさのピラミッド。l0（img の明るさ、ボール検出と共有）があれば作り直さない */
+export function lumaPyramid(img: RgbaImage, lum?: Float32Array): LumaPyramid {
   const { width: W, height: H, data } = img;
-  const l0 = new Float32Array(W * H);
-  for (let i = 0, p = 0; i < l0.length; i++, p += 4) l0[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  let l0 = lum && lum.length === W * H ? lum : null;
+  if (!l0) {
+    l0 = new Float32Array(W * H);
+    for (let i = 0, p = 0; i < l0.length; i++, p += 4) l0[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  }
   const w1 = W >> 1;
   const h1 = H >> 1;
   const l1 = new Float32Array(w1 * h1);
