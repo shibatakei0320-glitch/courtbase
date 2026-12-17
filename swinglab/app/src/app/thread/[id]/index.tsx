@@ -19,6 +19,9 @@ import { MAX_COMMENT } from '@/lib/share';
 import { useApp } from '@/state/app';
 import { WriteBlockedNote } from '@/components/writeBlock';
 import { useShare } from '@/state/useShare';
+import { RallyShareTop, rallyShotsOf } from '@/components/rallyThread';
+import { shotAtTime, shotChip } from '@/lib/rallyView';
+import { listRallies } from '@/storage/rally';
 import { addShareToRecord, listAnalyses } from '@/storage/analyses';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -117,6 +120,27 @@ export default function Thread() {
 
   const openViewer = (t?: number | null) =>
     router.push({ pathname: '/thread/[id]/viewer', params: { id: detail.id, ...(t != null ? { t: String(t) } : {}) } });
+  // ラリー：コメントのチップは「3球目」の形。送った側の端末にラリーがあれば、動画のその球を開く
+  const rallyShots = detail.kind === 'rally' ? rallyShotsOf(detail) : null;
+  const chipLabel = (t: number, saved = false) => {
+    if (rallyShots) {
+      const s = shotAtTime(rallyShots, t);
+      if (s) return shotChip(s);
+    }
+    return saved ? fmt(s15.frameChip, { sec: formatSec(t) }) : fmt(missing.s15.frameAttached, { sec: formatSec(t) });
+  };
+  const openChip = async (t?: number | null) => {
+    if (rallyShots && t != null) {
+      const s = shotAtTime(rallyShots, t);
+      const local = (await listRallies()).find((m) => m.shares.some((x) => x.id === detail.id));
+      if (s && local) {
+        router.push({ pathname: '/rally/[id]', params: { id: local.id, seq: String(s.seq) } });
+        return;
+      }
+      if (!detail.stills.some((x) => Math.abs(x.t - t) < 0.05)) return;
+    }
+    openViewer(t);
+  };
 
   return (
     <>
@@ -130,7 +154,7 @@ export default function Thread() {
             <View style={{ gap: spacing.xs }}>
               {attachT != null ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <FrameChip label={fmt(missing.s15.frameAttached, { sec: formatSec(attachT) })} />
+                  <FrameChip label={chipLabel(attachT)} />
                   <Button kind="link" title={missing.s15.removeFrame} onPress={() => setAttachT(null)} />
                 </View>
               ) : null}
@@ -168,6 +192,14 @@ export default function Thread() {
           }
         >
           {offline ? <Notice tone="warn">{common.offlineNote}</Notice> : null}
+          {detail.kind === 'rally' ? (
+            <RallyShareTop
+              detail={detail}
+              isCoach={isCoach}
+              onComment={(s) => setAttachT(s.t)}
+              onOpenStill={(t) => openViewer(t)}
+            />
+          ) : (
           <Card>
             <H2>{s15.summaryHeading}</H2>
             <Text style={[typography.subheading, { color: colors.ink }]}>
@@ -189,11 +221,12 @@ export default function Thread() {
             ) : null}
             <Button kind="secondary" title={s15.openViewer} onPress={() => openViewer(null)} />
           </Card>
-          {isCoach ? <Notice>{s15.coachHint}</Notice> : null}
+          )}
+          {isCoach && detail.kind !== 'rally' ? <Notice>{s15.coachHint}</Notice> : null}
 
           {comments.length === 0 ? <Meta>{isCoach ? s15.emptyCoach : s15.emptyMember}</Meta> : null}
           {comments.map((c) => (
-            <Bubble key={c.id} c={c} onLongPress={() => removeComment(c)} onFrame={() => openViewer(c.t)} />
+            <Bubble key={c.id} c={c} chip={c.t != null ? chipLabel(c.t, true) : null} onLongPress={() => removeComment(c)} onFrame={() => openChip(c.t)} />
           ))}
           {canRevoke ? <Button kind="link" title={s13.revoke} onPress={revoke} /> : null}
           {!isCoach && detail.from !== 'staff' && app.writeBlock === 'junior' ? <WriteBlockedNote block="junior" action="revoke" /> : null}
@@ -223,7 +256,7 @@ function FrameChip({ label, onPress }: { label: string; onPress?: () => void }) 
   );
 }
 
-function Bubble({ c, onLongPress, onFrame }: { c: ShareComment; onLongPress: () => void; onFrame: () => void }) {
+function Bubble({ c, chip, onLongPress, onFrame }: { c: ShareComment; chip: string | null; onLongPress: () => void; onFrame: () => void }) {
   const staff = c.author?.kind === 'staff';
   // 自分は右、相手は左
   const right = !!c.mine;
@@ -258,7 +291,7 @@ function Bubble({ c, onLongPress, onFrame }: { c: ShareComment; onLongPress: () 
           <Text style={[typography.body, { color: colors.ink }]}>{c.body}</Text>
         )}
         {!c.deleted && c.t != null ? (
-          <FrameChip label={`${fmt(s15.frameChip, { sec: formatSec(c.t) })}${c.drawing ? `・${missing.s15.drawingSaved}` : ''}`} onPress={onFrame} />
+          <FrameChip label={`${chip ?? fmt(s15.frameChip, { sec: formatSec(c.t) })}${c.drawing ? `・${missing.s15.drawingSaved}` : ''}`} onPress={onFrame} />
         ) : null}
       </Pressable>
     </View>

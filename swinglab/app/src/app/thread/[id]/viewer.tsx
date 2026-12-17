@@ -7,7 +7,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
-import type { Drawing, PenColor } from '@/api/types';
+import type { Drawing, PenColor, SwingShareDetail } from '@/api/types';
+import { RallyStillViewer } from '@/components/rallyStillViewer';
 import { notify } from '@/components/confirm';
 import { DrawPad, FrameStage, PenPicker, Scrubber, StageButton, type PendingShape } from '@/components/frameStage';
 import type { IconName } from '@/components/icons';
@@ -43,11 +44,13 @@ export default function ThreadViewer() {
       </Screen>
     );
   }
-  return <Body key={share.detail.id} share={share} initialT={t != null && t !== '' ? Number(t) : null} />;
+  const initialT = t != null && t !== '' ? Number(t) : null;
+  if (share.detail.kind === 'rally') return <RallyStillViewer key={share.detail.id} share={share} initialT={initialT} />;
+  return <Body key={share.detail.id} share={share} initialT={initialT} />;
 }
 
 function Body({ share, initialT }: { share: ReturnType<typeof useShare>; initialT: number | null }) {
-  const detail = share.detail!;
+  const detail = share.detail as SwingShareDetail;
   const { api, role, canCoach, writeBlock } = useApp();
   const { height } = useWindowDimensions();
   const { track, result } = detail;

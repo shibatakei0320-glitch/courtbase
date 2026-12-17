@@ -5,6 +5,7 @@ import type { AnalysisResult } from '../analysis/types';
 import { expiredForCoach } from '../lib/compare';
 import { confidenceTier, metaCounts } from '../lib/present';
 import { deleteFileUri, readJson, removeKey, wipeAnalysesStorage, writeJson } from './kv';
+import { listRallies } from './rally';
 import type { AnalysisMeta, AnalysisRecord, LocalShare, OutboxItem } from './types';
 
 const INDEX = 'index';
@@ -84,7 +85,8 @@ export async function deleteAllLocal(): Promise<void> {
 
 export async function storageSummary(): Promise<{ count: number; bytes: number }> {
   const list = await listAnalyses();
-  return { count: list.length, bytes: list.reduce((a, m) => a + (m.bytes ?? 0), 0) };
+  const rallies = await listRallies();
+  return { count: list.length + rallies.length, bytes: [...list, ...rallies].reduce((a, m) => a + (m.bytes ?? 0), 0) };
 }
 
 // ───────── 送信待ち ─────────

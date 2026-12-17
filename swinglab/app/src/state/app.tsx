@@ -8,7 +8,7 @@ import { createApiClient, type ApiClient } from '@/api/client';
 import type { ApiUser, MeResponse } from '@/api/types';
 import { writeBlockOf, type Role, type WriteBlock } from '@/lib/permissions';
 import type { Trim } from '@/lib/trim';
-import type { Subject } from '@/storage/types';
+import type { FromRally, Subject } from '@/storage/types';
 import { DEFAULT_SETTINGS, getToken, loadSettings, saveSettings, setToken, type Settings } from '@/storage/settings';
 
 export const API_BASE_URL = process.env.EXPO_PUBLIC_COURTBASE_URL ?? '';
@@ -22,6 +22,8 @@ export type Draft = {
   fpsChoice: 30 | 60;
   conditions?: Conditions;
   subject?: Subject;
+  /** ラリー分析の1球から来たとき（rally-spec §5）。S05 の初期値と、できた解析から元の球へ戻るため */
+  fromRally?: FromRally;
 };
 
 export type { Role, WriteBlock };

@@ -8,12 +8,18 @@ export const line = {
   coachSent: "【48Kテニススクール】\nコーチから、スイングの解析が届きました。\nSwingLab アプリで確認してください。\n{url}",
   coachRepliedChild: "【48Kテニススクール】\nコーチから、お子さまのスイングの相談に返信がありました。\nSwingLab アプリで確認してください。\n{url}",
   coachSentChild: "【48Kテニススクール】\nコーチから、お子さまのスイングの解析が届きました。\nSwingLab アプリで確認してください。\n{url}",
+  // ラリー分析の共有（swinglab/app/src/copy/ja.ts の rally.line と同じ文）
+  rallyCoachReplied: "【48Kテニススクール】\nコーチから、ラリーの相談に返信がありました。\nSwingLab アプリで確認してください。\n{url}",
+  rallyCoachSent: "【48Kテニススクール】\nコーチから、ラリーの記録が届きました。\nSwingLab アプリで確認してください。\n{url}",
+  rallyCoachRepliedChild: "【48Kテニススクール】\nコーチから、お子さまのラリーの相談に返信がありました。\nSwingLab アプリで確認してください。\n{url}",
+  rallyCoachSentChild: "【48Kテニススクール】\nコーチから、お子さまのラリーの記録が届きました。\nSwingLab アプリで確認してください。\n{url}",
   morningDigest: "【48Kテニススクール】\nコーチから、スイングについて{count}件のお知らせがあります。\nSwingLab アプリで確認してください。\n{url}",
 } as const;
 
 /** コーチへのプッシュ通知（判定・数値は載せない） */
 export const push = {
   shared: "{member}さんからスイングの相談が届きました",
+  sharedRally: "{member}さんからラリーの相談が届きました",
   commented: "{member}さんからコメントが届きました",
   revoked: "{member}さんの共有が取り消されました",
 } as const;

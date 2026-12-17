@@ -77,8 +77,9 @@ const jsonObject = z
   .refine((v) => Buffer.byteLength(JSON.stringify(v)) <= MAX_RESULT_BYTES, "解析結果が大きすぎます")
   .refine((v) => resultShapeOk(v), `解析結果に長すぎる文字列（${MAX_RESULT_STRING}字超）か深すぎる入れ子があります`);
 
-export const createShareSchema = z
+export const createSwingShareSchema = z
   .object({
+    kind: z.literal("swing").optional(),
     memberId: id,
     coachId: id.optional().nullable(),
     stroke: z.enum(STROKES),
@@ -91,9 +92,101 @@ export const createShareSchema = z
     note: z.string().trim().max(NOTE_MAX).optional().nullable(),
   })
   .strict();
+
+// ───────── ラリー分析の共有（swinglab/docs/rally-spec.md §6.3） ─────────
+/*
+ * 送るのはまとめ・球ごとの記録・コートの形（source / type）・（任意の）静止画・ひとことだけ。
+ * 動画・音声・骨格の時系列（track）・ボールの全軌道・画面の座標（court.corners）は受け付けない（.strict() で 400）。
+ * stroke・view・track は送らない（あれば 400）。
+ */
+export const MAX_RALLY_SHOTS = 600;
+export const MAX_RALLY_RALLIES = 300;
+export const RALLY_STROKES = STROKES;
+export const RALLY_MISSING_FIELDS = ["speedKmh", "course", "deep", "type", "bounce", "hitPos", "inCourt"] as const;
+const reasonCode = z.string().regex(/^[a-z_]{1,40}$/);
+const courtPt = z.object({ x: num.min(-30).max(30), y: num.min(-30).max(30) }).strict();
+const nn = z.number().int().min(0).max(100000);
+const kmh = z.number().int().min(0).max(400);
+const rallyShot = z
+  .object({
+    seq: z.number().int().min(1).max(10000),
+    rally: z.number().int().min(1).max(10000),
+    orderInRally: z.number().int().min(1).max(10000),
+    by: z.enum(["self", "opponent"]),
+    playerShotNo: z.number().int().min(1).max(10000).nullable(),
+    t: num.min(0).max(3600),
+    flightSec: num.min(0).max(10).nullable(),
+    type: z.enum(RALLY_STROKES).nullable(),
+    isReturn: z.boolean(),
+    hitPos: courtPt.nullable(),
+    bounce: courtPt.nullable(),
+    speedKmh: kmh.nullable(),
+    speedConfidence: z.enum(["high", "medium", "low"]).nullable(),
+    course: z.enum(["cross", "straight", "center"]).nullable(),
+    deep: z.boolean().nullable(),
+    inCourt: z.enum(["in", "near_line", "out", "net"]).nullable(),
+    missing: z.array(z.object({ field: z.enum(RALLY_MISSING_FIELDS), reason: reasonCode }).strict()).max(20),
+  })
+  .strict();
+const rallySummary = z
+  .object({
+    selfShots: nn,
+    selfShotsByType: z.object({ serve: nn, forehand: nn, backhand_one: nn, backhand_two: nn, other: nn }).strict(),
+    opponentShots: nn,
+    rallyCount: nn,
+    longestRally: nn,
+    speed: z.object({ avgKmh: kmh.nullable(), maxKmh: kmh.nullable(), maxShotSeq: z.number().int().min(1).nullable(), measured: nn, total: nn }).strict(),
+    deep: z.object({ count: nn, of: nn }).strict(),
+    course: z.object({ cross: nn, straight: nn, center: nn, unknown: nn }).strict(),
+    opponentServeAvgKmh: kmh.nullable(),
+  })
+  .strict();
+export const rallyPayloadSchema = z
+  .object({
+    engineVersion: z.string().min(1).max(40),
+    fps: num.positive().max(1000),
+    court: z.object({ source: z.enum(["auto", "manual"]), type: z.enum(["singles"]) }).strict(),
+    rallies: z
+      .array(z.object({ index: z.number().int().min(1), start: num.min(0).max(3600), end: num.min(0).max(3600), shotCount: nn }).strict())
+      .max(MAX_RALLY_RALLIES),
+    shots: z.array(rallyShot).max(MAX_RALLY_SHOTS),
+    summary: rallySummary,
+  })
+  .strict()
+  .refine((v) => Buffer.byteLength(JSON.stringify(v)) <= MAX_RESULT_BYTES, "ラリーの記録が大きすぎます");
+export type RallyPayload = z.infer<typeof rallyPayloadSchema>;
+
+export const createRallyShareSchema = z
+  .object({
+    kind: z.literal("rally"),
+    memberId: id,
+    coachId: id.optional().nullable(),
+    hand: z.enum(HANDS),
+    recordedAt: z.string().datetime({ offset: true }),
+    rally: rallyPayloadSchema,
+    stills: z.array(still).max(MAX_STILLS).default([]),
+    note: z.string().trim().max(NOTE_MAX).optional().nullable(),
+  })
+  .strict();
+
+/** kind が "rally" ならラリー、無い・"swing" ならスイング解析（古いアプリは kind を送らない） */
+export const createShareSchema = z.union([createRallyShareSchema, createSwingShareSchema]);
 export type CreateShareInput = z.infer<typeof createShareSchema>;
 
+/** ラリーの一覧用の値（S14・S28）。サーバーで球ごとの記録から数え直す（送られたまとめは信じない） */
+export function rallyStatsOf(p: RallyPayload) {
+  const self = p.shots.filter((s) => s.by === "self");
+  const deepOf = self.filter((s) => s.deep != null);
+  return {
+    selfShots: self.length,
+    deep: { count: deepOf.filter((s) => s.deep).length, of: deepOf.length },
+    speed: { measured: self.filter((s) => s.speedKmh != null).length, total: self.length },
+  };
+}
+
 const point = z.tuple([num.min(0).max(1), num.min(0).max(1)]);
+/** ラリーの共有に書き込めるペン（軌跡の水色とシアンが紛れるため：swinglab/docs/design-system.md §8.3） */
+export const RALLY_PEN_COLORS = ["magenta", "lime"] as const;
 export const drawingSchema = z
   .object({
     color: z.enum(["magenta", "cyan", "lime"]),

@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { forbidden, handle, json, notFound, readJson, requireAppUser } from "@/lib/swinglab/http";
-import { createCommentSchema } from "@/lib/swinglab/schema";
+import { ApiError, forbidden, handle, json, notFound, readJson, requireAppUser } from "@/lib/swinglab/http";
+import { createCommentSchema, RALLY_PEN_COLORS } from "@/lib/swinglab/schema";
 import { assertSwingCoach, auditApp, fullName, visibleShareWhere } from "@/lib/swinglab/shares";
 import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
@@ -26,12 +26,17 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
       coachId: true,
       toFacility: true,
       createdByStaffId: true,
+      kind: true,
       member: { select: { id: true, lastName: true, firstName: true, birthDate: true, guardianId: true } },
     },
   });
   if (!share) throw notFound();
   if (u.kind === "staff") await assertSwingCoach(u.staff.id); // 担当クラスを持つコーチとオーナーだけ（範囲外は 403 not_coach）
   if (u.kind === "member" && input.drawing) throw forbidden("書き込みはコーチのみです");
+  // ラリーの共有ではペンはマゼンタとライムだけ（軌跡の水色とシアンが紛れるため）
+  if (share.kind === "rally" && input.drawing && !(RALLY_PEN_COLORS as readonly string[]).includes(input.drawing.color)) {
+    throw new ApiError(400, "invalid_input", "ラリーの書き込みはマゼンタかライムのペンで行います");
+  }
   if (u.kind === "staff" && share.createdByStaffId) {
     // コーチから送った解析へのコメントは、会員が「コーチからの送付を受け取る」をオンにしているときだけ
     // （会員から共有されたものへの返信は、会員が相談したものなので受け取り設定に関係なく書ける）

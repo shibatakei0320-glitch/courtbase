@@ -26,7 +26,7 @@ export default async function SwingSharesPage({ searchParams }: { searchParams: 
       skip: (page - 1) * PER,
       take: PER,
       select: {
-        id: true, stroke: true, createdAt: true, updatedAt: true, toFacility: true, createdByStaffId: true,
+        id: true, kind: true, stroke: true, createdAt: true, updatedAt: true, toFacility: true, createdByStaffId: true,
         member: { select: { lastName: true, firstName: true, guardianId: true } },
         coach: { select: { name: true } },
         _count: { select: { comments: true, stills: true } },
@@ -51,7 +51,7 @@ export default async function SwingSharesPage({ searchParams }: { searchParams: 
                   <td>{s.member.lastName} {s.member.firstName}{s.member.guardianId && <Badge tone="blue">ジュニア</Badge>}</td>
                   <td>{s.createdByStaffId ? "コーチ→会員" : "会員→コーチ"}</td>
                   <td>{s.coach?.name ?? (s.toFacility ? "施設（コーチ指定なし）" : "-")}</td>
-                  <td>{STROKE[s.stroke] ?? s.stroke}</td>
+                  <td>{s.kind === "rally" ? "ラリー分析" : s.stroke ? (STROKE[s.stroke] ?? s.stroke) : "-"}</td>
                   <td>{s._count.comments}</td>
                   <td>{s._count.stills}</td>
                   <td>{fmtDateTime(s.updatedAt)}</td>

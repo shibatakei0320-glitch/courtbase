@@ -35,7 +35,7 @@ export async function notifyMemberLine(shareId: string, kind: "replied" | "sent"
   try {
     const share = await db.swingShare.findUnique({
       where: { id: shareId },
-      select: { id: true, lineNotifiedAt: true, member: { select: { lineUserId: true, birthDate: true, guardianId: true, guardian: { select: { lineUserId: true } } } } },
+      select: { id: true, kind: true, lineNotifiedAt: true, member: { select: { lineUserId: true, birthDate: true, guardianId: true, guardian: { select: { lineUserId: true } } } } },
     });
     if (!share) return false;
     const to = swingLineTo(share.member);
@@ -47,7 +47,23 @@ export async function notifyMemberLine(shareId: string, kind: "replied" | "sent"
     }
     // 本人にLINEがなく保護者に届くときは「お子さまの」
     const child = !share.member.lineUserId;
-    const tpl = kind === "sent" ? (child ? line.coachSentChild : line.coachSent) : child ? line.coachRepliedChild : line.coachReplied;
+    const r = share.kind === "rally";
+    const tpl =
+      kind === "sent"
+        ? r
+          ? child
+            ? line.rallyCoachSentChild
+            : line.rallyCoachSent
+          : child
+            ? line.coachSentChild
+            : line.coachSent
+        : r
+          ? child
+            ? line.rallyCoachRepliedChild
+            : line.rallyCoachReplied
+          : child
+            ? line.coachRepliedChild
+            : line.coachReplied;
     const ok = await pushLine(to, fill(tpl, { url: openUrl(shareId) }));
     if (ok) await db.swingShare.update({ where: { id: shareId }, data: { lineNotifiedAt: new Date(), lineDeferred: false } });
     return ok;

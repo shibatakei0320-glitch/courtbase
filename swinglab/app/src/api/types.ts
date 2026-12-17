@@ -3,6 +3,7 @@
  * 「想定」と書いた所はサーバーにまだ無いもの。
  */
 import type { AnalysisResult, Hand, PoseTrack, Stroke, View } from '../analysis/types';
+import type { RallySharePayload } from '../lib/rallyView';
 
 export type UserKind = 'member' | 'staff';
 
@@ -37,7 +38,8 @@ export type Drawing = { color: PenColor; strokes: [number, number][][] };
 
 export type StillUpload = { t: number; jpegBase64: string };
 
-export type CreateShareRequest = {
+export type CreateSwingShareRequest = {
+  kind?: 'swing';
   memberId: string;
   /** 省くと施設宛て（在籍中のスタッフ全員が見られる） */
   coachId?: string;
@@ -51,6 +53,19 @@ export type CreateShareRequest = {
   stills: StillUpload[];
   note?: string;
 };
+/** ラリー分析の共有（rally-spec §6.3）。動画・骨格の時系列・ボールの全軌道・画面の座標は送らない */
+export type CreateRallyShareRequest = {
+  kind: 'rally';
+  memberId: string;
+  coachId?: string;
+  hand: Hand;
+  recordedAt: string;
+  rally: RallySharePayload;
+  /** 任意・既定オフ。最大6枚・各200KB以下 */
+  stills: StillUpload[];
+  note?: string;
+};
+export type CreateShareRequest = CreateSwingShareRequest | CreateRallyShareRequest;
 export type CreateShareResponse = { id: string };
 
 export type ShareBox = 'inbox' | 'sent' | 'all';
@@ -65,9 +80,14 @@ export type ShareListItem = {
   coach?: ApiPerson | null;
   toFacility?: boolean;
   from?: 'member' | 'staff';
-  stroke: Stroke;
+  /** 'rally' はラリー分析の共有（古いサーバーは返さない＝スイング解析） */
+  kind?: 'swing' | 'rally';
+  /** ラリーの共有では null */
+  stroke: Stroke | null;
   hand?: Hand;
-  view?: View;
+  view?: View | null;
+  /** ラリーの共有の一覧用の値（S14・S28） */
+  rally?: { selfShots: number; deep: { count: number; of: number }; speed: { measured: number; total: number } } | null;
   recordedAt?: string;
   createdAt: string;
   updatedAt?: string;
@@ -97,18 +117,19 @@ export type ShareComment = {
   createdAt: string;
 };
 
-/** 本体：一覧の項目＋中身＋コメント・書き込み */
-export type ShareDetail = ShareListItem & {
+type ShareDetailBase = ShareListItem & {
   note?: string | null;
   sharedBy?: ApiPerson | null;
   createdBy?: ApiPerson | null;
   hand: Hand;
-  view: View;
-  result: AnalysisResult;
-  track: PoseTrack;
   stills: { id?: string; t: number; jpegBase64: string }[];
   comments: ShareComment[];
 };
+/** 本体：一覧の項目＋中身＋コメント・書き込み */
+export type SwingShareDetail = ShareDetailBase & { kind?: 'swing'; stroke: Stroke; view: View; result: AnalysisResult; track: PoseTrack };
+/** ラリーの共有：result に RallySharePayload（骨格は無い） */
+export type RallyShareDetail = ShareDetailBase & { kind: 'rally'; result: RallySharePayload; track?: null };
+export type ShareDetail = SwingShareDetail | RallyShareDetail;
 
 export type PostCommentRequest = { body: string; t?: number; drawing?: Drawing };
 export type PostCommentResponse = { id: string; createdAt: string };

@@ -2,12 +2,14 @@
 import { router } from 'expo-router';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { common, fmt, s02, strokeLabel, viewLabel } from '@/copy/ja';
+import { common, fmt, rally, s02, strokeLabel, viewLabel } from '@/copy/ja';
+import { homeRowText } from '@/lib/rallyView';
+import { deleteRally, type RallyMeta } from '@/storage/rally';
 import { daysLeft, formatDateTime } from '@/lib/format';
 import { showAllClear } from '@/lib/present';
 import { deleteAnalysis } from '@/storage/analyses';
 import { COACH_RETENTION_DAYS, type AnalysisMeta } from '@/storage/types';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, rallyHud, spacing, typography } from '@/theme';
 
 import { Chip, Meta, styles as ui, VerdictBadge } from './ui';
 
@@ -54,6 +56,50 @@ export function AnalysisRow({ meta, showDaysLeft, onDeleted }: { meta: AnalysisM
         {meta.shares.some((s) => !s.revoked) ? <Chip label={s02.badgeShared} style={st.tag} /> : null}
         {meta.hasReply ? <Chip label={s02.badgeReplied} style={[st.tag, { borderColor: colors.coach }]} /> : null}
       </View>
+      {showDaysLeft ? <Meta>{fmt(common.daysLeft, { days: daysLeft(meta.createdAt, COACH_RETENTION_DAYS) })}</Meta> : null}
+    </Pressable>
+  );
+}
+
+/** ラリー分析の行：「ラリー」の札と打球数・深い球の割合（要確認・注意のバッジは無い。rally-spec §2.1） */
+export function RallyRow({ meta, showDaysLeft, onDeleted }: { meta: RallyMeta; showDaysLeft?: boolean; onDeleted: () => void }) {
+  const who = meta.subject.kind === 'child' || meta.subject.kind === 'member' ? fmt(common.childSuffix, { name: meta.subject.name }) : null;
+  const confirmDelete = () => {
+    const run = async () => {
+      await deleteRally(meta.id);
+      onDeleted();
+    };
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm?.(`${s02.deleteConfirmTitle}\n${s02.deleteConfirmBody}`)) void run();
+      return;
+    }
+    Alert.alert(s02.deleteConfirmTitle, s02.deleteConfirmBody, [
+      { text: common.cancel, style: 'cancel' },
+      { text: common.delete, style: 'destructive', onPress: () => void run() },
+    ]);
+  };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={s02.deleteConfirmTitle}
+      onPress={() => router.push({ pathname: '/rally/[id]', params: { id: meta.id } })}
+      onLongPress={confirmDelete}
+      style={({ pressed }) => [st.row, pressed && { backgroundColor: colors.surfaceSunken }]}
+    >
+      <View style={ui.rowBetween}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 }}>
+          <View style={{ backgroundColor: rallyHud.band, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 2 }}>
+            <Text style={[typography.tag, { color: '#FFFFFF' }]}>{rally.home.tag}</Text>
+          </View>
+          <Text style={[typography.subheading, { color: colors.ink, flex: 1 }]}>
+            {rally.name}
+            {who ? `　${who}` : ''}
+          </Text>
+        </View>
+        <Meta>{formatDateTime(meta.createdAt)}</Meta>
+      </View>
+      <Text style={[typography.bodySmall, { color: colors.ink }]}>{homeRowText(meta.summary)}</Text>
+      <View style={ui.wrap}>{meta.shares.some((s) => !s.revoked) ? <Chip label={s02.badgeShared} style={st.tag} /> : null}</View>
       {showDaysLeft ? <Meta>{fmt(common.daysLeft, { days: daysLeft(meta.createdAt, COACH_RETENTION_DAYS) })}</Meta> : null}
     </Pressable>
   );

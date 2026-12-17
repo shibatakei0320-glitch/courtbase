@@ -34,6 +34,8 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
     memberName: fullName(s.member),
     guardianName: guardianNameOf(s.member),
     from: s.createdByStaffId ? "staff" : "member",
+    kind: s.kind,
+    rally: s.kind === "rally" ? s.rallyStats : null,
     sharedBy: s.sharedByMember ? { id: s.sharedByMember.id, name: fullName(s.sharedByMember) } : null,
     createdBy: s.createdByStaff,
     coach: s.coach,

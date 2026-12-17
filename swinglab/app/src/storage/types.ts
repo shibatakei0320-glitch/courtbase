@@ -1,7 +1,7 @@
 /**
  * 端末内に保存する解析（結果 JSON と骨格）。動画は端末内のアプリ領域にコピーしたものだけを指す（外には送らない）。
  */
-import type { AnalysisResult, Conditions, PoseTrack } from '../analysis/types';
+import type { AnalysisResult, Conditions, Hand, PoseTrack, Stroke } from '../analysis/types';
 
 /** 誰のスイングか */
 export type Subject =
@@ -11,6 +11,9 @@ export type Subject =
   | { kind: 'member'; memberId: string; name: string; junior?: boolean }
   /** コーチの端末：会員を選ばない（その場で見るだけ） */
   | { kind: 'none' };
+
+/** ラリー分析の1球から作ったスイング解析のつながり（rally-spec §5） */
+export type FromRally = { rallyId: string; shotSeq: number; playerShotNo: number; recordedAt: string; stroke: Stroke | null; hand: Hand };
 
 export type LocalShare = { id: string; at: string; toName?: string; revoked?: boolean };
 
@@ -42,9 +45,11 @@ export type AnalysisRecord = AnalysisMeta & {
   result: AnalysisResult;
   /** 端末に保存した骨格（座標を丸めたもの） */
   track: PoseTrack;
+  /** ラリー分析の1球から作ったとき */
+  fromRally?: FromRally;
 };
 
 /** 送信待ちの共有（通信できなかったとき） */
-export type OutboxItem = { id: string; recordId: string; createdAt: string; body: unknown };
+export type OutboxItem = { id: string; recordId: string; createdAt: string; body: unknown; kind?: 'swing' | 'rally' };
 
 export const COACH_RETENTION_DAYS = 30;

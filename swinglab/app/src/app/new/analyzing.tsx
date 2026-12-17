@@ -18,6 +18,7 @@ import { PoseEstimator, type PoseEstimatorHandle, type PoseEstimatorStatus } fro
 import { useApp } from '@/state/app';
 import { newId, saveAnalysis } from '@/storage/analyses';
 import { deleteFileUri, importClip } from '@/storage/kv';
+import { updateRally } from '@/storage/rally';
 import { colors, radius, spacing, typography } from '@/theme';
 
 type Step = 'prepare' | 'pose' | 'metrics' | 'rules';
@@ -83,7 +84,12 @@ export default function Analyzing() {
         autoImpactFrame: result.phases.impactFrame,
         result,
         track: roundTrack(track),
+        ...(draft.fromRally ? { fromRally: draft.fromRally } : {}),
       });
+      if (draft.fromRally) {
+        const fr = draft.fromRally;
+        await updateRally(fr.rallyId, (r) => ({ ...r, linkedSwingAnalyses: [...r.linkedSwingAnalyses.filter((l) => l.shotSeq !== fr.shotSeq), { shotSeq: fr.shotSeq, analysisId: id }] })).catch(() => null);
+      }
       bumpData();
       setDraft(null);
       guard.current = false;

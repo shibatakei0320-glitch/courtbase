@@ -7,7 +7,7 @@ import { defaultRules } from '@/analysis/defaultRules';
 import type { Hand, Stroke, View as ViewDir } from '@/analysis/types';
 import type { MembersResponse } from '@/api/types';
 import { Button, Card, Chip, H2, Meta, Notice, Screen, Segmented, styles as ui } from '@/components/ui';
-import { common, fmt, handLabel, s05, strokeLabel, viewDescription, viewLabel } from '@/copy/ja';
+import { common, fmt, handLabel, rally, s05, strokeLabel, viewDescription, viewLabel } from '@/copy/ja';
 import { viewCoverage } from '@/lib/present';
 import { useApp } from '@/state/app';
 import type { Subject } from '@/storage/types';
@@ -20,9 +20,11 @@ const VIEWS: ViewDir[] = ['side', 'back', 'front'];
 export default function Conditions() {
   const { draft, setDraft, settings, updateSettings, role, me, api } = useApp();
   const last = draft?.conditions ?? settings.lastConditions;
-  const [stroke, setStroke] = useState<Stroke | null>(last?.stroke ?? null);
-  const [hand, setHand] = useState<Hand | null>(last?.hand ?? null);
-  const [view, setView] = useState<ViewDir | null>(last?.view ?? null);
+  const fromRally = draft?.fromRally;
+  // ラリー分析の1球から来たとき：ストローク＝判定（空欄なら選んでもらう）、利き手＝ラリーの値、撮影方向＝真後ろ（rally-spec §5）
+  const [stroke, setStroke] = useState<Stroke | null>(fromRally ? fromRally.stroke : (last?.stroke ?? null));
+  const [hand, setHand] = useState<Hand | null>(fromRally ? fromRally.hand : (last?.hand ?? null));
+  const [view, setView] = useState<ViewDir | null>(fromRally ? 'back' : (last?.view ?? null));
   const [subject, setSubject] = useState<Subject>(draft?.subject ?? (role === 'staff' ? { kind: 'none' } : { kind: 'self' }));
   const [members, setMembers] = useState<MembersResponse['members'] | null>(null);
   const [q, setQ] = useState('');
@@ -75,6 +77,7 @@ export default function Conditions() {
           </View>
         }
       >
+        {fromRally ? <Notice tone="warn">{rally.toSwing.s05Note}</Notice> : null}
         {role !== 'guest' ? (
           <Card>
             <H2>{s05.whoHeading}</H2>

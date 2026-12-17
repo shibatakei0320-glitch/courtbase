@@ -39,7 +39,7 @@ export function useShare(id: string | undefined): ShareState {
       setError(null);
       await writeJson(key(id), d);
       // 一覧の札も中身から数え直した件数で出す（qa D12）
-      await rememberShareBadges(id, shareBadgeCounts(d.counts, d.result)).catch(() => undefined);
+      if (d.kind !== 'rally') await rememberShareBadges(id, shareBadgeCounts(d.counts, d.result)).catch(() => undefined);
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'not_found' || e.status === 404)) {
         setGone(true);

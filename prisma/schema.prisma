@@ -810,12 +810,16 @@ model SwingShare {
   coachId          String? // 共有先コーチ（会員が選んだコーチ、またはコーチが送ったときはそのコーチ）
   toFacility       Boolean   @default(false) // 会員がコーチを選ばずに共有：在籍中のスタッフ全員が見られる
   coach            Staff?    @relation("SwingShareCoach", fields: [coachId], references: [id], onDelete: SetNull)
-  stroke           String // serve | forehand | backhand_one | backhand_two
+  /// swing：スイング解析（1スイング）、rally：ラリー分析（swinglab/docs/rally-spec.md §6.3）
+  kind             String    @default("swing")
+  stroke           String? // serve | forehand | backhand_one | backhand_two（rally は null）
   hand             String // right | left
-  view             String // side | back | front
+  view             String? // side | back | front（rally は null）
   recordedAt       DateTime
-  result           Json // 解析結果（AnalysisResult）
-  track            Json // 間引いた PoseTrack
+  result           Json // 解析結果（swing：AnalysisResult、rally：まとめ・球ごとの記録・コートの形。動画・骨格・ボールの全軌道は無い）
+  track            Json? // 間引いた PoseTrack（rally は持たない）
+  /// rally の一覧用の値（S14・S28）：{ selfShots, deep: { count, of }, speed: { measured, total } }
+  rallyStats       Json?
   note             String?
   alertCount       Int       @default(0)
   cautionCount     Int       @default(0)

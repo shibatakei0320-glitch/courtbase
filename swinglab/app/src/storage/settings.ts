@@ -17,6 +17,10 @@ export type Settings = {
   terms?: { version: string; at: string };
   guideSeen: boolean;
   guideDontShow: boolean;
+  /** ラリーの撮影ガイド（S20）を一度見た・「次から表示しない」 */
+  rallyGuideSeen?: boolean;
+  /** ラリーの利き手の前回の値 */
+  lastRallyHand?: 'right' | 'left';
   shareFeature: boolean;
   receiveFromCoach: boolean;
   includeStills: boolean;

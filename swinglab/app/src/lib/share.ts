@@ -3,7 +3,7 @@
  * 動画・音声・端末内のファイルの場所は入れない。
  */
 import type { AnalysisResult } from '../analysis/types';
-import type { CreateShareRequest, StillUpload } from '../api/types';
+import type { CreateSwingShareRequest, StillUpload } from '../api/types';
 import type { AnalysisRecord } from '../storage/types';
 import { metaCounts } from './present';
 import { thinTrack } from './track';
@@ -82,7 +82,7 @@ export type ShareInput = {
 export class ShareValidationError extends Error {}
 
 /** 共有の本文。入力の決まりを満たさないときは ShareValidationError */
-export function buildShareRequest(record: AnalysisRecord, input: ShareInput): CreateShareRequest {
+export function buildShareRequest(record: AnalysisRecord, input: ShareInput): CreateSwingShareRequest {
   if (!input.memberId) throw new ShareValidationError('memberId');
   if (input.stills.length > MAX_STILLS) throw new ShareValidationError('too_many_stills');
   for (const s of input.stills) {

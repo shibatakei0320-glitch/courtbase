@@ -8,9 +8,9 @@ import { Icon } from '@/components/icons';
 import { ConditionChips, CountCard, PriorityList } from '@/components/result';
 import { SkeletonLayer } from '@/components/skeleton';
 import { Body, Button, Card, Loading, Meta, NavRow, Notice, Screen, styles as ui } from '@/components/ui';
-import { bodyRegionLabel, common, confidenceDescription, disclaimers, fmt, lowConfidence, s07 } from '@/copy/ja';
+import { bodyRegionLabel, common, confidenceDescription, disclaimers, fmt, lowConfidence, rally, s07 } from '@/copy/ja';
 import { missing } from '@/copy/missing';
-import { formatClock } from '@/lib/format';
+import { formatClock, formatMonthDay } from '@/lib/format';
 import { categoryCounts, confidenceTier, hasPendingVerification, manyUnknown, priorityItems, showAllClear, sumCounts } from '@/lib/present';
 import { useApp } from '@/state/app';
 import { WriteBlockedNote } from '@/components/writeBlock';
@@ -67,6 +67,13 @@ export default function Summary() {
         }
       >
         <ConditionChips conditions={conditions} date={record.recordedAt} tier={tier} />
+        {record.fromRally ? (
+          <NavRow
+            title={fmt(rally.toSwing.fromRally, { date: formatMonthDay(record.fromRally.recordedAt), n: record.fromRally.playerShotNo })}
+            sub={rally.toSwing.backToRally}
+            onPress={() => router.push({ pathname: '/rally/[id]', params: { id: record.fromRally!.rallyId, seq: String(record.fromRally!.shotSeq) } })}
+          />
+        ) : null}
         <Notice>{disclaimers.summary}</Notice>
         {tier === 'low' ? (
           <Notice tone="warn">

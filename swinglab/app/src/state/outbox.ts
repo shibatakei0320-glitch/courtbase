@@ -2,6 +2,7 @@
 import { ApiError, type ApiClient } from '@/api/client';
 import type { CreateShareRequest } from '@/api/types';
 import { addShareToRecord, listOutbox, removeOutbox } from '@/storage/analyses';
+import { addShareToRally } from '@/storage/rally';
 
 let running = false;
 
@@ -13,7 +14,8 @@ export async function flushOutbox(app: { api: ApiClient; token: string | null; b
     for (const item of await listOutbox()) {
       try {
         const res = await app.api.createShare(item.body as CreateShareRequest);
-        await addShareToRecord(item.recordId, { id: res.id, at: new Date().toISOString() });
+        if (item.kind === 'rally') await addShareToRally(item.recordId, { id: res.id, at: new Date().toISOString() });
+        else await addShareToRecord(item.recordId, { id: res.id, at: new Date().toISOString() });
         await removeOutbox(item.id);
         sent++;
       } catch (e) {

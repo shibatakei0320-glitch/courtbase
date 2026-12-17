@@ -297,12 +297,13 @@ export function DrawPad({
   );
 }
 
-/** 3色のペン（色だけで区別しないよう、番号も添える） */
-export function PenPicker({ value, onChange, label }: { value: PenColor; onChange: (c: PenColor) => void; label: string }) {
+/** 3色のペン（色だけで区別しないよう、番号も添える）。allowed でペンを絞る（ラリー画面はマゼンタとライムだけ：design-system 8.3） */
+export function PenPicker({ value, onChange, label, allowed }: { value: PenColor; onChange: (c: PenColor) => void; label: string; allowed?: readonly PenColor[] }) {
+  const pens = allowed ? coachPens.filter((p) => allowed.includes(p.id)) : coachPens;
   return (
     <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
       <Text style={[typography.caption, { color: colors.videoInkMuted }]}>{label}</Text>
-      {coachPens.map((p, i) => (
+      {pens.map((p, i) => (
         <Pressable
           key={p.id}
           accessibilityRole="radio"

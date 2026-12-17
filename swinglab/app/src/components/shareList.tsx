@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Stroke } from '@/analysis/types';
 import type { ShareBox, ShareListItem } from '@/api/types';
-import { common, confidenceLabel, fmt, s14, s15, strokeLabel, strokeShortLabel } from '@/copy/ja';
+import { common, confidenceLabel, fmt, rally, s14, s15, strokeLabel, strokeShortLabel } from '@/copy/ja';
 import { missing } from '@/copy/missing';
 import { formatRelative } from '@/lib/format';
 import { shareBadgeCounts, shareBadges, type BadgeCounts } from '@/lib/present';
@@ -13,7 +13,7 @@ import { filterInbox, memberOptions, splitHandled, tabCounts, type InboxTab } fr
 import { useApp } from '@/state/app';
 import { readJson, writeJson } from '@/storage/kv';
 import { readShareBadges, type BadgeMap } from '@/storage/shareBadges';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius, rallyHud, spacing, typography } from '@/theme';
 
 import { Button, Card, Chip, Loading, Meta, Notice, Screen, Segmented, styles as ui, VerdictBadge } from './ui';
 
@@ -63,7 +63,7 @@ export function ShareList({ box, coach }: { box: ShareBox; coach: boolean }) {
   const shown = filterInbox(list, tab, { memberId, stroke });
   const { open, handled } = tab === 'all' ? splitHandled(shown) : { open: shown, handled: [] };
   const members = memberOptions(list);
-  const strokes = [...new Set(list.map((s) => s.stroke))];
+  const strokes = [...new Set(list.map((s) => s.stroke).filter((x): x is Stroke => !!x))];
 
   return (
     <Screen>
@@ -115,14 +115,16 @@ function ShareRow({ item, coach, fixed }: { item: ShareListItem; coach: boolean;
     ? fmt(common.guardianOf, { child: item.memberName, guardian: item.guardianName })
     : item.memberName;
   const low = item.confidence === 'low';
+  // ラリーの共有：要確認・注意の件数は出さない（判定がないため。rally-spec S28）
+  const rallyItem = item.kind === 'rally';
   return (
     <Pressable
       accessibilityRole="button"
       onPress={() => router.push({ pathname: '/thread/[id]', params: { id: item.id } })}
       style={({ pressed }) => [st.row, item.unread && st.unread, pressed && { opacity: 0.85 }]}
     >
-      <View style={st.thumb}>
-        <Text style={[typography.tag, { color: '#FFFFFF' }]}>{strokeShortLabel[item.stroke]}</Text>
+      <View style={[st.thumb, rallyItem && { backgroundColor: rallyHud.band }]}>
+        <Text style={[typography.tag, { color: '#FFFFFF' }]}>{rallyItem ? rally.s28.inboxTag : item.stroke ? strokeShortLabel[item.stroke] : ''}</Text>
       </View>
       <View style={{ flex: 1, gap: 4 }}>
         <View style={ui.rowBetween}>
@@ -147,8 +149,15 @@ function ShareRow({ item, coach, fixed }: { item: ShareListItem; coach: boolean;
           <Meta>{formatRelative(item.updatedAt ?? item.createdAt)}</Meta>
         </View>
         <Meta>
-          {strokeLabel[item.stroke]}
+          {rallyItem
+            ? item.rally
+              ? fmt(rally.s28.inboxRow, { shots: item.rally.selfShots, deep: item.rally.deep.count, of: item.rally.deep.of, measured: item.rally.speed.measured, total: item.rally.speed.total })
+              : rally.name
+            : item.stroke
+              ? strokeLabel[item.stroke]
+              : ''}
         </Meta>
+        {rallyItem ? null : (
         <View style={ui.wrap}>
           {/* サーバーの reference を優先。返さない版では一度開いた共有の数え直し（qa D12） */}
           {shareBadges(shareBadgeCounts(item.counts, null, fixed), low).map((b) => (
@@ -158,6 +167,7 @@ function ShareRow({ item, coach, fixed }: { item: ShareListItem; coach: boolean;
             <Text style={[typography.label, { color: colors.ink2, alignSelf: 'center' }]}>{confidenceLabel[item.confidence]}</Text>
           ) : null}
         </View>
+        )}
         {item.lastComment ? (
           <Text numberOfLines={1} style={[typography.bodySmall, { color: colors.ink2 }]}>
             {item.lastComment.by === 'staff'

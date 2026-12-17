@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { ApiError, forbidden, handle, json, MAX_BODY_BYTES, readJson, requireAppUser } from "@/lib/swinglab/http";
-import { createShareSchema, listQuerySchema, summarizeResult } from "@/lib/swinglab/schema";
+import { createShareSchema, listQuerySchema, rallyStatsOf, summarizeResult } from "@/lib/swinglab/schema";
 import { assertSwingCoach, auditApp, flags, fullName, guardianNameOf, swingCoachWhere, swingFamilyMember, visibleWhere } from "@/lib/swinglab/shares";
 import { assertCanWrite, consentOf, consentRequired } from "@/lib/swinglab/consent";
 import { coachRecipients, notifyMemberLine, pushToStaff } from "@/lib/swinglab/notify";
@@ -20,11 +20,13 @@ export const POST = handle(async (req: Request) => {
   const u = await requireAppUser(req);
   assertCanWrite(u);
   const input = await readJson(req, createShareSchema, MAX_BODY_BYTES);
-  const summary = summarizeResult(input.result);
+  const isRally = input.kind === "rally";
+  // ラリー：判定がないので件数は 0。一覧用の値は球ごとの記録から数え直す（rally-spec §6.3）
+  const summary = input.kind === "rally" ? { alertCount: 0, cautionCount: 0, referenceCount: 0, confidence: null } : summarizeResult(input.result);
   const now = new Date();
 
   let owner: { id: string; lastName: string; firstName: string };
-  let data: Omit<Prisma.SwingShareUncheckedCreateInput, "memberId" | "stroke" | "hand" | "view" | "recordedAt" | "result" | "track">;
+  let data: Omit<Prisma.SwingShareUncheckedCreateInput, "memberId" | "kind" | "stroke" | "hand" | "view" | "recordedAt" | "result" | "track" | "rallyStats">;
   if (u.kind === "member") {
     const m = await swingFamilyMember(u.member, input.memberId); // 自分か18歳未満の子だけ（CEO決定 S8）
     if (!m || m.id !== input.memberId) throw forbidden("ご本人か18歳未満のお子さまの分だけ共有できます");
@@ -57,12 +59,23 @@ export const POST = handle(async (req: Request) => {
     data: {
       ...data,
       memberId: owner.id,
-      stroke: input.stroke,
+      ...(input.kind === "rally"
+        ? {
+            kind: "rally",
+            stroke: null,
+            view: null,
+            result: input.rally as unknown as Prisma.InputJsonValue,
+            rallyStats: rallyStatsOf(input.rally) as Prisma.InputJsonValue,
+          }
+        : {
+            kind: "swing",
+            stroke: input.stroke,
+            view: input.view,
+            result: input.result as Prisma.InputJsonValue,
+            track: input.track as unknown as Prisma.InputJsonValue,
+          }),
       hand: input.hand,
-      view: input.view,
       recordedAt: new Date(input.recordedAt),
-      result: input.result as Prisma.InputJsonValue,
-      track: input.track as unknown as Prisma.InputJsonValue,
       note: input.note || null,
       ...summary,
       ...(u.kind === "member" ? { memberReadAt: now } : {}),
@@ -70,9 +83,9 @@ export const POST = handle(async (req: Request) => {
     },
     select: { id: true, coachId: true, toFacility: true, memberId: true },
   });
-  await auditApp(u, "swinglab.share.create", share.id, `stills:${input.stills.length}`);
+  await auditApp(u, "swinglab.share.create", share.id, `${isRally ? "rally " : ""}stills:${input.stills.length}`);
 
-  if (u.kind === "member") await pushToStaff(await coachRecipients(share), "shared", fullName(owner), { shareId: share.id, type: "shared" });
+  if (u.kind === "member") await pushToStaff(await coachRecipients(share), isRally ? "sharedRally" : "shared", fullName(owner), { shareId: share.id, type: "shared" });
   else await notifyMemberLine(share.id, "sent");
 
   return json({ id: share.id }, 201);
@@ -112,6 +125,8 @@ export const GET = handle(async (req: NextRequest) => {
     select: {
       id: true,
       memberId: true,
+      kind: true,
+      rallyStats: true,
       stroke: true,
       hand: true,
       view: true,
@@ -152,6 +167,8 @@ export const GET = handle(async (req: NextRequest) => {
         coach: s.coach,
         toFacility: s.toFacility,
         from: s.createdByStaffId ? "staff" : "member",
+        kind: s.kind,
+        rally: s.kind === "rally" ? s.rallyStats : null,
         stroke: s.stroke,
         hand: s.hand,
         view: s.view,

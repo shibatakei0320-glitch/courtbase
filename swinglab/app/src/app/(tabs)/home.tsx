@@ -3,29 +3,33 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
-import { AnalysisRow } from '@/components/analysisList';
+import { AnalysisRow, RallyRow } from '@/components/analysisList';
 import { Body, Button, Card, Chip, H2, Meta, Notice, Screen, styles as ui } from '@/components/ui';
-import { fmt, common, juniorSelf, s02 } from '@/copy/ja';
+import { fmt, common, juniorSelf, rally, s02 } from '@/copy/ja';
 import { listForProfile, subjectKey } from '@/lib/compare';
 import { validProfile } from '@/lib/permissions';
 import { flushOutbox } from '@/state/outbox';
 import { useApp } from '@/state/app';
 import { listAnalyses } from '@/storage/analyses';
+import { listRallies, type RallyMeta } from '@/storage/rally';
 import type { AnalysisMeta } from '@/storage/types';
 
 export default function Home() {
   const app = useApp();
   const { me, isGuardian, dataVersion } = app;
   const [list, setList] = useState<AnalysisMeta[]>([]);
+  const [rallies, setRallies] = useState<RallyMeta[]>([]);
+  const [kind, setKind] = useState<'all' | 'rally'>('all');
   const [profile, setProfile] = useState<string>('all');
   const [loaded, setLoaded] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      listAnalyses().then((l) => {
+      Promise.all([listAnalyses(), listRallies()]).then(([l, r]) => {
         if (!alive) return;
         setList(l);
+        setRallies(r);
         setLoaded(true);
       });
       void flushOutbox(app);
@@ -43,11 +47,17 @@ export default function Home() {
   ];
   // 18歳になった子は children から外れる（CEO 決定 S8）。選んでいた子が消えたら「すべて」に戻す
   const current = validProfile(profile, profiles.map((p) => p.key));
-  const shown = listForProfile(list, current);
+  // スイング解析とラリー分析を日付順に混ぜる。「ラリー」で絞り込める（rally-spec §2.1）
+  const shownRallies = rallies.filter((m) => current === 'all' || subjectKey(m.subject) === current);
+  const rows: ({ k: 'swing'; m: AnalysisMeta } | { k: 'rally'; m: RallyMeta })[] = [
+    ...(kind === 'rally' ? [] : listForProfile(list, current).map((m) => ({ k: 'swing' as const, m }))),
+    ...shownRallies.map((m) => ({ k: 'rally' as const, m })),
+  ].sort((a, b) => b.m.createdAt.localeCompare(a.m.createdAt));
+  const shown = rows;
 
   return (
     <Screen
-      footer={<Button title={s02.newAnalysis} onPress={() => router.push(app.settings.guideSeen ? '/new/import' : '/guide')} />}
+      footer={<Button title={s02.newAnalysis} onPress={() => router.push('/new/choose')} />}
     >
       {app.readOnly ? <Notice>{juniorSelf.viewOnly}</Notice> : null}
       {isGuardian ? (
@@ -66,13 +76,19 @@ export default function Home() {
           <Body>{s02.empty.body}</Body>
           <View style={ui.wrap}>
             <Button kind="secondary" title={s02.empty.guide} onPress={() => router.push('/guide')} />
-            <Button title={s02.empty.pick} onPress={() => router.push('/new/import')} />
+            <Button title={s02.empty.pick} onPress={() => router.push('/new/choose')} />
           </View>
         </Card>
       ) : null}
-      {shown.map((m) => (
-        <AnalysisRow key={m.id} meta={m} onDeleted={() => app.bumpData()} />
-      ))}
+      {rallies.length ? (
+        <View style={ui.wrap}>
+          <Chip label={s02.filterAll} selected={kind === 'all'} onPress={() => setKind('all')} />
+          <Chip label={rally.home.filter} selected={kind === 'rally'} onPress={() => setKind('rally')} />
+        </View>
+      ) : null}
+      {shown.map((r) =>
+        r.k === 'rally' ? <RallyRow key={`r-${r.m.id}`} meta={r.m} onDeleted={() => app.bumpData()} /> : <AnalysisRow key={r.m.id} meta={r.m} onDeleted={() => app.bumpData()} />,
+      )}
     </Screen>
   );
 }
