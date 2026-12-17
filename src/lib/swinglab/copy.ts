@@ -13,7 +13,7 @@ export const line = {
   rallyCoachSent: "【48Kテニススクール】\nコーチから、ラリーの記録が届きました。\nSwingLab アプリで確認してください。\n{url}",
   rallyCoachRepliedChild: "【48Kテニススクール】\nコーチから、お子さまのラリーの相談に返信がありました。\nSwingLab アプリで確認してください。\n{url}",
   rallyCoachSentChild: "【48Kテニススクール】\nコーチから、お子さまのラリーの記録が届きました。\nSwingLab アプリで確認してください。\n{url}",
-  morningDigest: "【48Kテニススクール】\nコーチから、スイングについて{count}件のお知らせがあります。\nSwingLab アプリで確認してください。\n{url}",
+  morningDigest: "【48Kテニススクール】\nコーチから、SwingLab のお知らせが{count}件あります。\nSwingLab アプリで確認してください。\n{url}",
 } as const;
 
 /** コーチへのプッシュ通知（判定・数値は載せない） */
