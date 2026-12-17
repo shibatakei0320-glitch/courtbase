@@ -121,6 +121,8 @@ export type BallDetectOptions = {
   analysisSize?: { width: number; height: number };
   /** 背景の縁の強さ（入力と同じ大きさ、輝度の勾配）。あれば差分の閾値に edgeTolerancePx × これを足す */
   edgeMap?: Float32Array;
+  /** edgeMap に掛ける係数（既定 config.ball.edgeTolerancePx） */
+  edgeTolerance?: number;
 };
 
 /**
@@ -157,7 +159,7 @@ export function detectBallCandidates(prev: RgbaImage, cur: RgbaImage, next: Rgba
   // 背景の縁（白線など）は、コマの間の 0.1px 程度のずれでも差分が出る。背景の勾配に比例して閾値を上げる
   // （勾配は球のない基準のコマから作る。前後のコマには遅い球が写っていて、球の縁で閾値が上がってしまうため）
   const edge = opts.edgeMap && opts.edgeMap.length === n ? opts.edgeMap : null;
-  const eps = edge ? cfg.edgeTolerancePx : 0;
+  const eps = edge ? (opts.edgeTolerance ?? cfg.edgeTolerancePx) : 0;
   // 2) 前後差分の小さい方（チャンネルごと）→ 輝度の信号。max-pool も同時に
   gsig.fill(0);
   for (let y = 0; y < H; y++) {
@@ -340,4 +342,81 @@ export function makeEdgeMap(img: RgbaImage): Float32Array {
       out[y * W + x] = m;
     }
   return out;
+}
+
+let rangeWork: { n: number; l: Float32Array; mx: Float32Array; mn: Float32Array } | null = null;
+
+/**
+ * カメラが動くとき用の「背景の縁の強さ」：3×3 の明るさの幅（最大−最小）。
+ * 位置合わせ（双線形の補間）で細い線の山が低くなるので、勾配ではなく幅で許す（線の中心は勾配が 0 でも幅は大きい）。
+ * 数コマ前のコマから作って今のコマへ写して使う（前後のコマから作ると、ゆっくり動く奥の球が自分の閾値を上げてしまう）。
+ * ノイズによる幅（画面全体の中央値）は引いておく。
+ */
+export function rangeMap(img: RgbaImage, out?: Float32Array): Float32Array {
+  const { width: W, height: H } = img;
+  const n = W * H;
+  if (!rangeWork || rangeWork.n !== n) rangeWork = { n, l: new Float32Array(n), mx: new Float32Array(n), mn: new Float32Array(n) };
+  const { l, mx, mn } = rangeWork;
+  const o = out && out.length === n ? out : new Float32Array(n);
+  const d = img.data;
+  for (let i = 0, p = 0; i < n; i++, p += 4) l[i] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) {
+      const i = row + x;
+      let hi = l[i];
+      let lo = hi;
+      if (x > 0) {
+        const v = l[i - 1];
+        if (v > hi) hi = v;
+        if (v < lo) lo = v;
+      }
+      if (x < W - 1) {
+        const v = l[i + 1];
+        if (v > hi) hi = v;
+        if (v < lo) lo = v;
+      }
+      mx[i] = hi;
+      mn[i] = lo;
+    }
+  }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      let hi = mx[i];
+      let lo = mn[i];
+      if (y > 0) {
+        if (mx[i - W] > hi) hi = mx[i - W];
+        if (mn[i - W] < lo) lo = mn[i - W];
+      }
+      if (y < H - 1) {
+        if (mx[i + W] > hi) hi = mx[i + W];
+        if (mn[i + W] < lo) lo = mn[i + W];
+      }
+      o[i] = hi - lo;
+    }
+  // ノイズの分を引く：ほとんどの画素は平らな背景なので、幅の中央値をノイズの幅とみなす
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i += 3) hist[Math.min(255, o[i] | 0)]++;
+  let half = Math.ceil(n / 3) / 2;
+  let med = 0;
+  for (; med < 255 && half > hist[med]; med++) half -= hist[med];
+  for (let i = 0; i < n; i++) o[i] = o[i] > med ? o[i] - med : 0;
+  return o;
+}
+
+/** 値の地図を射影変換で写す（最近傍）。out(p) = src(M p)。外は 0 */
+export function warpMap(src: Float32Array, W: number, H: number, M: number[], out?: Float32Array): Float32Array {
+  const o = out && out.length === src.length ? out : new Float32Array(src.length);
+  for (let y = 0; y < H; y++) {
+    let u = M[1] * y + M[2];
+    let v = M[4] * y + M[5];
+    let w = M[7] * y + M[8];
+    for (let x = 0; x < W; x++, u += M[0], v += M[3], w += M[6]) {
+      const sx = Math.round(u / w);
+      const sy = Math.round(v / w);
+      o[y * W + x] = sx >= 0 && sy >= 0 && sx < W && sy < H ? src[sy * W + sx] : 0;
+    }
+  }
+  return o;
 }

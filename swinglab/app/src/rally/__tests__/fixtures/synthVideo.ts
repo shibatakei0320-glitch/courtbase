@@ -6,7 +6,22 @@ import { makeRallyConfig, type RallyConfig } from '../../config';
 import type { Camera } from '../../geometry';
 import type { PersonPose, RallyFrames, RgbaImage } from '../../types';
 import { RallyFrameProcessor } from '../../web/frameProcessor';
-import { defaultCamera, drawBall, poseToLandmarks, renderCourt, renderCourtFine, rescaleCamera, rng, shiftedFrame, toRgba, type Rally, type V3 } from './synthRally';
+import {
+  defaultCamera,
+  drawBall,
+  frameFromPanorama,
+  poseToLandmarks,
+  renderCourt,
+  renderCourtFine,
+  renderPanorama,
+  rescaleCamera,
+  rng,
+  rotateCamera,
+  shiftedFrame,
+  toRgba,
+  type Rally,
+  type V3,
+} from './synthRally';
 
 export type VideoScenario = {
   videoWidth: number;
@@ -27,7 +42,35 @@ export type VideoScenario = {
   seed?: number;
   config?: RallyConfig;
   camera?: Camera;
+  /** カメラの動き（手持ち）。パン・ズームはゆっくりした往復、ゆれは数 Hz の回転 */
+  motion?: CameraMotion;
+  /** 編集した動画のカット：atSec 以降は別の位置・画角の（止まった）カメラ。motion・shakePx とは併用しない */
+  cut?: { atSec: number; camera: Camera };
 };
+
+export type CameraMotion = {
+  /** 左右のパン：画面の幅に対する片側の量（0.15 で ±15%） */
+  panFrac?: number;
+  /** ズーム：焦点距離の片側の量（0.1 で ±10%） */
+  zoomFrac?: number;
+  /** 手持ちのゆれ（度、片側の目安。yaw・pitch・roll に数 Hz の揺れと毎コマの細かい揺れ） */
+  shakeDeg?: number;
+  /** パンの往復の周期（秒） */
+  periodSec?: number;
+};
+
+/** 時刻 t のカメラ（基準のカメラを回し、焦点距離を変える） */
+export function movingCamera(base: Camera, m: CameraMotion, t: number, width: number, jitter: () => number): Camera {
+  const P = m.periodSec ?? 6;
+  const pan = (m.panFrac ?? 0) * Math.sin((2 * Math.PI * t) / P);
+  const zoom = 1 + (m.zoomFrac ?? 0) * Math.sin((2 * Math.PI * t) / (P * 0.7) + 0.5) * (t < 0.5 ? t / 0.5 : 1);
+  const sh = ((m.shakeDeg ?? 0) * Math.PI) / 180;
+  const w = (a: number, b: number, c: number) => Math.sin(2 * Math.PI * a * t + b) * c;
+  const yaw = Math.atan((pan * width) / base.f) + sh * (w(1.3, 0.2, 0.6) + w(3.7, 1.1, 0.3)) + sh * 0.1 * (jitter() - 0.5);
+  const pitch = sh * (w(1.7, 2.0, 0.5) + w(4.3, 0.4, 0.3)) + sh * 0.1 * (jitter() - 0.5);
+  const roll = sh * (w(0.9, 0.7, 0.8) + w(2.9, 2.5, 0.3));
+  return rotateCamera(base, yaw, pitch, roll, zoom);
+}
 
 function crop(img: RgbaImage, sx: number, sy: number, sw: number, sh: number): RgbaImage {
   const data = new Uint8ClampedArray(sw * sh * 4);
@@ -66,7 +109,10 @@ export function downscale(img: RgbaImage, w: number): RgbaImage {
   return { width: w, height: h, data };
 }
 
-export function makeRallyFrames(rally: Rally, sc: VideoScenario): { frames: RallyFrames; camera: Camera; config: RallyConfig; msPerFrame: number } {
+export function makeRallyFrames(
+  rally: Rally,
+  sc: VideoScenario,
+): { frames: RallyFrames; camera: Camera; config: RallyConfig; msPerFrame: number; follow: RallyFrameProcessor['follow']; cameras: Camera[] } {
   const config = sc.config ?? makeRallyConfig();
   const W = sc.videoWidth;
   const H = sc.videoHeight;
@@ -74,12 +120,56 @@ export function makeRallyFrames(rally: Rally, sc: VideoScenario): { frames: Rall
   const night = !!sc.night;
   const rand = rng(sc.seed ?? 11);
   const shake = sc.shakePx ?? 0;
-  const bg = shake ? null : renderCourt(cam, W, H, night);
-  const fine = shake ? renderCourtFine(cam, W, H, night) : null;
+  const motion = sc.motion;
+  const bg = shake || motion ? null : renderCourt(cam, W, H, night);
+  const fine = shake && !motion ? renderCourtFine(cam, W, H, night) : null;
+  const cutBg = sc.cut ? renderCourt(sc.cut.camera, W, H, night) : null;
+  // 動くカメラ：画角の広い 2 倍の細かさのパノラマ（回転・ズームの範囲を覆う）
+  let pano: ReturnType<typeof renderPanorama> | null = null;
+  if (motion) {
+    const k = 2;
+    const zoomOut = 1 / (1 - (motion.zoomFrac ?? 0));
+    const shakePx = Math.tan((((motion.shakeDeg ?? 0) * 1.6) * Math.PI) / 180) * cam.f;
+    const PW = Math.ceil(k * (W * zoomOut + 2 * (motion.panFrac ?? 0) * W * zoomOut + 2 * shakePx * zoomOut + 2 * H * Math.sin((((motion.shakeDeg ?? 0) * 1.1) * Math.PI) / 180) + 40));
+    const PH = Math.ceil(k * (H * zoomOut + 2 * shakePx * zoomOut + W * Math.sin((((motion.shakeDeg ?? 0) * 1.1) * Math.PI) / 180) + 40));
+    pano = renderPanorama({ ...cam, f: cam.f * k, cx: (PW - 1) / 2, cy: (PH - 1) / 2 }, PW, PH, night);
+  }
+  const jitter = rng((sc.seed ?? 11) + 1000);
+  const camAt = (k: number) => (motion ? movingCamera(cam, motion, k / sc.fps, W, jitter) : cam);
   const proc = new RallyFrameProcessor({ config, videoWidth: W, videoHeight: H });
   const exposure = sc.exposure ?? (night ? 1 / 60 : 1 / 250);
   const nFrames = Math.floor(rally.duration * sc.fps);
-  const frameAt = (k: number, withBall: boolean): { img: RgbaImage; dx: number; dy: number } => {
+  const frameAt = (k: number, withBall: boolean): { img: RgbaImage; dx: number; dy: number; cam: Camera } => {
+    if (sc.cut && cutBg && k / sc.fps >= sc.cut.atSec) {
+      const c2 = sc.cut.camera;
+      const gain = sc.flicker ? 1 + (rand() - 0.5) * 2 * sc.flicker : 1;
+      const img = toRgba(cutBg, W, H, { noise: sc.noise ?? 3, gain, rand });
+      if (withBall) {
+        const t = k / sc.fps;
+        const pos: V3[] = [];
+        for (let s = 0; s < 5; s++) {
+          const p = rally.ballAt(t + (exposure * s) / 4);
+          if (p) pos.push(p);
+        }
+        if (pos.length) drawBall(img, c2, pos, night);
+      }
+      return { img, dx: 0, dy: 0, cam: c2 };
+    }
+    if (pano) {
+      const ck = camAt(k);
+      const gain = sc.flicker ? 1 + (rand() - 0.5) * 2 * sc.flicker : 1;
+      const img = frameFromPanorama(pano, ck, W, H, sc.noise ?? 3, gain, rand);
+      if (withBall) {
+        const t = k / sc.fps;
+        const pos: V3[] = [];
+        for (let s = 0; s < 5; s++) {
+          const p = rally.ballAt(t + (exposure * s) / 4);
+          if (p) pos.push(p);
+        }
+        if (pos.length) drawBall(img, ck, pos, night);
+      }
+      return { img, dx: 0, dy: 0, cam: ck };
+    }
     // 手ブレは 1/4 px 刻み（細かく描いた背景をずらす）
     const dx = shake ? Math.round((rand() - 0.5) * 2 * shake * 4) / 4 : 0;
     const dy = shake ? Math.round((rand() - 0.5) * 2 * shake * 4) / 4 : 0;
@@ -94,12 +184,12 @@ export function makeRallyFrames(rally: Rally, sc: VideoScenario): { frames: Rall
       }
       if (pos.length) drawBall(img, { ...cam, cx: cam.cx + dx, cy: cam.cy + dy }, pos, night);
     }
-    return { img, dx, dy };
+    return { img, dx, dy, cam: { ...cam, cx: cam.cx + dx, cy: cam.cy + dy } };
   };
   // 1) コート検出（冒頭の数コマ）
   // WebView と同じく、冒頭のコマをコート検出とボール検出の両方に使う
   const cs = proc.courtSize();
-  const early = new Map<number, { img: RgbaImage; dx: number; dy: number }>();
+  const early = new Map<number, { img: RgbaImage; dx: number; dy: number; cam: Camera }>();
   for (let k = 0; k < config.frames.courtFramesAtStart; k++) {
     const fr = frameAt(k, true);
     early.set(k, fr);
@@ -109,17 +199,18 @@ export function makeRallyFrames(rally: Rally, sc: VideoScenario): { frames: Rall
   // 2) 毎コマ
   const c = proc.crop;
   const out: RallyFrames['frames'] = [];
+  const cameras: Camera[] = [];
   const poseEvery = Math.max(1, Math.round(sc.fps / config.frames.poseFps));
   const recheckEvery = Math.round(config.frames.courtRecheckSec * sc.fps);
   const t0 = Date.now();
   for (let k = 0; k < nFrames; k++) {
     const t = k / sc.fps;
     const drop = sc.dropRate ? rand() < sc.dropRate : false;
-    const { img, dx, dy } = early.get(k) ?? frameAt(k, !drop);
+    const { img, cam: ck } = early.get(k) ?? frameAt(k, !drop);
+    cameras.push(rescaleCamera(ck, proc.width / W));
     let poses: PersonPose[] | undefined;
     if (!sc.noPose && k % poseEvery === 0) {
-      const sh = { ...cam, cx: cam.cx + dx, cy: cam.cy + dy };
-      poses = rally.peopleAt(t).map((p) => poseToLandmarks(sh, p.joints, W, H));
+      poses = rally.peopleAt(t).map((p) => poseToLandmarks(ck, p.joints, W, H));
     }
     if (recheckEvery > 0 && k > 0 && k % recheckEvery === 0) proc.checkCourt(t, downscale(img, cs.width));
     let input = crop(img, c.sx, c.sy, c.sw, c.sh);
@@ -142,9 +233,12 @@ export function makeRallyFrames(rally: Rally, sc: VideoScenario): { frames: Rall
       frames: out,
       courts: proc.courts,
       courtChecks: proc.courtChecks,
+      ...(proc.followReference() ? { followRef: proc.followReference()! } : {}),
     },
     camera: rescaleCamera(cam, proc.width / W),
     config,
     msPerFrame,
+    follow: proc.follow,
+    cameras,
   };
 }

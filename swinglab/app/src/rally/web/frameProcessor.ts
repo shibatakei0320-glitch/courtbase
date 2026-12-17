@@ -6,13 +6,22 @@
  *   2. ボール検出の切り出し範囲を決める（コート＋余白、上は高い球のために広めに。元の解像度、上限 ballCropMaxWidth）
  *   3. 毎コマ：切り出した RGBA を入れると、1コマ前のボール候補が出る（前後のコマが要るため1コマ遅れ）
  *   4. 数秒ごと：コートの一致率を測り直す（カメラが動いたかの確認）
+ *
+ * カメラが動く動画（config.frames.followCamera、既定で有効）
+ *   - 毎コマ、前のコマのホモグラフィの近くで白線を当て直して H(t) を更新する（courtTrack.ts）。外れたら数コマごとに検出し直す。
+ *   - ボール検出は動画の全体で行い、前後のコマを「コートの平面の射影」で今のコマに位置合わせしてから差分をとる。
+ *     手持ちのパン・ズーム・ゆれはほぼカメラの回転なので、地面の外（フェンス・空中の球）も同じ射影で合う。
+ *   - 候補の座標は、今のコマの座標を基準の座標（冒頭のコート）へ G = H基準 · H(t)⁻¹ で写して返す。
+ *     地面の点なら H基準⁻¹ · G = H(t)⁻¹ なので、地上の位置は「そのコマの H(t)」で写したのと同じになる。
  */
 import { DEFAULT_RALLY_CONFIG, type RallyConfig } from '../config';
 import { combineCourtSamples, detectCourt, lineAgreement } from '../court';
-import { detectBallCandidates, makeEdgeMap, type ToAnalysis } from '../ball';
-import { applyH, scaleH } from '../geometry';
-import type { CourtCheck, CourtFit, CourtSample, PersonPose, Pt, RallyFrame, RgbaImage } from '../types';
-import { estimateShift, makeStabRef, shiftImage, type StabRef } from './stabilize';
+import { detectBallCandidates, makeEdgeMap, personBoxes, rangeMap, warpMap, type ToAnalysis } from '../ball';
+import { boostOnCourtLines, homographyDistance, relativeH, trackCourt, type CourtTrackResult } from '../courtTrack';
+import { lumaPyramid, makeRegisterRef, registerFrames, type RegisterRef, type RegisterResult } from '../register';
+import { applyH, cameraCenter, cameraFromHomography, mat3Inv, mat3Mul, median, normalizeH, scaleH } from '../geometry';
+import type { CourtCheck, CourtFit, CourtSample, FollowRef, Homography, PersonPose, Pt, RallyFrame, RgbaImage } from '../types';
+import { estimateShift, makeStabRef, shiftImage, warpImage, type StabRef } from './stabilize';
 import { COURT } from '../config';
 
 /** 動画から切り出す範囲（動画の px）と、描く大きさ */
@@ -22,14 +31,45 @@ export type FrameProcessorOptions = {
   config?: RallyConfig;
   videoWidth: number;
   videoHeight: number;
+  /** 追跡の内部の値（開発・確かめ用） */
+  debug?: (d: { i: number; reg: { ok: boolean; inliers: number; rms: number } | null; lines: { ok: boolean; agreement: number; h: number; v: number; rms: number }; motionOnly: boolean; ok: boolean; seg: number }) => void;
 };
 
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
-type RingItem = { i: number; t: number; img: RgbaImage; poses?: PersonPose[]; shift: Pt };
+type RingItem = {
+  i: number;
+  t: number;
+  img: RgbaImage;
+  poses?: PersonPose[];
+  shift: Pt;
+  /** 追跡したとき：コート → このコマの解析フレームの px */
+  H?: Homography;
+  ok?: boolean;
+  agreement?: number;
+  /** 区間（場面の切り替えで増える） */
+  seg?: number;
+};
+
+/**
+ * 追跡の区間。編集した動画のカットや撮る位置の変更で、前のコマとつながらなくなったら新しい区間にする。
+ * 区間ごとに基準のコマ（refH）と、カメラの位置（もっともらしさの確かめ用）、コートの検出（samples）を持つ。
+ */
+type Segment = {
+  i: number;
+  t: number;
+  refH: Homography | null;
+  center: [number, number, number] | null;
+  /** この区間の冒頭のコート検出（解析フレームの px）と、同じコマの追跡の H */
+  samples: { H: Homography; trackH: Homography }[];
+};
+
+/** 追跡の統計（確かめ用） */
+export type FollowStats = { frames: number; lost: number; motionOnly: number; relocks: number; trackMs: number; warpMs: number; cuts: number };
 
 export class RallyFrameProcessor {
   readonly config: RallyConfig;
+  private debug?: FrameProcessorOptions['debug'];
   readonly videoWidth: number;
   readonly videoHeight: number;
   /** 解析フレームの大きさ */
@@ -48,9 +88,40 @@ export class RallyFrameProcessor {
   private ring: RingItem[] = [];
   private stabRef: StabRef | null = null;
   private edgeMap: Float32Array | null = null;
+  /** edgeMap を作ったコマの H（カメラが動いたら作り直しの代わりに前後のコマから作る） */
+  private edgeH: Homography | null = null;
+  /** 区間が変わったとき：前の区間の edgeMap（切り替えの直前のコマを出すまで使う） */
+  private prevEdge: { seg: number; map: Float32Array; H: Homography | null } | null = null;
+  private edgeSeg = 0;
+  private dynEdge: Float32Array | null = null;
+  /** 背景の縁（明るさの幅）の地図：数コマおきに作り、少し古い方（old）を今のコマへ写して使う */
+  private rangeNew: { i: number; seg: number; H: Homography; map: Float32Array } | null = null;
+  private rangeOld: { i: number; seg: number; H: Homography; map: Float32Array } | null = null;
+  private warpBufA: Uint8ClampedArray | null = null;
+  private warpBufC: Uint8ClampedArray | null = null;
+  /** 追跡：最後に追えた H */
+  private lastH: { i: number; H: Homography } | null = null;
+  /** 大域的な動き：前のコマの点、直前の動き（次のコマの初期値）、最後に白線で合わせた時刻 */
+  private regRef: RegisterRef | null = null;
+  private lastMotion: [number, number, number, number] | null = null;
+  private lastLinesT = 0;
+  private lostRun = 0;
+  /** 直近の大域的な動きの残差（場面の切り替えの判定用） */
+  private regRms: number[] = [];
+  /** 場面が切り替わったらしいが、まだ検出し直せていない */
+  private pendingCut = false;
+  readonly follow: FollowStats = { frames: 0, lost: 0, motionOnly: 0, relocks: 0, trackMs: 0, warpMs: 0, cuts: 0 };
+  /**
+   * 追跡の区間。区間 0 の refH は追跡で最初に追えたコマの H（解析フレームの px）。コマどうしの動きは追跡の H どうしの比で求め
+   * （線の当てはめの癖が打ち消し合う）、絶対の位置合わせは冒頭のコート（courts の結合）に合わせる。
+   */
+  private segs: Segment[] = [];
+  /** 冒頭のコート検出と同じ時刻のコマの追跡の H（基準のコートを合わせるため） */
+  private startTracks = new Map<number, Homography>();
 
   constructor(opts: FrameProcessorOptions) {
     this.config = opts.config ?? DEFAULT_RALLY_CONFIG;
+    this.debug = opts.debug;
     this.videoWidth = opts.videoWidth;
     this.videoHeight = opts.videoHeight;
     this.width = this.config.frames.analysisWidth;
@@ -87,19 +158,80 @@ export class RallyFrameProcessor {
   finishCourt(): CourtFit | null {
     const r = combineCourtSamples(this.courts, this.config, undefined, { width: this.width, height: this.height });
     this.court = r.fit;
-    this.crop = this.court ? this.courtCrop(this.court) : this.fullCrop();
+    this.crop = this.court ? (this.following() ? this.fullCrop() : this.courtCrop(this.court)) : this.fullCrop();
     this.farCrop = this.court ? this.farPersonCrop(this.court) : null;
     this.map = this.mapOf(this.crop);
     this.ring = [];
     this.stabRef = null;
     this.edgeMap = null;
+    this.edgeH = null;
+    this.prevEdge = null;
+    this.edgeSeg = 0;
+    this.rangeNew = null;
+    this.rangeOld = null;
+    this.lastH = this.court ? { i: -1, H: this.court.H } : null;
+    this.startTracks.clear();
+    this.regRef = null;
+    this.lastMotion = null;
+    this.lastLinesT = 0;
+    this.lostRun = 0;
+    this.regRms = [];
+    this.pendingCut = false;
+    this.segs = [{ i: 0, t: 0, refH: null, center: this.court ? this.centerOf(this.court.H) : null, samples: [] }];
     return this.court;
+  }
+
+  /**
+   * 追跡の基準（RallyFrames.followRef）。冒頭のコート検出の各コマを、追跡の動きで基準のコマへ写してから結合する
+   * （冒頭の数コマの間にカメラが動いても、基準のコマのコートがずれない）。追跡していなければ null。
+   */
+  followReference(): FollowRef | null {
+    const ref = this.segs[0]?.refH;
+    if (!this.following() || !ref) return null;
+    const adjusted: CourtSample[] = [];
+    this.courts.forEach((s, k) => {
+      if (!s.H) return;
+      const Hk = this.startTracks.get(k);
+      if (!Hk) return;
+      const G = relativeH(ref, Hk);
+      if (!G) return;
+      adjusted.push({ ...s, H: normalizeH(mat3Mul(G, s.H)) });
+    });
+    const r = adjusted.length ? combineCourtSamples(adjusted, this.config, undefined, { width: this.width, height: this.height }) : null;
+    const courtH = r?.fit?.H ?? this.court!.H;
+    const q = (H: Homography) => H.map((v) => +v.toPrecision(10));
+    const out: FollowRef = { trackH: q(ref), courtH: q(courtH) };
+    if (this.segs.length > 1) {
+      out.segments = this.segs.map((sg, k) => {
+        if (k === 0) return { i: sg.i, t: r4(sg.t), trackH: out.trackH, courtH: out.courtH };
+        const rh = sg.refH!;
+        const adj: CourtSample[] = [];
+        sg.samples.forEach((sm, j) => {
+          const G = relativeH(rh, sm.trackH);
+          if (G) adj.push({ t: j, H: normalizeH(mat3Mul(G, sm.H)), confidence: 1, matchedLines: 8, reprojErrorPx: 0, lineAgreement: 1 });
+        });
+        const c = adj.length ? combineCourtSamples(adj, this.config, undefined, { width: this.width, height: this.height }) : null;
+        return { i: sg.i, t: r4(sg.t), trackH: q(rh), courtH: q(c?.fit?.H ?? rh) };
+      });
+    }
+    return out;
+  }
+
+  /** カメラを追うか（設定が有効で、冒頭のコートが取れたとき） */
+  following(): boolean {
+    return !!this.config.frames.followCamera && !!this.court;
+  }
+
+  /** 今のコートの写り方（追跡していれば最後に追えた H、解析フレームの px） */
+  currentH(): Homography | null {
+    return this.lastH?.H ?? this.court?.H ?? null;
   }
 
   /** 途中の測り直し（courtSize の全体画像） */
   checkCourt(t: number, img: RgbaImage): CourtCheck | null {
-    if (!this.court) return null;
-    const H = scaleH(this.court.H, img.width / this.width);
+    const cur = this.currentH();
+    if (!this.court || !cur) return null;
+    const H = scaleH(cur, img.width / this.width);
     const c = { t: r4(t), lineAgreement: r4(lineAgreement(img, H, this.config)) };
     this.courtChecks.push(c);
     return c;
@@ -180,12 +312,32 @@ export class RallyFrameProcessor {
    */
   pushFrame(i: number, t: number, img: RgbaImage, poses?: PersonPose[]): RallyFrame | null {
     let shift: Pt = { x: 0, y: 0 };
-    if (this.config.frames.stabilize) {
+    let tracked: { H: Homography; ok: boolean; agreement: number; seg: number } | null = null;
+    if (this.following()) {
+      tracked = this.trackFrame(i, t, img, poses);
+    } else if (this.config.frames.stabilize) {
       if (!this.stabRef) this.stabRef = makeStabRef(img);
       else shift = estimateShift(this.stabRef, img);
     }
-    if (!this.edgeMap) this.edgeMap = makeEdgeMap(img);
-    this.ring.push({ i, t, img, poses, shift });
+    if (tracked && this.edgeMap && tracked.seg !== this.edgeSeg) {
+      // 新しい区間：背景の縁の地図を作り直す（前の区間の地図は、切り替えの直前のコマを出すまで残す）
+      this.prevEdge = { seg: this.edgeSeg, map: this.edgeMap, H: this.edgeH };
+      this.edgeMap = null;
+      this.edgeSeg = tracked.seg;
+    }
+    if (!this.edgeMap) {
+      this.edgeMap = makeEdgeMap(img);
+      this.edgeH = tracked?.H ?? null;
+    }
+    if (tracked) {
+      const K = Math.max(2, this.config.frames.backgroundEveryFrames);
+      if (!this.rangeNew || i - this.rangeNew.i >= K || this.rangeNew.seg !== tracked.seg) {
+        const spare = this.rangeOld?.map;
+        this.rangeOld = this.rangeNew;
+        this.rangeNew = { i, seg: tracked.seg, H: tracked.H, map: rangeMap(img, spare) };
+      }
+    }
+    this.ring.push({ i, t, img, poses, shift, ...(tracked ?? {}) });
     if (this.ring.length > 3) this.ring.shift();
     if (this.ring.length < 2) return null;
     if (this.ring.length === 2) {
@@ -193,6 +345,156 @@ export class RallyFrameProcessor {
       return this.emit(this.ring[1], this.ring[0], this.ring[1]);
     }
     return this.emit(this.ring[0], this.ring[1], this.ring[2]);
+  }
+
+  /** 切り出し画像の px → 解析フレームの px（3×3） */
+  private cropToAnalysis(): number[] {
+    const m = this.map;
+    return [m.s, 0, m.ox, 0, m.s, m.oy, 0, 0, 1];
+  }
+
+  private centerOf(H: Homography): [number, number, number] | null {
+    const cam = cameraFromHomography(H, this.width, this.height);
+    return cam ? cameraCenter(cam) : null;
+  }
+
+  /** H（解析フレーム）から求めたカメラの位置が、今の区間の最初の位置から離れすぎていないか */
+  private plausibleCamera(H: Homography): boolean {
+    const ref = this.segs[this.segs.length - 1]?.center;
+    if (!ref) return true;
+    const c = this.centerOf(H);
+    if (!c) return false;
+    return Math.hypot(c[0] - ref[0], c[1] - ref[1], c[2] - ref[2]) <= this.config.court.maxCameraMoveM;
+  }
+
+  /** 新しい区間を始める（場面の切り替え・撮る位置の変更のあと、検出し直せたコマ） */
+  private startSegment(i: number, t: number, H: Homography, detH: Homography): void {
+    this.segs.push({ i, t, refH: H, center: this.centerOf(H), samples: [{ H: detH, trackH: H }] });
+    this.follow.cuts++;
+    this.pendingCut = false;
+    this.lastMotion = null;
+  }
+
+  /** 全体の白線からコートを検出し、その近くで当て直す（切り出し画像 → 解析フレームの px）。だめなら null */
+  private redetect(img: RgbaImage, toAnalysis: (H: Homography) => Homography): { r: CourtTrackResult; H: Homography; detH: Homography } | null {
+    this.follow.relocks++;
+    const det = detectCourt(img, this.config);
+    if (!det.fit) return null;
+    const r = trackCourt(img, det.fit.H, this.config, { searchPx: 4 });
+    if (!r.ok) return null;
+    return { r, H: toAnalysis(r.H), detH: toAnalysis(det.fit.H) };
+  }
+
+  /**
+   * 1コマ分のコートの追跡。
+   *   1. 前のコマとの大域的な動き（回転・ズーム）を画像の明るさで求め（register.ts）、前の H をその分動かして予測にする
+   *   2. 予測の近くで白線を当て直す（courtTrack.ts）。合えばそれを採る（白線で絶対の位置が決まる）
+   *   3. 白線が合わない（人で隠れた・画面の外）ときは、大域的な動きだけで続ける（motionOnlyMaxSec まで）
+   *   4. どちらもだめなら追えていない（ok: false）。数コマごとに全体から検出し直す
+   */
+  private trackFrame(i: number, t: number, img: RgbaImage, poses?: PersonPose[]): { H: Homography; ok: boolean; agreement: number; seg: number } {
+    const t0 = Date.now();
+    this.follow.frames++;
+    const cfg = this.config.court;
+    const A = this.cropToAnalysis();
+    const Ai = mat3Inv(A)!;
+    const toCrop = (H: Homography) => normalizeH(mat3Mul(Ai, H));
+    const toAnalysis = (H: Homography) => normalizeH(mat3Mul(A, H));
+    const last = this.lastH!;
+    const chain = last.i === i - 1;
+    // 1) 大域的な動き
+    const pyr = lumaPyramid(img);
+    let reg: RegisterResult | null = null;
+    if (this.regRef && chain) {
+      const cam = cameraFromHomography(last.H, this.width, this.height);
+      const f = (cam ? cam.f : this.width) / this.map.s; // 切り出し画像の px での焦点距離
+      reg = registerFrames(this.regRef, pyr, f, this.lastMotion ?? [0, 0, 0, 0]);
+      if (!reg.ok && this.lastMotion) reg = registerFrames(this.regRef, pyr, f, [0, 0, 0, 0]);
+    }
+    // 人（とラケット）の上の点は使わない（カメラが人を追うと、人は画面の中で止まって見えるため動きを小さく見積もる）
+    const m = this.map;
+    const boxes = personBoxes(poses ?? this.nearestPoses(), this.width, this.height, 0.35).map((b) => ({
+      x0: (b.x0 - m.ox) / m.s,
+      y0: (b.y0 - m.oy) / m.s,
+      x1: (b.x1 - m.ox) / m.s,
+      y1: (b.y1 - m.oy) / m.s,
+    }));
+    this.regRef = makeRegisterRef(pyr, undefined, boxes);
+    // 場面の切り替え：前のコマと明るさで合わない（残差が急に大きい・合わせられない）
+    const typical = this.regRms.length ? median(this.regRms) : 0;
+    const jump = !!reg && (!reg.ok || reg.rms > Math.max(cfg.cutMinRms, cfg.cutRmsRatio * typical));
+    if (reg?.ok && !jump) {
+      this.regRms.push(reg.rms);
+      if (this.regRms.length > 30) this.regRms.shift();
+    }
+    this.lastMotion = reg?.ok && !jump ? reg.params : null;
+    let pred = last.H;
+    if (reg?.ok && !jump) pred = toAnalysis(mat3Mul(reg.G, toCrop(last.H)));
+    // 2) 白線
+    const k = 640 / this.width;
+    const regOk = !!reg?.ok && !jump;
+    const search = regOk ? Math.max(6, cfg.trackSearchPx / 2) : cfg.trackSearchPx * (this.lostRun ? 1.5 : 1);
+    let r = trackCourt(img, toCrop(pred), this.config, { searchPx: search });
+    let H = toAnalysis(r.H);
+    let ok = r.ok && this.plausibleCamera(H);
+    // 白線の当てはめが予測から大きく飛んだら（別の線に乗り移った）採らない
+    if (ok && regOk && homographyDistance(pred, H, this.width, this.height) * k > 6) ok = false;
+    let motionOnly = false;
+    let fresh = false;
+    if (!ok && jump) {
+      // 3a) 場面が切り替わった：すぐ検出し直し、新しい区間にする（だめなら検出できるまで待つ）
+      const d = this.redetect(img, toAnalysis);
+      if (d) {
+        [r, H, ok] = [d.r, d.H, true];
+        this.startSegment(i, t, H, d.detH);
+        fresh = true;
+      } else this.pendingCut = true;
+    }
+    if (!ok && !jump && regOk && t - this.lastLinesT <= cfg.motionOnlyMaxSec && this.plausibleCamera(pred)) {
+      // 3b) 白線は合わないが、背景の動きで続ける
+      H = pred;
+      ok = true;
+      motionOnly = true;
+    }
+    if (!ok && !fresh && !jump && this.lostRun % cfg.relockEveryFrames === 0) {
+      // 4) 検出し直す（全体の白線から）。カメラの位置が大きく変わっていたら（撮る位置を変えた）新しい区間にする
+      const d = this.redetect(img, toAnalysis);
+      if (d) {
+        [r, H, ok] = [d.r, d.H, true];
+        if (this.pendingCut || !this.plausibleCamera(H)) {
+          this.startSegment(i, t, H, d.detH);
+          fresh = true;
+        }
+      }
+    }
+    // 新しい区間の冒頭：数コマおきにコートを検出して合わせる（区間の基準のコート）
+    const sg = this.segs.length - 1;
+    const cur = this.segs[sg];
+    if (ok && !motionOnly && !fresh && sg > 0 && cur.samples.length < cfg.segmentCourtSamples && (i - cur.i) % 3 === 0) {
+      const det = detectCourt(img, this.config);
+      if (det.fit) cur.samples.push({ H: toAnalysis(det.fit.H), trackH: H });
+    }
+    this.follow.trackMs += Date.now() - t0;
+    this.debug?.({
+      i,
+      reg: reg ? { ok: reg.ok, inliers: reg.inliers, rms: reg.rms } : null,
+      lines: { ok: r.ok, agreement: r.agreement, h: r.hLines, v: r.vLines, rms: r.rmsPx },
+      motionOnly,
+      ok,
+      seg: sg,
+    });
+    if (ok) {
+      if (!motionOnly) this.lastLinesT = t;
+      else this.follow.motionOnly++;
+      if (!cur.refH) cur.refH = H;
+      if (sg === 0 && this.startTracks.size < this.courts.length) this.startTracks.set(i, H);
+      this.lastH = { i, H };
+      this.lostRun = 0;
+      return { H, ok: true, agreement: r.agreement, seg: sg };
+    }
+    this.lostRun++;
+    this.follow.lost++;
+    return { H: last.H, ok: false, agreement: r.agreement, seg: sg };
   }
 
   /** 最後のコマ（後がないので前を後の代わりに使う） */
@@ -205,26 +507,107 @@ export class RallyFrameProcessor {
     return this.emit(prev, last, prev);
   }
 
-  private align(src: RingItem, target: RingItem): RgbaImage {
+  private align(src: RingItem, target: RingItem, slot: 'a' | 'c'): RgbaImage {
+    if (src === target) return src.img;
+    if (src.H && target.H) {
+      // 目標のコマの px → src のコマの px：(crop←analysis)·Hsrc·Htarget⁻¹·(analysis←crop)
+      const G = relativeH(src.H, target.H);
+      if (!G) return src.img;
+      const A = this.cropToAnalysis();
+      const M = normalizeH(mat3Mul(mat3Inv(A)!, mat3Mul(G, A)));
+      // 画面の四隅での動きが 0.05px 未満なら動かさない（固定カメラ）
+      const W = target.img.width;
+      const Hh = target.img.height;
+      let mv = 0;
+      for (const [x, y] of [[0, 0], [W - 1, 0], [0, Hh - 1], [W - 1, Hh - 1]]) {
+        const q = applyH(M, { x, y });
+        mv = Math.max(mv, Math.hypot(q.x - x, q.y - y));
+      }
+      if (mv < 0.05) return src.img;
+      const t0 = Date.now();
+      const buf = slot === 'a' ? this.warpBufA : this.warpBufC;
+      const out = warpImage(src.img, M, target.img, buf ?? undefined);
+      if (slot === 'a') this.warpBufA = out.data as Uint8ClampedArray;
+      else this.warpBufC = out.data as Uint8ClampedArray;
+      this.follow.warpMs += Date.now() - t0;
+      return out;
+    }
     const d = { x: target.shift.x - src.shift.x, y: target.shift.y - src.shift.y };
     if (Math.abs(d.x) < 0.05 && Math.abs(d.y) < 0.05) return src.img;
     return shiftImage(src.img, d);
   }
 
   private emit(a: RingItem, target: RingItem, c: RingItem): RallyFrame {
+    // 場面の切り替えをまたぐ前後のコマは使わない（反対側のコマで代える）
+    if ((a.seg ?? 0) !== (target.seg ?? 0)) a = (c.seg ?? 0) === (target.seg ?? 0) ? c : target;
+    if ((c.seg ?? 0) !== (target.seg ?? 0)) c = a;
     const s = this.map.s;
-    // 候補の座標は基準のコマ（ずれを戻した）の座標で返す
-    const map = { ox: this.map.ox - target.shift.x * s, oy: this.map.oy - target.shift.y * s, s };
-    const balls = detectBallCandidates(this.align(a, target), target.img, this.align(c, target), {
+    const following = !!target.H && !!this.court;
+    // 候補の座標は基準のコマ（ずれを戻した）の座標で返す。追跡しているときは、今のコマの座標で検出してから G で写す
+    const map = following ? this.map : { ox: this.map.ox - target.shift.x * s, oy: this.map.oy - target.shift.y * s, s };
+    const pa = this.align(a, target, 'a');
+    const pc = this.align(c, target, 'c');
+    const warped = pa !== a.img || pc !== c.img;
+    const seg = target.seg ?? 0;
+    const old = this.prevEdge && this.prevEdge.seg === seg ? this.prevEdge : null;
+    let edge = (old ? old.map : this.edgeMap) ?? undefined;
+    const edgeH = old ? old.H : this.edgeH;
+    let edgeTolerance: number | undefined;
+    const ranges = [this.rangeOld, this.rangeNew].filter((x): x is NonNullable<typeof x> => !!x && x.seg === seg);
+    const bgr = ranges.find((x) => x.i < target.i) ?? ranges[0];
+    if (following && edgeH && bgr && (warped || homographyDistance(edgeH, target.H!, this.width, this.height) > 1.0)) {
+      // カメラが動いた（前後のコマを補間して位置合わせした）：背景の縁は、数コマ前に作った明るさの幅の地図を今のコマへ写して使う。
+      // 補間で細い線の山が低くなり差分に残るので、勾配ではなく幅で許し、コートの白線の上はさらに広く許す
+      const t0 = Date.now();
+      const A = this.cropToAnalysis();
+      const Ai = mat3Inv(A)!;
+      // 目標のコマの px → 背景の地図のコマの px
+      const G = relativeH(bgr.H, target.H!)!;
+      const M = normalizeH(mat3Mul(Ai, mat3Mul(G, A)));
+      this.dynEdge = warpMap(bgr.map, target.img.width, target.img.height, M, this.dynEdge ?? undefined);
+      // 人の上は 0 にする（固定カメラの背景の縁と同じく、動く人の縁で近くの球を消さない。人の中の候補は別に弱める）
+      const m = this.map;
+      const tw = target.img.width;
+      const th = target.img.height;
+      for (const b of personBoxes(target.poses ?? this.nearestPoses(), this.width, this.height, this.config.ball.personBoxPad)) {
+        const x0 = Math.max(0, Math.floor((b.x0 - m.ox) / m.s));
+        const x1 = Math.min(tw - 1, Math.ceil((b.x1 - m.ox) / m.s));
+        const y0 = Math.max(0, Math.floor((b.y0 - m.oy) / m.s));
+        const y1 = Math.min(th - 1, Math.ceil((b.y1 - m.oy) / m.s));
+        for (let y = y0; y <= y1; y++) this.dynEdge.fill(0, y * tw + x0, y * tw + x1 + 1);
+      }
+      // コートの白線・ネットの白帯の上は幅いっぱいまで許す（補間で細い線の山が低くなるため）
+      const Hc = normalizeH(mat3Mul(Ai, target.H!));
+      boostOnCourtLines(this.dynEdge, Hc, target.img.width, target.img.height, this.config.ball.warpLineTolerance / this.config.ball.warpTolerance);
+      edge = this.dynEdge;
+      edgeTolerance = this.config.ball.warpTolerance;
+      this.follow.warpMs += Date.now() - t0;
+    }
+    let balls = detectBallCandidates(pa, target.img, pc, {
       config: this.config,
       persons: target.poses ?? this.nearestPoses(),
       toAnalysis: map,
       analysisSize: { width: this.width, height: this.height },
-      edgeMap: this.edgeMap ?? undefined,
+      edgeMap: edge,
+      edgeTolerance,
     });
+    if (following) {
+      // 今のコマ → 最初に追えたコマ（＝冒頭のコートの座標）
+      const ref = this.segs[seg]?.refH ?? target.H!;
+      const G = relativeH(ref, target.H!);
+      if (G && homographyDistance(ref, target.H!, this.width, this.height) > 0.02)
+        balls = balls.map((b) => {
+          const q = applyH(G, b);
+          return { ...b, x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 };
+        });
+    }
     const frame: RallyFrame = { i: target.i, t: r4(target.t), balls };
     if (target.poses) frame.poses = target.poses;
-    if (target.shift.x || target.shift.y) frame.shift = [r4(target.shift.x * s), r4(target.shift.y * s)];
+    if (!following && (target.shift.x || target.shift.y)) frame.shift = [r4(target.shift.x * s), r4(target.shift.y * s)];
+    if (following) {
+      frame.camera = { H: target.H!.map((v) => +v.toPrecision(9)), ok: !!target.ok, agreement: target.agreement ?? 0 };
+      if (seg) frame.camera.seg = seg;
+    }
     return frame;
   }
 

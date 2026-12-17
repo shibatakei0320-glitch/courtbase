@@ -212,7 +212,9 @@ function refineKink(
   const dv = Math.hypot(vAfter.x - vBefore.x, vAfter.y - vBefore.y);
   // 時刻の不確かさ：当てはめの残差÷速度の差（交点のずれ）＋ 曲線の近さの残り ＋ 下限（モデルの誤差）
   const miss = Math.sqrt(bestD) / Math.max(dv, 1e-6);
-  const tSigma = Math.sqrt(((rms * Math.SQRT2) / Math.max(dv, 1e-6)) ** 2 + miss * miss + (0.1 / fps) ** 2);
+  // 球が見えなかった間（2 コマを超える欠け）のどこで折れたかは分からない（一様分布の σ）
+  const gap = Math.max(0, hi - lo - 2 / fps) / Math.sqrt(12);
+  const tSigma = Math.sqrt(((rms * Math.SQRT2) / Math.max(dv, 1e-6)) ** 2 + miss * miss + gap * gap + (0.1 / fps) ** 2);
   return { t, tSigma, image, vBefore, vAfter, rms };
 }
 

@@ -52,8 +52,15 @@ export type RallyConfig = {
     courtRecheckSec: number;
     /** 1フレームあたりの候補点の上限【開発部】 */
     maxCandidatesPerFrame: number;
-    /** 手ブレの補正（平行移動、コマの間まで）【開発部】 */
+    /** 手ブレの補正（平行移動、コマの間まで）。followCamera が有効なときは使わない【開発部】 */
     stabilize: boolean;
+    /**
+     * カメラが動いてもコートを追い続ける（毎コマ、前のコマのホモグラフィの近くで白線を当て直す）。
+     * 有効なら、ボール検出は動画の全体（ballCropMaxWidth まで縮小）で行い、前後のコマをコートの平面で位置合わせしてから差分をとる【開発部】
+     */
+    followCamera: boolean;
+    /** カメラが動くとき、背景の縁の地図を何コマおきに作るか（少し古い地図を今のコマへ写して使う）【開発部】 */
+    backgroundEveryFrames: number;
   };
   // ---- コート検出 ----
   court: {
@@ -81,6 +88,26 @@ export type RallyConfig = {
     minMatchedLines: number;
     /** ボール候補を残す範囲：コートの外側の余白（m）【研究部§2.3-1「コート＋周囲3m」】 */
     ballRegionMarginM: number;
+    /** 追跡：見えているモデル線の上で白線が当てはめの近くにあった割合の下限（これ未満は「追えていない」）【開発部】 */
+    trackMinAgreement: number;
+    /** 追跡：前のコマの予測からの探索の幅（px、640 幅）【開発部】 */
+    trackSearchPx: number;
+    /** 追跡が外れている間、何コマごとにコートを検出し直すか【開発部】 */
+    relockEveryFrames: number;
+    /** 追跡・再検出の結果から求めたカメラの位置が、最初の位置からこれ（m）より離れたら外れとみなす【開発部】 */
+    maxCameraMoveM: number;
+    /** 白線が合わないとき、画像の大域的な動きだけで追い続けてよい時間（秒）。超えたら「追えていない」【開発部】 */
+    motionOnlyMaxSec: number;
+    /** 追えないコマがこの数以上続いた区間だけを camera_moved として外す【開発部】 */
+    lostMinFrames: number;
+    /**
+     * 場面の切り替え（編集した動画のカット）の判定：前のコマとの明るさの合わせの残差（0〜255）が
+     * これ以上で、かつ直近の中央値の cutRmsRatio 倍以上なら切り替えとみなし、コートを検出し直して新しい区間にする【開発部】
+     */
+    cutMinRms: number;
+    cutRmsRatio: number;
+    /** 新しい区間の冒頭で、コートの検出を何コマ分合わせるか（3コマおき）【開発部】 */
+    segmentCourtSamples: number;
   };
   // ---- ボール候補 ----
   ball: {
@@ -90,6 +117,10 @@ export type RallyConfig = {
     diffThreshold: number;
     /** 背景の縁でのずれの許容（px）。差分の閾値に「前のコマの勾配 × これ」を足す【開発部】 */
     edgeTolerancePx: number;
+    /** カメラが動いて前後のコマを位置合わせしたとき：差分の閾値に「前後のコマの 3×3 の明るさの幅 × これ」を足す【開発部】 */
+    warpTolerance: number;
+    /** 同じく、コートの白線・ネットの白帯の上での係数【開発部】 */
+    warpLineTolerance: number;
     /** 黄緑の色相の範囲（度）【開発部】 */
     hueMin: number;
     hueMax: number;
@@ -221,6 +252,8 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     courtRecheckSec: 3,
     maxCandidatesPerFrame: 8,
     stabilize: true,
+    followCamera: true,
+    backgroundEveryFrames: 8,
   },
   court: {
     minLuma: 110,
@@ -235,11 +268,22 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     cameraMovedAgreementBelow: 0.4,
     minMatchedLines: 4,
     ballRegionMarginM: 3,
+    trackMinAgreement: 0.35,
+    trackSearchPx: 12,
+    relockEveryFrames: 8,
+    maxCameraMoveM: 3,
+    lostMinFrames: 2,
+    motionOnlyMaxSec: 4,
+    cutMinRms: 15,
+    cutRmsRatio: 4,
+    segmentCourtSamples: 5,
   },
   ball: {
     normalizeBrightness: true,
     diffThreshold: 12,
     edgeTolerancePx: 0.35,
+    warpTolerance: 0.45,
+    warpLineTolerance: 1.0,
     hueMin: 45,
     hueMax: 95,
     minSaturation: 0.22,

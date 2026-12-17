@@ -550,6 +550,13 @@
       stats.ballMs = Math.round(stats.ballMs);
       stats.poseMs = Math.round(stats.poseMs);
       stats.courtMs = Math.round(stats.courtMs);
+      if (proc.follow && proc.follow.frames) {
+        // 追跡の内訳（ballMs に含まれる）：コートの当て直し・前後のコマの位置合わせ、追えなかったコマ数
+        stats.trackMs = Math.round(proc.follow.trackMs);
+        stats.warpMs = Math.round(proc.follow.warpMs);
+        stats.lostFrames = proc.follow.lost;
+        stats.cuts = proc.follow.cuts;
+      }
       let out = {
         fps: r(1 / step, 3),
         width: proc.width,
@@ -563,6 +570,9 @@
         courtChecks: proc.courtChecks,
         stats: stats,
       };
+      // カメラを追跡したとき：ボールの座標の基準（src/rally/types.ts FollowRef）
+      let followRef = proc.followReference ? proc.followReference() : null;
+      if (followRef) out.followRef = followRef;
       post({ type: 'rally_result', requestId: requestId, frames: out });
       return out;
     } catch (e) {

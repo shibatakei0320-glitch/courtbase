@@ -189,6 +189,102 @@ export function shiftedFrame(fb: FineBackground, dx: number, dy: number, noise: 
   return { width: W, height: H, data: out };
 }
 
+/**
+ * カメラが動く動画用：基準のカメラと同じ位置・向きで、広い画角・細かい（scale 倍）パノラマを描く。
+ * 手持ちのパン・ズーム・ゆれはカメラの回転と焦点距離の変化なので、各コマはこのパノラマの射影変換で作れる。
+ */
+export type Panorama = { cam: Camera; width: number; height: number; data: Uint8ClampedArray };
+
+export function renderPanorama(cam: Camera, width: number, height: number, night: boolean): Panorama {
+  const data = new Uint8ClampedArray(width * height * 3);
+  const C = cameraCenter(cam);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const c = colorAt(cam, C, x, y, night);
+      const i = (y * width + x) * 3;
+      data[i] = c[0];
+      data[i + 1] = c[1];
+      data[i + 2] = c[2];
+    }
+  return { cam, width, height, data };
+}
+
+/** カメラ k のコマを、パノラマから（2×2 の副画素で平均して）作る。ノイズ・明るさの揺れも足す */
+export function frameFromPanorama(pano: Panorama, cam: Camera, width: number, height: number, noise: number, gain: number, rand: () => number): RgbaImage {
+  // 画素 → 光線（カメラ k）→ 世界 → パノラマのカメラ → 画素
+  const P = pano.cam;
+  const Kk = [1 / cam.f, 0, -cam.cx / cam.f, 0, 1 / cam.f, -cam.cy / cam.f, 0, 0, 1];
+  const Rt = [cam.R[0], cam.R[3], cam.R[6], cam.R[1], cam.R[4], cam.R[7], cam.R[2], cam.R[5], cam.R[8]];
+  const Kp = [P.f, 0, P.cx, 0, P.f, P.cy, 0, 0, 1];
+  const mul = (a: number[], b: number[]) => {
+    const o = new Array<number>(9);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+    return o;
+  };
+  const M = mul(Kp, mul(P.R, mul(Rt, Kk)));
+  const PW = pano.width;
+  const PH = pano.height;
+  const d = pano.data;
+  const out = new Uint8ClampedArray(width * height * 4);
+  const offs = [-0.25, 0.25];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      for (const oy of offs)
+        for (const ox of offs) {
+          const u = x + ox;
+          const v = y + oy;
+          const w = M[6] * u + M[7] * v + M[8];
+          const sx = Math.min(PW - 1.001, Math.max(0, (M[0] * u + M[1] * v + M[2]) / w));
+          const sy = Math.min(PH - 1.001, Math.max(0, (M[3] * u + M[4] * v + M[5]) / w));
+          const x0 = sx | 0;
+          const y0 = sy | 0;
+          const fx = sx - x0;
+          const fy = sy - y0;
+          const i00 = (y0 * PW + x0) * 3;
+          const i01 = i00 + PW * 3;
+          const w00 = (1 - fx) * (1 - fy);
+          const w10 = fx * (1 - fy);
+          const w01 = (1 - fx) * fy;
+          const w11 = fx * fy;
+          r += d[i00] * w00 + d[i00 + 3] * w10 + d[i01] * w01 + d[i01 + 3] * w11;
+          g += d[i00 + 1] * w00 + d[i00 + 4] * w10 + d[i01 + 1] * w01 + d[i01 + 4] * w11;
+          b += d[i00 + 2] * w00 + d[i00 + 5] * w10 + d[i01 + 2] * w01 + d[i01 + 5] * w11;
+        }
+      const o = (y * width + x) * 4;
+      out[o] = (r / 4) * gain + (noise ? (rand() + rand() - 1) * noise : 0);
+      out[o + 1] = (g / 4) * gain + (noise ? (rand() + rand() - 1) * noise : 0);
+      out[o + 2] = (b / 4) * gain + (noise ? (rand() + rand() - 1) * noise : 0);
+      out[o + 3] = 255;
+    }
+  return { width, height, data: out };
+}
+
+/** カメラを、自分の座標軸のまわりに回す（yaw：右を向く・pitch：上を向く・roll：時計回り、ラジアン）。位置は変えない */
+export function rotateCamera(cam: Camera, yaw: number, pitch: number, roll: number, fScale = 1): Camera {
+  const C = cameraCenter(cam);
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const cr = Math.cos(roll);
+  const sr = Math.sin(roll);
+  const mul = (a: number[], b: number[]) => {
+    const o = new Array<number>(9);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+    return o;
+  };
+  // カメラ座標（x 右・y 下・z 前）での回転。右を向くと点は画面の左へ動く
+  const Ry = [cy, 0, -sy, 0, 1, 0, sy, 0, cy];
+  const Rx = [1, 0, 0, 0, cp, sp, 0, -sp, cp];
+  const Rz = [cr, sr, 0, -sr, cr, 0, 0, 0, 1];
+  const R = mul(Rz, mul(Rx, mul(Ry, cam.R)));
+  const t = [-(R[0] * C[0] + R[1] * C[1] + R[2] * C[2]), -(R[3] * C[0] + R[4] * C[1] + R[5] * C[2]), -(R[6] * C[0] + R[7] * C[1] + R[8] * C[2])];
+  return { ...cam, f: cam.f * fScale, R, t };
+}
+
 /** 背景（float RGB）を (dx, dy) ずらして RGBA にする（双線形）。ノイズ・明るさの揺れも足す */
 export function toRgba(
   bg: Float32Array,

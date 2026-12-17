@@ -137,3 +137,47 @@ export function shiftImage(img: RgbaImage, d: Pt, out?: Uint8ClampedArray): Rgba
   }
   return { width: W, height: H, data: o };
 }
+
+/**
+ * 射影変換で位置合わせした画像（双線形）。out(p) = src(M p)。M は「出力（基準のコマ）の px → src の px」。
+ * src の外に出る画素は fallback（ふつうは基準のコマ自身）の値にする（差分が出ないように）。
+ */
+export function warpImage(src: RgbaImage, M: number[], fallback: RgbaImage, out?: Uint8ClampedArray): RgbaImage {
+  const { width: W, height: H, data } = src;
+  const fb = fallback.data;
+  const o = out && out.length === data.length ? out : new Uint8ClampedArray(data.length);
+  const Wm = W - 1.0001;
+  const Hm = H - 1.0001;
+  for (let y = 0; y < H; y++) {
+    let u = M[1] * y + M[2];
+    let v = M[4] * y + M[5];
+    let w = M[7] * y + M[8];
+    for (let x = 0; x < W; x++, u += M[0], v += M[3], w += M[6]) {
+      const p = (y * W + x) * 4;
+      const sx = u / w;
+      const sy = v / w;
+      if (!(sx >= 0 && sy >= 0 && sx <= Wm && sy <= Hm)) {
+        o[p] = fb[p];
+        o[p + 1] = fb[p + 1];
+        o[p + 2] = fb[p + 2];
+        o[p + 3] = 255;
+        continue;
+      }
+      const x0 = sx | 0;
+      const y0 = sy | 0;
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const a = (y0 * W + x0) * 4;
+      const c = a + W * 4;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+      o[p] = data[a] * w00 + data[a + 4] * w10 + data[c] * w01 + data[c + 4] * w11;
+      o[p + 1] = data[a + 1] * w00 + data[a + 5] * w10 + data[c + 1] * w01 + data[c + 5] * w11;
+      o[p + 2] = data[a + 2] * w00 + data[a + 6] * w10 + data[c + 2] * w01 + data[c + 6] * w11;
+      o[p + 3] = 255;
+    }
+  }
+  return { width: W, height: H, data: o };
+}

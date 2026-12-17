@@ -227,8 +227,9 @@ export function hitBetweenBounces(
   const vb = vel(fb, t);
   const rel = Math.hypot(va[0] - vb[0], va[1] - vb[1], va[2] - vb[2]);
   const rms = Math.sqrt(best.cost / Math.max(1, fa.n + fb.n));
-  // 時刻の不確かさ：2 本が交わりきらない距離 ÷ 相対速度 ＋ 下限
-  const tSigma = Math.sqrt((dmin / Math.max(rel, 1)) ** 2 + (0.15 / fps) ** 2);
+  // 時刻の不確かさ：2 本が交わりきらない距離 ÷ 相対速度 ＋ 球が見えなかった間（2 コマを超える欠け）のどこかで打った分（一様分布の σ）＋ 下限
+  const gap = Math.max(0, tR - tL - 2 / fps) / Math.sqrt(12);
+  const tSigma = Math.sqrt((dmin / Math.max(rel, 1)) ** 2 + gap * gap + (0.15 / fps) ** 2);
   return { t, tSigma, image, pos, rms, speedBefore: Math.hypot(va[0], va[1], va[2]), speedAfter: Math.hypot(vb[0], vb[1], vb[2]) };
 }
 

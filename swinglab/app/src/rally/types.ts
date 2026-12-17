@@ -85,6 +85,39 @@ export type RallyFrame = {
   poses?: PersonPose[];
   /** 手ブレの補正量（解析フレームの px、基準のコマからのずれ）。balls はずれを戻した基準の座標 */
   shift?: [number, number];
+  /**
+   * コートの追跡の結果（config.frames.followCamera のとき）。このときの balls は、このコマの座標を
+   * 基準の座標（RallyFrames.followRef）へ G = trackH · H⁻¹ で写したもの。poses はこのコマの座標のまま。
+   */
+  camera?: FrameCamera;
+};
+
+/**
+ * 追跡の基準。ボールの座標は「最初に追えたコマ」の画像座標で、コマ t の点 p は G = trackH · H(t)⁻¹ で写してある。
+ * コートの絶対の位置合わせ（courtH）は、冒頭の検出（courts）を追跡の動きで基準のコマに写してから結合したもの。
+ */
+export type FollowRef = {
+  /** 基準のコマの、追跡の H（コート座標 → 解析フレームの px） */
+  trackH: Homography;
+  /** 基準のコマの、冒頭の検出から合わせたコート（analyzeRally はこれをコートとして使う） */
+  courtH: Homography;
+  /**
+   * 場面の切り替え（カット・撮る位置の変更）で区間が分かれたときだけ。区間ごとの基準（最初の区間は trackH・courtH と同じ）。
+   * 区間 k のコマ（FrameCamera.seg === k）の球・骨格は、その区間の基準のコマの座標
+   */
+  segments?: { i: number; t: number; trackH: Homography; courtH: Homography }[];
+};
+
+/** そのコマのコートの追跡の結果 */
+export type FrameCamera = {
+  /** 追跡の H（コート座標 → このコマの解析フレームの px）。追えなかったコマは最後に追えたもの */
+  H: Homography;
+  /** 追えたか（白線の一致・残差・カメラの位置の条件） */
+  ok: boolean;
+  /** 見えているモデル線の上で白線が当てはめの近くにあった割合（0〜1） */
+  agreement: number;
+  /** 区間の番号（場面の切り替えで増える。0 のときは省く）。FollowRef.segments の添字 */
+  seg?: number;
 };
 
 /** WebView でのコート検出の結果（フレームごと） */
@@ -111,6 +144,12 @@ export type RallyRunStats = {
   poseMs: number;
   courtMs: number;
   delegate: 'GPU' | 'CPU' | null;
+  /** カメラを追跡したとき（ballMs の内訳）：コートの当て直し・前後のコマの位置合わせ（ms）、追えなかったコマ数 */
+  trackMs?: number;
+  warpMs?: number;
+  lostFrames?: number;
+  /** 場面の切り替え（カット）を見つけて区間を分けた数 */
+  cuts?: number;
 };
 
 /** WebView の 'rally' 解析の結果 */
@@ -128,6 +167,8 @@ export type RallyFrames = {
   courts: CourtSample[];
   /** 途中の測り直し（カメラが動いたかの確認） */
   courtChecks: CourtCheck[];
+  /** カメラを追跡したとき：ボールの座標の基準（RallyFrameProcessor.followReference()） */
+  followRef?: FollowRef;
   stats?: RallyRunStats;
 };
 
@@ -302,7 +343,7 @@ export type RallyEngineResult = {
     result: CourtResult;
     /** 四隅（正規化座標、手前左→手前右→奥右→奥左）。rally-spec.md §6.2 court.corners */
     corners: [number, number][] | null;
-    /** カメラが動いた（一致率が下がった）区間。この区間の球は数値を出さない */
+    /** コートを追えなかった（カメラが大きく動いた・白線が見えない）区間。この区間の球は数値を出さない */
     excludedRanges: { start: number; end: number; reason: 'camera_moved' }[];
   };
   rallies: RallySegment[];
@@ -315,4 +356,23 @@ export type RallyEngineResult = {
   width: number;
   height: number;
   fps: number;
+  /**
+   * カメラの動き（コートを毎コマ追跡したときだけ）。track・events・detail の画像座標は「基準の座標」
+   * （冒頭のコートの写り方）なので、再生中のコマに重ねるときは frameImagePoint で直す。
+   */
+  camera?: CameraTrack;
+};
+
+export type CameraTrack = {
+  /** コマごとの、コート座標 → そのコマの解析フレームの px（時刻順） */
+  frames: { t: number; H: Homography; ok: boolean }[];
+  /** 基準のコートからのいちばん大きいずれ（px、解析フレーム）。0 に近ければカメラは止まっていた */
+  maxMovePx: number;
+  /** 追えなかった時間の合計（秒） */
+  lostSec: number;
+  /**
+   * 場面の切り替えで区間が分かれたときだけ：区間の始まりの時刻と、その区間の「基準の座標」のコート
+   * （区間ごとに別に解析する。frameImagePoint はこれを使う）
+   */
+  segments?: { start: number; courtH: Homography }[];
 };
