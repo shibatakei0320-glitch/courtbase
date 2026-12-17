@@ -1,0 +1,325 @@
+/**
+ * ラリー分析の設定値。
+ *
+ * 出典の書き方
+ * - 【ITF】ルールで決まっている寸法。
+ * - 【研究部§n】docs/rally-evidence.md §9「開発部への推奨パラメータ」（rallyParamsVersion 0.1.0-research）。
+ *   どれも論文の値ではなく「アプリ目安・暫定」。β と合成データで見直す。
+ * - 【企画部§n】docs/rally-spec.md の数値定義（【仮置き】を含む）。
+ * - 【開発部】合成データで動きを確かめるために開発部が置いた値（根拠なし、要見直し）。
+ * px の値は特に断りがなければ「解析フレーム 640px 幅」に正規化した値。
+ */
+
+/** 【ITF】コート寸法（m）。原点はネットの中央の真下、x は撮影者から見て右が正、y は相手側が正（自分の側が負）。 */
+export const COURT = {
+  length: 23.77,
+  halfLength: 11.885,
+  doublesWidth: 10.97,
+  doublesHalfWidth: 5.485,
+  singlesWidth: 8.23,
+  singlesHalfWidth: 4.115,
+  /** ネットからサービスラインまで */
+  serviceLineFromNet: 6.4,
+  /** ネットの高さ（中央） */
+  netHeightCenter: 0.914,
+} as const;
+
+export const RALLY_ENGINE_VERSION = 'rally-0.1.0';
+export const RALLY_PARAMS_VERSION = '0.1.0-research';
+
+export type FpsDependent = { fps30: number; fps60: number };
+
+export type RallyConfig = {
+  // ---- フレーム取得（WebView） ----
+  frames: {
+    /** 解析フレーム（座標の基準・姿勢推定の座標の換算）の幅（px）【開発部】 */
+    analysisWidth: number;
+    /** ボール検出の切り出しの最大幅（px）。コートの範囲を元の解像度で切り出し、これを超えるときだけ縮める【研究部§2.3-3】 */
+    ballCropMaxWidth: number;
+    /** 差分画像を max-pool で縮める倍率（1 で縮めない）【研究部§2.3-3】 */
+    ballPool: number;
+    /** コート検出に使うフレームの幅（px）。遠くの線は細いので大きめ【開発部】 */
+    courtWidth: number;
+    /** 姿勢推定の間隔（fps）【開発部】 */
+    poseFps: number;
+    /** 姿勢推定で探す人数（手前・奥）【開発部】 */
+    numPoses: number;
+    /** 奥の人だけ切り出して拡大する高さ（px、目安 256）。0 で奥の切り出しをしない。参照動画では奥の人が取れず姿勢推定の時間が約1.6倍になったため既定は 0【開発部】 */
+    farPoseHeight: number;
+    /** 冒頭でコート検出に使うフレーム数（中央値をとる）【開発部】 */
+    courtFramesAtStart: number;
+    /** 途中でコートの一致率を測り直す間隔（秒）【研究部§3.3「数秒ごと」】 */
+    courtRecheckSec: number;
+    /** 1フレームあたりの候補点の上限【開発部】 */
+    maxCandidatesPerFrame: number;
+    /** 手ブレの補正（平行移動、コマの間まで）【開発部】 */
+    stabilize: boolean;
+  };
+  // ---- コート検出 ----
+  court: {
+    /** 白線とみなす最低の明るさ（0〜255）【開発部】 */
+    minLuma: number;
+    /** 線の画素が両隣より明るい差【開発部】 */
+    minContrast: number;
+    /** 線の太さの半分の目安（px、courtWidth=960 のとき）【開発部】 */
+    lineHalfWidthPx: number;
+    /** 彩度がこれより大きい画素は白線でない（0〜1）【開発部】 */
+    maxSaturation: number;
+    /** Hough の候補直線の数の上限（横・縦それぞれ）【開発部】 */
+    maxLinesPerGroup: number;
+    /** 直線として採る最低の画素数（courtWidth に対する比）【開発部】 */
+    minLineVotesRatio: number;
+    /** 当てはめの当たり判定の距離（px、960 幅）【開発部】 */
+    hitTolerancePx: number;
+    /** 合格：見えているモデル線と白線の一致率【研究部§9 court.autoDetect.minLineAgreement】 */
+    minLineAgreement: number;
+    /** 合格：再投影誤差の中央値（px、640 幅）【研究部§9 maxMedianReprojErrorPx】 */
+    maxMedianReprojErrorPx: number;
+    /** 一致率がこれを下回った区間はカメラが動いたとみなして外す【研究部§9 cameraMovedAgreementBelow】 */
+    cameraMovedAgreementBelow: number;
+    /** 一致した線がこれ未満なら失敗【開発部】 */
+    minMatchedLines: number;
+    /** ボール候補を残す範囲：コートの外側の余白（m）【研究部§2.3-1「コート＋周囲3m」】 */
+    ballRegionMarginM: number;
+  };
+  // ---- ボール候補 ----
+  ball: {
+    /** コマ全体の明るさをそろえてから差分をとる（照明のちらつき対策）【研究部§9 normalizeFrameBrightness】 */
+    normalizeBrightness: boolean;
+    /** フレーム差分の閾値（輝度、0〜255）【開発部】 */
+    diffThreshold: number;
+    /** 背景の縁でのずれの許容（px）。差分の閾値に「前のコマの勾配 × これ」を足す【開発部】 */
+    edgeTolerancePx: number;
+    /** 黄緑の色相の範囲（度）【開発部】 */
+    hueMin: number;
+    hueMax: number;
+    /** 黄緑とみなす最低の彩度（0〜1）【開発部】 */
+    minSaturation: number;
+    /** 夜間の照明で白っぽく写るボールも候補にする【研究部§2.3-4「夜間は条件をゆるめる」】 */
+    allowWhitish: boolean;
+    /** 白っぽいボールとみなす最低の明るさ【開発部】 */
+    whitishMinLuma: number;
+    /** 候補の面積（px、640 幅）【開発部】 */
+    minArea: number;
+    maxArea: number;
+    /** 細長さ（長辺/短辺）の上限。ブラーの帯は長さ方向を許す【研究部§2.3-4】 */
+    maxElongation: number;
+    /** 人物（骨格の範囲）の中の候補に掛ける係数【研究部§2.3-4「低い重み」】 */
+    insidePersonWeight: number;
+    /** 骨格の外接矩形を広げる比率【開発部】 */
+    personBoxPad: number;
+  };
+  // ---- 追跡 ----
+  track: {
+    /** 予測位置からの許容距離（px、640 幅）【開発部】 */
+    gatePx: number;
+    /** 1フレーム欠けるごとにゲートを広げる量（px）【開発部】 */
+    gateGrowPx: number;
+    /** 欠けをつなぐ・補間する最大フレーム数【研究部§9 maxGapFrames】 */
+    maxGapFrames: FpsDependent;
+    /** 軌跡として残す最小の点数【開発部】 */
+    minTrackPoints: number;
+    /** 動かない候補（照明など）を除く：全体の移動量の下限（px）【開発部】 */
+    minTravelPx: number;
+    /** 外れ値とみなす残差（px）【開発部】 */
+    outlierPx: number;
+    /** 新しい軌跡を始める候補の最低スコア【開発部】 */
+    minStartScore: number;
+  };
+  // ---- 打球・バウンド ----
+  events: {
+    /** 折れの検出：前後それぞれ何点で速度を当てはめるか【開発部】 */
+    fitPoints: number;
+    /** 打球とみなす速度の変化（px/s、640 幅）【開発部】 */
+    minHitKickPxPerSec: number;
+    /** バウンドとみなす、画面上の縦速度の上向きの変化（px/s、640 幅。縦の成分で判定）【開発部】 */
+    minBounceKickPxPerSec: number;
+    /** 打球の近くにあるべき手首までの距離（肩〜足首の長さに対する比）【開発部】 */
+    wristNearRatio: number;
+    /** バウンドの位置がコートの外にどれだけはみ出してよいか（m）【開発部】 */
+    bounceCourtMarginM: number;
+    /** 打球どうしの最小間隔（秒）【開発部】 */
+    minHitIntervalSec: number;
+  };
+  // ---- 球速 ----
+  speed: {
+    /** 打球〜バウンドの間に見えた（補間でない）点の数の下限【研究部§9 minTrackedPoints】 */
+    minTrackedPoints: FpsDependent;
+    /** 期待のコマ数に対する見えたコマの割合の下限【研究部§9】 */
+    minTrackedFraction: number;
+    /** 軌跡への当てはめの残差 RMS の上限（px、640 幅）【研究部§9】 */
+    maxFitResidualRmsPx: number;
+    /** バウンド位置の不確かさ（1σ）の上限（m）【研究部§9】 */
+    maxBounceSigmaM: number;
+    /** 打った位置の不確かさ（1σ）の上限（m）【研究部§9】 */
+    maxHitPosSigmaM: number;
+    /** 時間の不確かさ（1σ ÷ 時間）の上限【CEO指示 2026-12-17：10% を超えたら null】 */
+    maxTimeRelError: number;
+    /** 距離と時間を合わせた相対誤差（1σ）の上限【研究部§9 maxRelativeError1Sigma_withSubframe】 */
+    maxRelativeError: number;
+    /** 相対誤差がこれ以下なら speedConfidence 'high'（それ以外で上限内は 'medium'）【開発部】 */
+    highConfidenceRelError: number;
+    /** 打った位置〜バウンドの距離の範囲（m）【研究部§9 distanceRangeM】 */
+    distanceRangeM: [number, number];
+    /** 妥当範囲（km/h、平均の速さ）。外は null【研究部§9 plausibleAvgKmh】 */
+    plausibleKmh: { groundstroke: [number, number]; serve: [number, number]; unknown: [number, number] };
+    /** 打った位置の不確かさ（1σ、m）：手前＝両足首の中点、奥＝人の枠の下端【研究部§4.2】 */
+    hitPosSigmaNearM: number;
+    hitPosSigmaFarM: number;
+    /** バウンド位置の不確かさの下限（px、画面上の 1σ）【開発部】 */
+    bounceMinSigmaPx: number;
+  };
+  // ---- 深い球・コース・種類 ----
+  depth: {
+    /** 深い球：相手のベースラインからこの距離（m）以内【CEO決定・研究部§6.2（アプリの定義）】 */
+    deepWithinFromBaselineM: number;
+    /** ベースラインの外のこの距離（m）までは深い球に含める【企画部§4.4・研究部§9】 */
+    includeBeyondBaselineM: number;
+    /** ラインの内外この距離（m）は near_line（イン・アウトを判定しない）【企画部§4.4 仮置き】 */
+    nearLineM: number;
+  };
+  course: {
+    /** センター：着地点の |x| がシングルス幅の 1/3 の半分未満（m）【企画部§4.3・研究部§9】 */
+    centreBandHalfWidthM: number;
+    /** 打った位置の |x| がこれ未満で左右の帯に落ちたらコースを出さない（m）【企画部§4.3 仮置き】 */
+    centreHitHalfWidthM: number;
+  };
+  shotType: {
+    /** 両手打ちとみなす両手首の距離（肩幅に対する比）【研究部§9】 */
+    twoHandedWristRatio: number;
+    /** 打点の前後何コマを見るか（30fps のコマ）【研究部§9 impactWindowFrames】 */
+    impactWindowFrames: number;
+    /** 肩・肘・手首の信頼度の平均の下限【研究部§9】 */
+    minUpperLimbConfidence: number;
+    /** サーブとみなす打った位置：ベースラインからの距離（m、内側）【開発部】 */
+    serveBaselineWithinM: number;
+  };
+  rally: {
+    /** ボールがこの時間（秒）見えなければラリーを区切る【企画部§4.1 仮置き】 */
+    gapSec: number;
+  };
+  summary: {
+    /** 直近何球【企画部§4.6】 */
+    recentCount: number;
+    /** 平均球速を出す最少の球数【企画部§4.7 仮置き・研究部§9】 */
+    minSpeedShotsForAverage: number;
+  };
+  /** 利き手（S21 の値） */
+  hand: 'right' | 'left';
+};
+
+export const DEFAULT_RALLY_CONFIG: RallyConfig = {
+  frames: {
+    analysisWidth: 640,
+    ballCropMaxWidth: 1280,
+    ballPool: 2,
+    courtWidth: 960,
+    poseFps: 15,
+    numPoses: 2,
+    farPoseHeight: 0,
+    courtFramesAtStart: 5,
+    courtRecheckSec: 3,
+    maxCandidatesPerFrame: 8,
+    stabilize: true,
+  },
+  court: {
+    minLuma: 110,
+    minContrast: 16,
+    lineHalfWidthPx: 4,
+    maxSaturation: 0.4,
+    maxLinesPerGroup: 10,
+    minLineVotesRatio: 0.03,
+    hitTolerancePx: 2.5,
+    minLineAgreement: 0.6,
+    maxMedianReprojErrorPx: 3.0,
+    cameraMovedAgreementBelow: 0.4,
+    minMatchedLines: 4,
+    ballRegionMarginM: 3,
+  },
+  ball: {
+    normalizeBrightness: true,
+    diffThreshold: 12,
+    edgeTolerancePx: 0.35,
+    hueMin: 45,
+    hueMax: 95,
+    minSaturation: 0.22,
+    allowWhitish: true,
+    whitishMinLuma: 170,
+    minArea: 1,
+    maxArea: 220,
+    maxElongation: 6,
+    insidePersonWeight: 0.3,
+    personBoxPad: 0.15,
+  },
+  track: {
+    gatePx: 30,
+    gateGrowPx: 12,
+    maxGapFrames: { fps30: 2, fps60: 3 },
+    minTrackPoints: 4,
+    minTravelPx: 10,
+    outlierPx: 5,
+    minStartScore: 0.25,
+  },
+  events: {
+    fitPoints: 4,
+    minHitKickPxPerSec: 150,
+    minBounceKickPxPerSec: 50,
+    wristNearRatio: 0.6,
+    bounceCourtMarginM: 3,
+    minHitIntervalSec: 0.4,
+  },
+  speed: {
+    minTrackedPoints: { fps30: 8, fps60: 12 },
+    minTrackedFraction: 0.6,
+    maxFitResidualRmsPx: 2.5,
+    maxBounceSigmaM: 0.75,
+    maxHitPosSigmaM: 1.0,
+    maxTimeRelError: 0.1,
+    maxRelativeError: 0.08,
+    highConfidenceRelError: 0.04,
+    distanceRangeM: [5, 30],
+    plausibleKmh: { groundstroke: [20, 160], serve: [30, 230], unknown: [20, 230] },
+    hitPosSigmaNearM: 0.5,
+    hitPosSigmaFarM: 1.0,
+    bounceMinSigmaPx: 0.5,
+  },
+  depth: {
+    deepWithinFromBaselineM: 4.0,
+    includeBeyondBaselineM: 0.3,
+    nearLineM: 0.3,
+  },
+  course: {
+    centreBandHalfWidthM: COURT.singlesWidth / 6,
+    centreHitHalfWidthM: 0.5,
+  },
+  shotType: {
+    twoHandedWristRatio: 0.6,
+    impactWindowFrames: 3,
+    minUpperLimbConfidence: 0.5,
+    serveBaselineWithinM: 1.5,
+  },
+  rally: { gapSec: 2 },
+  summary: { recentCount: 5, minSpeedShotsForAverage: 3 },
+  hand: 'right',
+};
+
+type DeepPartial<T> = { [K in keyof T]?: T[K] extends readonly unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
+export type RallyConfigInput = DeepPartial<RallyConfig>;
+
+/** 既定値に一部だけ上書きした設定を作る（1段目のセクション単位でマージ） */
+export function makeRallyConfig(over: RallyConfigInput = {}): RallyConfig {
+  const out = JSON.parse(JSON.stringify(DEFAULT_RALLY_CONFIG)) as RallyConfig;
+  for (const key of Object.keys(over) as (keyof RallyConfig)[]) {
+    const section = over[key];
+    if (section && typeof section === 'object' && !Array.isArray(section)) Object.assign(out[key] as object, section);
+    else if (section !== undefined) (out as Record<string, unknown>)[key] = section;
+  }
+  return out;
+}
+
+/** fps に応じた値（30fps と 60fps の間は線形） */
+export function byFps(v: FpsDependent, fps: number): number {
+  if (fps <= 30) return v.fps30;
+  if (fps >= 60) return v.fps60;
+  return Math.round(v.fps30 + ((v.fps60 - v.fps30) * (fps - 30)) / 30);
+}

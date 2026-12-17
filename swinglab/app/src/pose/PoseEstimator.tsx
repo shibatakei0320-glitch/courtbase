@@ -4,6 +4,9 @@
  *   const ref = useRef<PoseEstimatorHandle>(null);
  *   <PoseEstimator ref={ref} onStatus={...} onProgress={...} />
  *   const { track } = await ref.current!.estimate(videoUri, { sampleFps: 60 });
+ *   // ラリー分析：WebView でボール候補・骨格・コートを取り、RN 側の analyzeRally で計算する
+ *   const frames = await ref.current!.estimateRally(videoUri, { fps: 30 });
+ *   const result = analyzeRally(frames);   // src/rally
  *
  * WebView は画面には見せない（1px・透明）。動画はアプリ領域にコピーしてから WebView に渡し、終わったら消す。
  */
@@ -12,6 +15,7 @@ import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import type { PoseTrack } from '../analysis/types';
+import type { RallyFrames } from '../rally/types';
 import { isLocalPoseUrl } from './network';
 import { clearStagedVideos, preparePoseRuntime, stageVideo, type PoseRuntime } from './poseAssets';
 import {
@@ -20,6 +24,7 @@ import {
   type FromWebMessage,
   type PoseInitConfig,
   type PoseRunStats,
+  type RallyAnalyzeRequest,
   type ToWebMessage,
 } from './protocol';
 
@@ -34,8 +39,14 @@ export type EstimateOptions = {
 
 export type EstimateResult = { track: PoseTrack; stats: PoseRunStats };
 
+export type EstimateRallyOptions = Omit<RallyAnalyzeRequest, 'requestId' | 'videoUrl'>;
+
+export type RallyProgress = Extract<FromWebMessage, { type: 'rally_progress' }>;
+
 export type PoseEstimatorHandle = {
   estimate(videoUri: string, opts?: EstimateOptions): Promise<EstimateResult>;
+  /** ラリー分析の前半（WebView 側）。返り値を src/rally の analyzeRally に渡す */
+  estimateRally(videoUri: string, opts?: EstimateRallyOptions): Promise<RallyFrames>;
   cancel(): void;
   status: PoseEstimatorStatus;
 };
@@ -45,6 +56,8 @@ type Props = {
   config?: PoseInitConfig;
   onStatus?: (status: PoseEstimatorStatus, detail?: string) => void;
   onProgress?: (done: number, total: number) => void;
+  /** ラリー分析の進み具合（コート検出の結果も最初に1回来る） */
+  onRallyProgress?: (p: RallyProgress) => void;
   /** 開発用: WebView 内のログ */
   onLog?: (message: string) => void;
 };
@@ -54,12 +67,14 @@ const TypedWebView = WebView<object>;
 type WebViewInstance = InstanceType<typeof TypedWebView>;
 
 type Pending = { resolve: (r: EstimateResult) => void; reject: (e: Error) => void };
+type RallyPending = { resolve: (r: RallyFrames) => void; reject: (e: Error) => void };
 
-export function PoseEstimator({ ref, config, onStatus, onProgress, onLog }: Props) {
+export function PoseEstimator({ ref, config, onStatus, onProgress, onRallyProgress, onLog }: Props) {
   const webRef = useRef<WebViewInstance>(null);
   const [runtime, setRuntime] = useState<PoseRuntime | null>(null);
   const [status, setStatusState] = useState<PoseEstimatorStatus>('preparing');
   const pending = useRef(new Map<string, Pending>());
+  const rallyPending = useRef(new Map<string, RallyPending>());
   const readyWaiters = useRef<{ resolve: () => void; reject: (e: Error) => void }[]>([]);
   const statusRef = useRef(status);
 
@@ -128,12 +143,23 @@ export function PoseEstimator({ ref, config, onStatus, onProgress, onLog }: Prop
           p?.resolve({ track: msg.track, stats: msg.stats });
           break;
         }
+        case 'rally_progress':
+          onRallyProgress?.(msg);
+          break;
+        case 'rally_result': {
+          const p = rallyPending.current.get(msg.requestId);
+          rallyPending.current.delete(msg.requestId);
+          setStatus('ready');
+          p?.resolve(msg.frames);
+          break;
+        }
         case 'error': {
           if (msg.stage === 'init') {
             fail(msg.message);
           } else if (msg.requestId) {
-            const p = pending.current.get(msg.requestId);
+            const p = pending.current.get(msg.requestId) ?? rallyPending.current.get(msg.requestId);
             pending.current.delete(msg.requestId);
+            rallyPending.current.delete(msg.requestId);
             setStatus('ready');
             p?.reject(new Error(msg.message));
           } else {
@@ -146,7 +172,7 @@ export function PoseEstimator({ ref, config, onStatus, onProgress, onLog }: Prop
           break;
       }
     },
-    [config, fail, onLog, onProgress, send, setStatus],
+    [config, fail, onLog, onProgress, onRallyProgress, send, setStatus],
   );
 
   const estimate = useCallback(
@@ -168,9 +194,28 @@ export function PoseEstimator({ ref, config, onStatus, onProgress, onLog }: Prop
     [send, setStatus, waitReady],
   );
 
+  const estimateRally = useCallback(
+    async (videoUri: string, opts: EstimateRallyOptions = {}): Promise<RallyFrames> => {
+      await waitReady();
+      if (statusRef.current === 'busy') throw new Error('busy');
+      const videoUrl = await stageVideo(videoUri);
+      const requestId = `rally-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setStatus('busy');
+      try {
+        return await new Promise<RallyFrames>((resolve, reject) => {
+          rallyPending.current.set(requestId, { resolve, reject });
+          send({ type: 'rally', requestId, videoUrl, ...opts });
+        });
+      } finally {
+        clearStagedVideos();
+      }
+    },
+    [send, setStatus, waitReady],
+  );
+
   const cancel = useCallback(() => send({ type: 'cancel' }), [send]);
 
-  useImperativeHandle(ref, () => ({ estimate, cancel, status }), [estimate, cancel, status]);
+  useImperativeHandle(ref, () => ({ estimate, estimateRally, cancel, status }), [estimate, estimateRally, cancel, status]);
 
   if (!runtime) return null;
   return (
@@ -200,7 +245,9 @@ export function PoseEstimator({ ref, config, onStatus, onProgress, onLog }: Prop
         onContentProcessDidTerminate={() => {
           // iOS でメモリ不足などで WebView が落ちたとき: 途中の解析は失敗にして読み込み直す
           for (const p of pending.current.values()) p.reject(new Error('webview terminated'));
+          for (const p of rallyPending.current.values()) p.reject(new Error('webview terminated'));
           pending.current.clear();
+          rallyPending.current.clear();
           setStatus('loading_model');
           webRef.current?.reload();
         }}

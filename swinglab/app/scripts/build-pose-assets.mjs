@@ -2,7 +2,8 @@
 /**
  * 姿勢推定（MediaPipe Pose Landmarker）用の同梱アセットを作る。
  *
- *   assets/pose/pose.html                  … WebView で開くページ（vision_bundle + pose-runner を1枚に埋め込み）
+ *   assets/pose/pose.html                  … WebView で開くページ（vision_bundle + ラリー解析コア + pose-runner を1枚に埋め込み。
+ *                                            ラリー解析コアは src/rally/web/entry.ts を rolldown で IIFE にしたもの）
  *   assets/pose/vision_wasm_internal.jstxt … WASM ローダー（node_modules/@mediapipe/tasks-vision の .js をコピー。
  *                                            Metro が JS として束ねないよう拡張子を変えてアセット扱いにする）
  *   assets/pose/vision_wasm_internal.wasm  … WASM 本体（同上、約15MB）
@@ -67,6 +68,26 @@ function sha256(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
+/**
+ * ラリー解析コア（src/rally/web/entry.ts → window.SwingLabRally）を1本の IIFE にする。
+ * rolldown は vitest（vite）経由で入っているものを使う。見つからなければラリー解析なしで続ける。
+ */
+async function bundleRallyCore() {
+  try {
+    const { build } = await import('rolldown');
+    const res = await build({
+      input: join(root, 'src', 'rally', 'web', 'entry.ts'),
+      platform: 'browser',
+      write: false,
+      output: { format: 'iife', minify: true },
+    });
+    return res.output[0].code.replace(/<\/script/gi, '<\\/script');
+  } catch (e) {
+    log(`warning: ラリー解析コアを作れませんでした（${e.message}）。'rally' モードは使えません`);
+    return 'window.SwingLabRally = null;';
+  }
+}
+
 async function main() {
   if (!existsSync(pkgDir)) fail('@mediapipe/tasks-vision が見つかりません。先に npm install してください。');
   mkdirSync(outDir, { recursive: true });
@@ -103,15 +124,17 @@ async function main() {
   if (/odml\.pa\.googleapis\.com/.test(patchedBundle)) log('warning: odml.pa.googleapis.com がまだ残っています');
   const guard = readFileSync(join(root, 'src', 'pose', 'web', 'net-guard.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
   const version = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')).version;
+  const rallyCore = await bundleRallyCore();
   const wrapped = `(function(){var module={exports:{}};var exports=module.exports;\n${patchedBundle}\n;window.MPVision=module.exports;})();`;
   const html = template
     .replace('/*__TASKS_VISION_VERSION__*/', JSON.stringify(version))
     .replace('/*__MODEL_FILE__*/', JSON.stringify(modelFile))
     .replace('/*__NET_GUARD__*/', () => guard)
     .replace('/*__VISION_BUNDLE__*/', () => wrapped)
+    .replace('/*__RALLY_CORE__*/', () => rallyCore)
     .replace('/*__POSE_RUNNER__*/', () => runner);
   writeFileSync(join(outDir, 'pose.html'), html);
-  log(`wrote pose.html (tasks-vision ${version}, ${(html.length / 1024).toFixed(0)} KB)`);
+  log(`wrote pose.html (tasks-vision ${version}, rally core ${(rallyCore.length / 1024).toFixed(0)} KB, ${(html.length / 1024).toFixed(0)} KB)`);
 
   // 3) モデル（アプリからは固定名 model.task で require する）
   const modelDest = join(outDir, 'model.task');
