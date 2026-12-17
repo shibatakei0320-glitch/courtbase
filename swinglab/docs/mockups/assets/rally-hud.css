@@ -1,0 +1,91 @@
+/* SwingLab ラリー分析 HUD — tokens mirror app/src/theme.ts `rallyHud` (keep in sync). */
+:root{
+  --hud-band:#0E1B2A;            /* 帯の地（primary #163A5F をさらに暗くした紺） */
+  --hud-band-overlay:rgba(14,27,42,.88); /* 動画に重ねるとき（横向き・縦長動画） */
+  --hud-divider:rgba(255,255,255,.16);
+  --hud-ink:#FFFFFF;
+  --hud-ink-muted:#C9D1DA;       /* 帯の上の補助文字（これより薄い文字は禁止） */
+  --hud-accent:#4FD8E8;          /* HUDの強調（何球目・深い球・今の球のバー） */
+  --hud-bar:#7D98B3;             /* 過去の球のバー */
+  --hud-ball:#FFD400;            /* 今の球（輪） */
+  --hud-prev:#FFFFFF;            /* 前の球（点） */
+  --hud-traj-halo:rgba(0,0,0,.6);
+  --hud-num:"SF Pro Display","Roboto","Helvetica Neue",Arial,sans-serif;
+}
+.hud{background:var(--hud-band);color:var(--hud-ink);position:relative;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.hud .n{font-family:var(--hud-num);font-style:italic;font-weight:800;letter-spacing:-.01em}
+
+/* --- top band (64pt) --- */
+.hud-top{display:grid;grid-template-columns:58px 124px 1fr 1fr;height:64px;position:relative;border-bottom:1px solid var(--hud-divider)}
+.hud-top::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--hud-accent)}
+.hud-top>div{display:flex;flex-direction:column;justify-content:center;padding:0 8px 0 10px;border-left:1px solid var(--hud-divider);min-width:0}
+.hud-top .idx{border-left:0;padding-left:12px}
+.hud.landscape .hud-top .idx{border-left:1px solid var(--hud-divider);padding-left:10px}
+.hud-top .lb{font-size:13px;line-height:16px;color:var(--hud-ink-muted);font-weight:700;white-space:nowrap}
+.hud-top .v{font-size:20px;line-height:30px;font-weight:800;white-space:nowrap}
+.hud-top .v .n{font-size:30px;line-height:30px}
+.hud-top .v .u{font-size:13px;font-weight:700;color:var(--hud-accent);margin-left:3px;font-family:var(--hud-num);font-style:italic}
+.hud-top .v .ap{font-size:14px;font-weight:700;margin-right:3px}
+.hud-top .idx .n{color:var(--hud-accent)}
+.hud-top .none{color:var(--hud-ink-muted)}
+.hud-top .v.sm{font-size:16px;letter-spacing:-.02em}
+
+/* --- video area --- */
+.hud-video{position:relative;height:219px;overflow:hidden;background:#111}
+.hud-video svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.tagv{position:absolute;font-size:13px;font-weight:800;line-height:22px;padding:0 8px;background:rgba(14,27,42,.9);border-left:3px solid var(--hud-accent);color:#fff;white-space:nowrap}
+.serve{position:absolute;right:8px;top:8px;width:190px;background:rgba(14,27,42,.9);border:1.5px solid var(--hud-accent);border-radius:4px;padding:5px 9px 6px}
+.serve .h{font-size:13px;font-weight:700;color:var(--hud-ink-muted);display:flex;gap:6px;line-height:18px}
+.serve .h b{color:#fff}
+.serve .sp{display:flex;align-items:baseline;gap:4px;line-height:34px}
+.serve .sp .ap{font-size:14px;font-weight:700}
+.serve .sp .n{font-size:32px;color:var(--hud-ball)}
+.serve .sp .u{font-size:13px;font-weight:700;font-family:var(--hud-num);font-style:italic}
+.serve .ft{display:flex;justify-content:space-between;font-size:13px;color:var(--hud-ink-muted);border-top:1px solid var(--hud-divider);padding-top:2px;line-height:18px}
+.serve .ft b{color:#fff;font-family:var(--hud-num);font-style:italic}
+.nospeed{position:absolute;right:8px;bottom:8px;max-width:210px;background:rgba(14,27,42,.9);border:1.5px dashed var(--hud-ink-muted);border-radius:4px;padding:4px 9px;font-size:13px;line-height:18px;color:#fff}
+.nospeed b{display:block}
+
+/* --- bottom band --- */
+.hud-bot{display:grid;grid-template-columns:100px 1fr 136px;padding:10px 0 12px;border-top:1px solid var(--hud-divider)}
+.hud-bot>section{padding:0 10px;border-left:1px solid var(--hud-divider);min-width:0}
+.hud-bot>section:first-child{border-left:0;padding-left:12px}
+.hud-bot h4{font-size:13px;line-height:18px;font-weight:700;color:#fff;white-space:nowrap;display:flex;justify-content:space-between;gap:4px}
+.hud-bot h4 small{font-size:13px;font-weight:400;color:var(--hud-ink-muted)}
+.deep .pct{font-size:30px;line-height:36px;color:var(--hud-accent)}
+.deep .pct small{font-size:18px}
+.seg10{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;margin:2px 0 6px}
+.seg10 i{height:9px;border:1.5px solid #5E7489;transform:skewX(-18deg)}
+.seg10 i.on{background:var(--hud-accent);border-color:var(--hud-accent)}
+.deep .cap{font-size:13px;line-height:17px;color:var(--hud-ink-muted)}
+.deep .cap b{color:#fff;font-weight:700}
+.bars{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;height:96px;align-items:end;margin-top:2px}
+.bars>div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bars .val{font-size:15px;line-height:18px}
+.bars .bar{width:20px;background:var(--hud-bar);border-radius:2px 2px 0 0}
+.bars .bar.none{height:3px!important;background:none;border-top:2px dashed var(--hud-ink-muted);border-radius:0}
+.bars .bar.future{height:2px!important;background:#3A4B5E;border-radius:0}
+.bars .val.none{color:var(--hud-ink-muted);font-style:normal}
+.bars .ix{font-size:13px;line-height:18px;color:var(--hud-ink-muted);margin-top:3px;font-family:var(--hud-num);border-radius:3px;padding:0 3px}
+.bars .cur .bar{background:var(--hud-accent);box-shadow:0 0 0 2px var(--hud-band),0 0 0 3.5px #fff}
+.bars .cur .bar.none{box-shadow:none;border-top-color:var(--hud-accent)}
+.bars .cur .ix{background:var(--hud-accent);color:var(--hud-band);font-weight:800}
+.bars .cur .val{color:#fff}
+.land{display:flex;gap:6px;align-items:flex-start;margin-top:2px}
+.land svg{flex:none}
+.legend{display:flex;flex-direction:column;gap:5px;font-size:13px;line-height:16px;color:#fff;white-space:nowrap;padding-top:2px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend svg{width:14px;height:14px}
+
+/* --- landscape: bands overlay the video --- */
+.hud.landscape{width:844px;height:390px;overflow:hidden;background:#111}
+.hud.landscape .hud-video{position:absolute;inset:0;height:auto}
+.hud.landscape .hud-top{position:absolute;left:0;right:0;top:0;height:56px;background:var(--hud-band-overlay);grid-template-columns:120px 80px 200px 160px 160px;padding-left:44px}
+.hud.landscape .hud-top::before{left:44px}
+.hud.landscape .hud-bot{position:absolute;left:0;right:0;bottom:0;background:var(--hud-band-overlay);grid-template-columns:200px 300px 240px;padding:8px 44px 10px;justify-content:start}
+.hud.landscape .bars{height:70px;grid-template-columns:repeat(5,44px)}
+.hud.landscape .serve{top:64px}
+.hud-top .brand{display:none}
+.hud.landscape .hud-top .brand{display:flex}
+.brand b{font-size:15px;line-height:18px}
+.brand small{font-size:13px;color:var(--hud-ink-muted);line-height:16px}

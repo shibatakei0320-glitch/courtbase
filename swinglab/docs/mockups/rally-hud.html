@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<title>SwingLab — ラリー分析 HUD（再生画面）</title>
+<link rel="stylesheet" href="assets/swinglab.css"><link rel="stylesheet" href="assets/rally-hud.css">
+<style>
+.phone.dark{background:var(--video-bg);color:#fff;padding-bottom:24px}
+.dark .statusbar{color:#fff}
+.dark .appbar .back{background:#323B46;border-color:#323B46;color:#fff}
+.dark .appbar .sub{color:#C9D1DA}
+.dark .appbar .tool{margin-left:auto;width:44px;height:44px;border-radius:50%;background:#323B46;display:grid;place-items:center}
+.ctl{padding:10px 16px 0}
+.ballmarks{position:relative;height:26px}
+.ballmarks span{position:absolute;top:0;transform:translateX(-50%);font-size:13px;font-weight:800;line-height:20px;min-width:24px;text-align:center;border-radius:4px;background:#323B46;color:#fff}
+.ballmarks span.cur{background:#4FD8E8;color:#0E1B2A}
+.ballmarks span.none{background:none;border:1.5px dashed #C9D1DA;line-height:17px}
+.trk{position:relative;height:28px}
+.trk .g{position:absolute;top:10px;left:0;right:0;height:8px;border-radius:4px;background:#4A5563}
+.trk .d{position:absolute;top:10px;left:0;height:8px;border-radius:4px;background:#9DB8D6}
+.trk .k{position:absolute;top:0;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.3);transform:translateX(-50%)}
+.times{display:flex;justify-content:space-between;font-size:13px;color:#C9D1DA}
+.btns{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 0}
+.jb{height:48px;padding:0 14px;border-radius:12px;background:#323B46;color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;gap:4px}
+.play{width:64px;height:64px;border-radius:50%;background:#fff;color:#1A1F26;display:grid;place-items:center}
+.play svg{width:30px;height:30px}
+.opts{display:flex;gap:8px;padding:14px 16px 0}
+.tg{flex:1;height:44px;border-radius:10px;background:#323B46;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:700}
+.sw{width:40px;height:24px;border-radius:12px;background:#4FD8E8;position:relative}
+.sw::after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#0E1B2A}
+.note{margin:14px 16px 0;padding:10px 12px;border-radius:10px;background:#232A33;font-size:13px;line-height:1.55;color:#E6EBEF;display:flex;gap:8px}
+.note svg{width:18px;height:18px;flex:none;color:#4FD8E8;margin-top:1px}
+.state{width:390px;margin:28px auto 0;background:var(--video-bg);color:#fff;padding:14px 0 18px}
+.state h2{font-size:16px;line-height:1.4;padding:0 16px 4px}
+.state p{font-size:13px;line-height:1.55;color:#C9D1DA;padding:0 16px 10px}
+.landwrap{width:390px;height:181px;overflow:hidden;margin:0 auto}
+.landwrap .hud{transform:scale(.4621);transform-origin:0 0}
+.anno{width:390px;margin:28px auto 40px;background:#fff;padding:16px;font-size:14px;line-height:1.6}
+.anno h2{font-size:16px;margin-bottom:6px}
+.anno li{margin-left:18px}
+</style></head>
+<body>
+<!--SPRITE:START-->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Verdict icons: shape = currentColor, glyph = var(--glyph) -->
+  <symbol id="v-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M6.8 12.4l3.4 3.4 7-7.2" fill="none" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="v-caution" viewBox="0 0 24 24"><path d="M12 1.8L23 21.5H1z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 8.5v6.2" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.2" r="1.5" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-alert" viewBox="0 0 24 24"><path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4z" fill="currentColor"/><path d="M12 6v7.5" stroke="var(--glyph,#fff)" stroke-width="2.8" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.7" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.4"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.4" fill="currentColor"/></symbol>
+  <!-- UI icons (stroke, currentColor) -->
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M17 5L9 12l8 7z" fill="currentColor"/><rect x="5" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M7 5l8 7-8 7z" fill="currentColor"/><rect x="16.4" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6.5h14V13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z M13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5L6 5h12l2.5 8.5V19h-17zM3.5 13.5h5l1.2 2.5h4.6l1.2-2.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.2-4 4.2-6 8-6s6.8 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 11.5 9 16M4.5 11.5H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-circle" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="7" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19L18 6M10 6h8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 20h16M4 20L15 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 20a7 7 0 0 0-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+<!--SPRITE:END-->
+
+<div class="phone dark" data-shot="main">
+  <div class="statusbar"><span>18:42</span><span>5G ▮▮▮</span></div>
+  <div class="appbar">
+    <div class="back"><svg class="i"><use href="#i-back"/></svg></div>
+    <div><h1>ラリー分析</h1><div class="sub">12月17日 18:31 · 2:14 · 60fps</div></div>
+    <div class="tool" aria-label="静止画を共有"><svg class="i"><use href="#i-share"/></svg></div>
+  </div>
+
+  <div class="hud" data-hud="A"></div>
+
+  <div class="ctl">
+    <div class="ballmarks" aria-label="球の位置">
+      <span style="left:8%">1</span><span style="left:19%">2</span><span class="cur" style="left:30%">3</span><span class="none" style="left:41%">4</span><span style="left:53%">5</span><span style="left:66%">6</span><span style="left:80%">7</span><span style="left:92%">8</span>
+    </div>
+    <div class="trk"><div class="g"></div><div class="d" style="width:31%"></div><div class="k" style="left:31%"></div></div>
+    <div class="times num"><span>0:12.48</span><span>2:14.00</span></div>
+  </div>
+  <div class="btns">
+    <div class="jb"><svg class="i"><use href="#i-back"/></svg>前の球</div>
+    <div class="play" aria-label="再生"><svg><use href="#i-play"/></svg></div>
+    <div class="jb">次の球<svg class="i"><use href="#i-chev"/></svg></div>
+  </div>
+  <div class="opts">
+    <div class="tg">表示（HUD）<span class="sw" aria-label="オン"></span></div>
+    <div class="tg">速さ 1/2</div>
+  </div>
+  <div class="note"><svg><use href="#i-info"/></svg><div>球速は<b>推定</b>です。打点から最初のバウンドまでの地面の距離と時間から出した<b>平均の速さ</b>で、打った直後の速さより遅く出ます。<u>算出のしかた</u></div></div>
+</div>
+
+<div class="state" data-shot="return">
+  <h2>状態B：1球目（リターン）と相手のサーブの札</h2>
+  <p>リターンの球を再生している間、右上に相手のサーブの推定球速を出す（約2秒、または次の球まで）。</p>
+  <div class="hud" data-hud="B"></div>
+</div>
+
+<div class="state" data-shot="nospeed">
+  <h2>状態C：球速が出ない球（「—」）</h2>
+  <p>信頼度が低い球は数字を出さず「—」。上帯・棒グラフ・札で同じ「—」を使い、棒は点線にする。見失った区間の軌道は点線で、推定の線と区別する。</p>
+  <div class="hud" data-hud="C"></div>
+</div>
+
+<div class="state" data-shot="landscape">
+  <h2>横向き再生（844×390 を縮小して表示）</h2>
+  <p>動画を画面いっぱいに出し、上下の帯を不透明度 88% で重ねる。左右はノッチ・丸角を避けて 44pt 内側。</p>
+  <div class="landwrap"><div class="hud landscape" data-hud="A" data-id="L"></div></div>
+</div>
+
+<div class="anno">
+  <h2>メモ（デザイン部）</h2>
+  <ul>
+    <li>コートの絵は動画の代わり。数値・人の形はすべてダミー。</li>
+    <li>判定の色（赤・黄土・緑）は HUD に使わない。ラリー分析は「練習の見える化」で、良し悪しの判定ではないため。</li>
+    <li>軌道の水色はコーチのペンのシアンと近いので、ラリー画面の静止画に書き込むときはペンをマゼンタ／ライムだけにする（design-system.md §8.3）。</li>
+    <li>文言はすべて仮置き（ライティング部が決める）。</li>
+  </ul>
+</div>
+<script src="assets/rally.js"></script>
+</body></html>

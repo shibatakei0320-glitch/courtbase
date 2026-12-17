@@ -195,6 +195,47 @@ export const chainChart = {
   gainArrowScale: 5,
 } as const;
 
+/**
+ * ラリー分析 HUD（docs/design-system.md §8）. Mirrors docs/mockups/assets/rally-hud.css.
+ * Not a verdict: never use verdict colors (red/ochre/green) here. Contrast figures assume the worst case
+ * (pure white video under the band at bandOverlayOpacity).
+ */
+export const rallyHud = {
+  band: '#0E1B2A',
+  /** portrait + landscape video: bands sit outside the video -> opaque. Over video (landscape / 9:16 video): 0.88 */
+  bandOverlayOpacity: 0.88,
+  bandOverlayMinOpacity: 0.88, // do not lower: #C9D1DA drops below 7:1 under 0.85
+  divider: 'rgba(255,255,255,0.16)',
+  ink: '#FFFFFF', // 17.4:1 on band, 12.3:1 worst case over video
+  inkMuted: '#C9D1DA', // 11.3:1 / 7.9:1 — lightest text allowed in the HUD
+  accent: '#4FD8E8', // 10.2:1 / 7.2:1 — 何球目・深い球・今の球のバー・軌道
+  bar: '#7D98B3', // past balls in the last-5 chart (non-text)
+  ballCurrent: '#FFD400', // ring: 今の球 / current ball on video / 相手サーブの球速
+  ballPrevious: '#FFFFFF', // dot: 前の球
+  deepZoneFill: 'rgba(79,216,232,0.22)',
+  deepZoneHatch: '#4FD8E8', // 45° hatch, so the zone survives grayscale
+  trajectory: { color: '#4FD8E8', width: 3, halo: 'rgba(0,0,0,0.6)', haloWidth: 7, lostDash: [2, 5] as const, lostColor: '#C9D1DA' },
+  tagOnVideo: { bg: 'rgba(14,27,42,0.9)', rule: '#4FD8E8', ruleWidth: 3, fontSize: 13, height: 22 },
+  /** unmeasured speed: show '—' (em dash) in inkMuted; bars become a dashed baseline; boxes get dashed borders */
+  noValue: '—',
+  layout: {
+    portrait: { topBand: 64, bottomBand: 132, sideInset: 0 },
+    landscape: { topBand: 56, bottomBand: 104, sideInset: 44 },
+    columnsTop: [58, 124, 1, 1], // px, px, fr, fr
+    columnsBottom: [100, 1, 136],
+  },
+  type: {
+    label: { fontSize: 13, lineHeight: 16, fontWeight: '700' as const },
+    bigNumber: { fontSize: 30, lineHeight: 30, fontWeight: '800' as const, fontStyle: 'italic' as const },
+    word: { fontSize: 20, lineHeight: 30, fontWeight: '800' as const }, // フォア・クロス（5文字以上は16）
+    wordLong: { fontSize: 16, lineHeight: 30, fontWeight: '800' as const },
+    unit: { fontSize: 13, fontWeight: '700' as const, fontStyle: 'italic' as const },
+    barValue: { fontSize: 15, lineHeight: 18, fontWeight: '800' as const, fontStyle: 'italic' as const },
+  },
+  /** coach pens allowed on rally screens (cyan pen collides with the trajectory accent) */
+  coachPenIds: ['magenta', 'lime'] as const,
+} as const;
+
 export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
 
 export const radius = { sm: 6, md: 10, lg: 16, xl: 20, pill: 999 } as const;
@@ -256,6 +297,7 @@ export const theme = {
   skeleton,
   coachPens,
   chainChart,
+  rallyHud,
   spacing,
   radius,
   touch,

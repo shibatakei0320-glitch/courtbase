@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<title>SwingLab — ラリー結果・四隅タップ・撮影ガイド</title>
+<link rel="stylesheet" href="assets/swinglab.css"><link rel="stylesheet" href="assets/rally-hud.css">
+<style>
+.cond{display:flex;gap:6px;flex-wrap:wrap}
+.cond span{font-size:13px;font-weight:700;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-pill);padding:0 9px;line-height:26px;color:var(--ink-2)}
+.cond .conf{background:var(--primary-tint);border-color:#9DB3CC;color:var(--primary)}
+.player{border-radius:var(--r-lg);overflow:hidden;background:var(--video-bg)}
+.player .hud{width:358px}
+.player .hud-video{height:201px}
+.mini-ctl{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 10px;background:var(--video-bg)}
+.mini-ctl .jb{height:44px;padding:0 12px;border-radius:10px;background:#323B46;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;gap:2px}
+.mini-ctl .pl{width:52px;height:52px;border-radius:50%;background:#fff;display:grid;place-items:center;color:#1A1F26}
+.mini-ctl .pl svg{width:24px;height:24px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.stat{background:var(--bg);border-radius:var(--r-md);padding:10px 12px}
+.stat .lb{font-size:14px;font-weight:700;color:var(--ink-2)}
+.stat .v{font-size:28px;line-height:34px;font-weight:800}
+.stat .v small{font-size:15px;font-weight:700;margin-left:2px}
+.stat .v .ap{font-size:16px;margin-right:2px}
+.stat .s{font-size:13px;color:var(--ink-muted);line-height:1.4}
+.split{display:flex;height:28px;border-radius:6px;overflow:hidden;border:1.5px solid var(--primary);margin:6px 0 4px}
+.split div{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;white-space:nowrap}
+.split .c1{background:var(--primary);color:#fff}
+.split .c2{background:repeating-linear-gradient(45deg,#C9D7E8 0 4px,#E4ECF5 4px 8px);color:var(--primary);border-left:1.5px solid var(--primary)}
+.split .c3{background:#fff;color:var(--primary);border-left:1.5px solid var(--primary)}
+.cleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;font-weight:700;margin-bottom:4px}
+.cleg span{display:flex;align-items:center;gap:6px}
+.cleg i{width:16px;height:16px;border:1.5px solid var(--primary);border-radius:3px}
+.cleg i.c1{background:var(--primary)} .cleg i.c2{background:repeating-linear-gradient(45deg,#9DB3CC 0 3px,#E4ECF5 3px 6px)} .cleg i.c3{background:#fff}
+.kv{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.kv span{font-size:14px;font-weight:700;background:var(--surface-sunken);border-radius:var(--r-pill);padding:0 10px;line-height:30px}
+.kv b{font-variant-numeric:tabular-nums;margin-left:4px}
+.loadnote{display:flex;gap:8px;font-size:14px;line-height:1.55;color:var(--ink-2);border-top:1px solid var(--divider);margin-top:12px;padding-top:10px}
+.loadnote svg{width:18px;height:18px;flex:none;color:var(--primary);margin-top:2px}
+.landcard{display:flex;gap:14px;align-items:flex-start}
+.landcard .big{background:var(--video-bg);border-radius:10px;padding:10px 6px}
+.landcard .leg{display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.4}
+.landcard .leg span{display:flex;align-items:center;gap:6px}
+.list .rw{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--divider);min-height:60px}
+.list .rw:first-of-type{border-top:0}
+.list .no{width:34px;height:34px;border-radius:8px;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px}
+.list .t b{font-size:16px;display:block;line-height:1.35}
+.list .t span{font-size:13px;color:var(--ink-muted)}
+.list .sp{text-align:right;font-variant-numeric:tabular-nums}
+.list .sp b{font-size:20px;font-weight:800}
+.list .sp small{font-size:13px;font-weight:700;color:var(--ink-2)}
+.list .sp .ap{font-size:13px;font-weight:700;margin-right:2px}
+.list .sp .none{font-size:20px;font-weight:800;color:var(--ink-muted)}
+.deeptag{display:inline-block;font-size:12px;font-weight:700;line-height:18px;padding:0 6px;border-radius:4px;background:repeating-linear-gradient(45deg,#C9EEF3 0 3px,#E6F8FA 3px 6px);color:#0B4F58;border:1px solid #0B7C8A;margin-left:4px;vertical-align:1px}
+.nonetag{display:inline-block;font-size:12px;font-weight:700;line-height:16px;padding:0 6px;border-radius:4px;border:1.5px dashed var(--unknown);color:var(--ink-2);margin-left:4px}
+.list .cur{background:var(--primary-tint);margin:0 -16px;padding:10px 16px}
+.list .tc{display:inline-flex;align-items:center;gap:3px;font-size:13px;font-weight:700;color:var(--primary)}
+.list .tc svg{width:14px;height:14px}
+.sep{width:390px;margin:36px auto 10px;font-size:15px;font-weight:700;color:var(--ink-2);padding:0 6px}
+/* corner tap */
+.phone.dark{background:var(--video-bg);color:#fff;padding-bottom:24px;min-height:844px}
+.dark .statusbar{color:#fff}
+.dark .appbar .back{background:#323B46;border-color:#323B46;color:#fff}
+.dark .appbar .sub{color:#C9D1DA}
+.dbanner{margin:0 16px 12px;padding:10px 12px;border-radius:10px;background:#232A33;font-size:14px;line-height:1.6;color:#fff;display:flex;gap:8px}
+.dbanner svg{width:20px;height:20px;flex:none;color:#4FD8E8;margin-top:2px}
+.stage{position:relative;height:219px;overflow:hidden}
+.stage svg.scene{position:absolute;inset:0}
+.cm{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center}
+.cm i{position:absolute;inset:11px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.7),inset 0 0 0 2px rgba(0,0,0,.7)}
+.cm b{position:absolute;left:30px;top:-6px;width:24px;height:24px;border-radius:50%;background:#fff;color:#0E1B2A;font-size:14px;font-weight:800;display:grid;place-items:center;box-shadow:0 0 0 2px rgba(0,0,0,.6)}
+.cm.next i{border-style:dashed;border-color:#FFD400}
+.cm.next b{background:#FFD400}
+.loupe{position:absolute;width:96px;height:96px;border-radius:50%;overflow:hidden;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.7)}
+.loupe::after{content:"";position:absolute;left:47px;top:30px;width:2px;height:36px;background:#FFD400;box-shadow:-17px 17px 0 0 transparent}
+.loupe::before{content:"";position:absolute;left:30px;top:47px;width:36px;height:2px;background:#FFD400;z-index:1}
+.steps{padding:14px 16px 0;display:flex;flex-direction:column;gap:6px}
+.step{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;border-radius:10px;background:#232A33;font-size:15px;font-weight:700}
+.step .nb{width:26px;height:26px;border-radius:50%;background:#fff;color:#0E1B2A;display:grid;place-items:center;font-size:14px;font-weight:800}
+.step .st{margin-left:auto;font-size:13px;color:#C9D1DA;font-weight:700}
+.step.next{background:#323B46;box-shadow:inset 0 0 0 2px #FFD400}
+.step.next .nb{background:#FFD400}
+.step.next .st{color:#FFD400}
+.dbtns{display:flex;gap:10px;padding:16px 16px 0}
+.dbtns .b{flex:1;height:52px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;font-weight:700}
+.dbtns .b1{background:#323B46;color:#fff}
+.dbtns .b2{background:#4A5563;color:#C9D1DA;border:2px dashed #C9D1DA}
+.dlink{display:block;text-align:center;margin-top:10px;font-size:15px;font-weight:700;color:#fff;text-decoration:underline;line-height:44px}
+/* guide */
+.chk{display:flex;flex-direction:column}
+.chk div{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--divider);font-size:15px;line-height:1.5}
+.chk div:first-child{border-top:0;padding-top:0}
+.chk svg{width:22px;height:22px;flex:none;color:var(--primary);margin-top:1px}
+.chk small{display:block;font-size:13px;color:var(--ink-muted)}
+.ex{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ex figure{border-radius:10px;overflow:hidden;border:2px solid var(--primary);background:var(--video-bg)}
+.ex figure.ng{border:2px dashed var(--ink-muted)}
+.ex figcaption{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;padding:6px 8px;background:#fff;color:var(--ink);line-height:1.35}
+.ex figcaption i{font-style:normal;width:22px;height:22px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:800}
+.ex .ok i{background:var(--primary);color:#fff}
+.ex .ng i{border:2px solid var(--ink);color:var(--ink)}
+</style></head>
+<body>
+<!--SPRITE:START-->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Verdict icons: shape = currentColor, glyph = var(--glyph) -->
+  <symbol id="v-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M6.8 12.4l3.4 3.4 7-7.2" fill="none" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="v-caution" viewBox="0 0 24 24"><path d="M12 1.8L23 21.5H1z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 8.5v6.2" stroke="var(--glyph,#fff)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.2" r="1.5" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-alert" viewBox="0 0 24 24"><path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4z" fill="currentColor"/><path d="M12 6v7.5" stroke="var(--glyph,#fff)" stroke-width="2.8" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.7" fill="var(--glyph,#fff)"/></symbol>
+  <symbol id="v-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.4"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.4" fill="currentColor"/></symbol>
+  <!-- UI icons (stroke, currentColor) -->
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M17 5L9 12l8 7z" fill="currentColor"/><rect x="5" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M7 5l8 7-8 7z" fill="currentColor"/><rect x="16.4" y="5" width="2.6" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6.5h14V13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z M13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5L6 5h12l2.5 8.5V19h-17zM3.5 13.5h5l1.2 2.5h4.6l1.2-2.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.2-4 4.2-6 8-6s6.8 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 11.5 9 16M4.5 11.5H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-circle" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="7" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19L18 6M10 6h8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4 20h16M4 20L15 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 20a7 7 0 0 0-2.3-5.2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+<!--SPRITE:END-->
+
+<!-- ===== 1. ラリー結果 ===== -->
+<div class="phone" data-shot="result">
+  <div class="statusbar"><span>18:45</span><span>5G ▮▮▮</span></div>
+  <div class="appbar">
+    <div class="back"><svg class="i"><use href="#i-back"/></svg></div>
+    <div><h1>ラリー結果</h1><div class="sub">12月17日 18:31 · 2:14</div></div>
+  </div>
+  <div class="content">
+    <div class="cond"><span>60fps</span><span>コート：自動で検出</span><span class="conf">ボールの追跡 信頼度 中</span></div>
+
+    <div class="player">
+      <div class="hud" data-hud="A" data-id="R"></div>
+      <div class="mini-ctl">
+        <div class="jb"><svg class="i"><use href="#i-back"/></svg>前の球</div>
+        <div class="pl" aria-label="再生"><svg><use href="#i-play"/></svg></div>
+        <div class="jb">次の球<svg class="i"><use href="#i-chev"/></svg></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>まとめ</h2>
+      <div class="stats">
+        <div class="stat"><div class="lb">打った球</div><div class="v num">32<small>球</small></div><div class="s">ラリー 6本 · 最長 9球</div></div>
+        <div class="stat"><div class="lb">推定 平均球速</div><div class="v num"><span class="ap">約</span>68<small>km/h</small></div><div class="s">測れた球 26 / 32</div></div>
+        <div class="stat"><div class="lb">深い球</div><div class="v num">41<small>%</small></div><div class="s">ベースラインから4m以内<br>13 / 32 球</div></div>
+        <div class="stat"><div class="lb">相手のサーブ</div><div class="v num"><span class="ap">約</span>92<small>km/h</small></div><div class="s">推定 平均 · 6本</div></div>
+      </div>
+      <h3 style="margin-top:14px">コース</h3>
+      <div class="split" role="img" aria-label="クロス18球、センター9球、ストレート5球">
+        <div class="c1" style="width:56%">18</div><div class="c2" style="width:28%">9</div><div class="c3" style="width:16%">5</div>
+      </div>
+      <div class="cleg"><span><i class="c1"></i>クロス 18</span><span><i class="c2"></i>センター 9</span><span><i class="c3"></i>ストレート 5</span></div>
+      <div class="caption muted">判定できなかった球はコースに数えません（0球）</div>
+      <h3 style="margin-top:12px">ショット</h3>
+      <div class="kv"><span>フォア<b>15</b></span><span>片手バック<b>9</b></span><span>リターン<b>6</b></span><span>判定できず<b>2</b></span></div>
+      <div class="loadnote"><svg><use href="#i-info"/></svg><div>打った数は、体にかかった負担を考える目安になります。同じ練習の日を見比べてみましょう。</div></div>
+    </div>
+
+    <div class="card">
+      <h2>着地点（相手コート）</h2>
+      <div class="landcard" style="margin-top:10px">
+        <div class="big" id="bigCourt"></div>
+        <div class="leg">
+          <span><svg width="14" height="14"><circle cx="7" cy="7" r="3" fill="#163A5F"/></svg>着地点（1球ずつ）</span>
+          <span><svg width="16" height="12"><rect x="1" y="1" width="14" height="10" fill="#E6F8FA" stroke="#0B7C8A"/><path d="M1 11L11 1M6 11L15 2" stroke="#0B7C8A"/></svg>深い球のゾーン</span>
+          <div class="caption muted" style="margin-top:4px">バウンドが見つからなかった球（3球）は点を出していません。</div>
+          <div class="linkbtn">算出のしかた<svg class="i"><use href="#i-chev"/></svg></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card list">
+      <div class="row between"><h2>球ごと</h2><span class="caption muted">タップでその場面へ</span></div>
+      <div class="rw"><div class="no">01</div><div class="t"><b>リターン · クロス</b><span class="tc"><svg><use href="#i-film"/></svg>0:03.2</span></div><div class="sp"><span class="ap">約</span><b>40</b><small> km/h</small></div></div>
+      <div class="rw"><div class="no">02</div><div class="t"><b>フォア · クロス<span class="deeptag">深い</span></b><span class="tc"><svg><use href="#i-film"/></svg>0:06.0</span></div><div class="sp"><span class="ap">約</span><b>85</b><small> km/h</small></div></div>
+      <div class="rw cur"><div class="no">03</div><div class="t"><b>フォア · クロス<span class="deeptag">深い</span></b><span class="tc"><svg><use href="#i-film"/></svg>0:12.4 · 再生中</span></div><div class="sp"><span class="ap">約</span><b>65</b><small> km/h</small></div></div>
+      <div class="rw"><div class="no">04</div><div class="t"><b>片手バック · ストレート<span class="deeptag">深い</span></b><span class="tc"><svg><use href="#i-film"/></svg>0:15.1</span></div><div class="sp"><span class="none">—</span><br><span class="nonetag">推定できず</span></div></div>
+      <div class="rw"><div class="no">05</div><div class="t"><b>— · センター<span class="nonetag">種類は判定できず</span></b><span class="tc"><svg><use href="#i-film"/></svg>0:18.3</span></div><div class="sp"><span class="ap">約</span><b>58</b><small> km/h</small></div></div>
+      <div class="linkbtn" style="margin-top:4px">32球すべて表示<svg class="i"><use href="#i-chev"/></svg></div>
+    </div>
+
+    <div class="banner note"><svg class="i" style="color:var(--primary)"><use href="#i-info"/></svg><div>球速・コース・着地点は、スマホ1台の動画からの<b>推定</b>です。カメラの位置や明るさで変わります。信頼度が低い球は「—」にしています。</div></div>
+  </div>
+  <div class="bottombar"><div class="btn primary"><svg class="i"><use href="#i-share"/></svg>コーチに共有（数値・着地点・静止画）</div></div>
+</div>
+
+<!-- ===== 2. 四隅タップ（自動検出に失敗したときだけ） ===== -->
+<div class="sep">自動検出に失敗したときだけ出す画面</div>
+<div class="phone dark" data-shot="corners">
+  <div class="statusbar"><span>18:44</span><span>5G ▮▮▮</span></div>
+  <div class="appbar">
+    <div class="back"><svg class="i"><use href="#i-back"/></svg></div>
+    <div><h1>コートの角を合わせる</h1><div class="sub">あと1か所</div></div>
+  </div>
+  <div class="dbanner"><svg><use href="#i-info"/></svg><div>コートを自動で見つけられませんでした。いちばん外側の線の<b>四隅</b>を、番号の順にタップしてください。指をはなす前にずらして合わせられます。</div></div>
+  <div class="stage" id="cornerStage"></div>
+  <div class="steps">
+    <div class="step"><span class="nb">1</span>手前の左の角<span class="st">合わせ済み</span></div>
+    <div class="step"><span class="nb">2</span>手前の右の角<span class="st">合わせ済み</span></div>
+    <div class="step"><span class="nb">3</span>奥の右の角<span class="st">合わせ済み</span></div>
+    <div class="step next"><span class="nb">4</span>奥の左の角<span class="st">次にタップ</span></div>
+  </div>
+  <div class="dbtns">
+    <div class="b b1"><svg class="i"><use href="#i-undo"/></svg>1つ戻す</div>
+    <div class="b b2" aria-disabled="true">この4点で解析</div>
+  </div>
+  <div class="dlink">うまく合わないときは撮り方を見る</div>
+</div>
+
+<!-- ===== 3. 撮影ガイド ===== -->
+<div class="sep">撮影ガイド（ラリー分析を選んだとき・検出に失敗したとき）</div>
+<div class="phone" data-shot="guide" style="padding-bottom:110px">
+  <div class="statusbar"><span>18:20</span><span>5G ▮▮▮</span></div>
+  <div class="appbar">
+    <div class="back"><svg class="i"><use href="#i-back"/></svg></div>
+    <div><h1>ラリーの撮り方</h1><div class="sub">撮った動画を選ぶだけで自動で分析します</div></div>
+  </div>
+  <div class="content">
+    <div class="card" style="padding:12px">
+      <svg viewBox="0 0 358 150" width="334" height="140" role="img" aria-label="横から見た図：カメラはベースラインの後ろ、やや高い位置に固定し、奥のベースラインまで入れる">
+        <rect width="358" height="150" fill="#F4F6F5" rx="8"/>
+        <line x1="10" y1="122" x2="348" y2="122" stroke="#4B5563" stroke-width="2"/>
+        <rect x="70" y="118" width="270" height="6" fill="#2F5C8E"/>
+        <line x1="205" y1="122" x2="205" y2="100" stroke="#111827" stroke-width="3"/>
+        <text x="212" y="114" font-size="13" text-anchor="start" fill="#111827" font-weight="700">ネット</text>
+        <text x="70" y="142" font-size="13" text-anchor="middle" fill="#374151">手前のベースライン</text>
+        <text x="320" y="142" font-size="13" text-anchor="middle" fill="#374151">奥</text>
+        <path d="M38 122L30 60M38 122L46 60M38 122V60" stroke="#374151" stroke-width="2"/>
+        <rect x="26" y="46" width="24" height="15" rx="3" fill="#163A5F"/>
+        <path d="M50 53L340 112" stroke="#163A5F" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <path d="M50 53L72 120" stroke="#163A5F" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <text x="58" y="36" font-size="13" fill="#163A5F" font-weight="700">三脚 · フェンスに固定</text>
+        <text x="8" y="100" font-size="13" fill="#163A5F" font-weight="700" transform="rotate(-90 14 92)">やや高く</text>
+      </svg>
+    </div>
+    <div class="ex">
+      <figure class="ok"><svg id="exOk" width="171" height="96"></svg><figcaption><i>○</i>奥のベースラインまで入っている</figcaption></figure>
+      <figure class="ng"><svg id="exNg" width="171" height="96"></svg><figcaption><i>×</i>奥が切れている・傾いている</figcaption></figure>
+    </div>
+    <div class="card chk">
+      <div><svg><use href="#v-ok"/></svg><span>片方のベースラインの<b>後ろ</b>、<b>やや高い位置</b>から撮る</span></div>
+      <div><svg><use href="#v-ok"/></svg><span>手前の線すべて・ネット・<b>奥のベースライン</b>まで画面に入れる</span></div>
+      <div><svg><use href="#v-ok"/></svg><span>三脚かフェンスに<b>固定</b>して、撮っている間は動かさない</span></div>
+      <div><svg><use href="#v-ok"/></svg><span>スマホを傾けず<b>水平</b>に構える</span></div>
+      <div><svg><use href="#v-ok"/></svg><span><b>60fps</b>がおすすめ（30fpsでも分析できます）<small>速い球ほど 60fps のほうが球速を推定しやすくなります</small></span></div>
+      <div><svg><use href="#v-ok"/></svg><span>明るい場所で。夜は照明の下で<small>動画はスマホの外に送りません</small></span></div>
+    </div>
+  </div>
+  <div class="bottombar"><div class="btn primary"><svg class="i"><use href="#i-film"/></svg>動画を選ぶ</div></div>
+</div>
+
+<script src="assets/rally.js"></script>
+<script>
+(function () {
+  const R = window.Rally, L = R.L, HW = R.HW;
+  // big landing map: 29 dummy landings on the far half
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const land = [];
+  for (let i = 0; i < 29; i++) {
+    const deep = i < 13; const y = deep ? L - 0.3 - rnd() * 3.5 : 12.6 + rnd() * 6.8;
+    land.push({ x: (rnd() * 2 - 1) * 4.0, y });
+  }
+  const svg = R.miniCourt({ landings: [] }, 120, 250, 'big').replace('</svg>', land.map(d => `<circle cx="${((d.x + HW) / (2 * HW) * 120).toFixed(1)}" cy="${(250 - d.y / L * 250).toFixed(1)}" r="4" fill="#fff" stroke="#163A5F" stroke-width="1.5"/>`).join('') + '</svg>');
+  document.getElementById('bigCourt').innerHTML = svg;
+
+  // corner tap stage
+  const W = 390, H = 219, st = document.getElementById('cornerStage');
+  st.innerHTML = `<svg class="scene" width="${W}" height="${H}">${R.scene(W, H, { id: 'K' })}</svg>`;
+  const P = R.camera(W, H);
+  const cs = [[-HW, 0], [HW, 0], [HW, L], [-HW, L]];
+  cs.forEach((c, i) => {
+    const p = P(c[0], c[1], 0); const m = document.createElement('div');
+    m.className = 'cm' + (i === 3 ? ' next' : ''); m.style.left = p[0] + 'px'; m.style.top = p[1] + 'px';
+    m.innerHTML = `<i></i><b>${i + 1}</b>`; if (i === 3) m.style.opacity = '.95';
+    if (i < 3 || i === 3) st.appendChild(m);
+  });
+  const near = P(...cs.slice(0, 2).map(c => c)[0], 0);
+  // polygon of the 3 placed corners
+  const pp = cs.slice(0, 3).map(c => P(c[0], c[1], 0).map(v => v.toFixed(1)).join(',')).join(' ');
+  st.querySelector('svg').insertAdjacentHTML('beforeend', `<polyline points="${pp}" fill="none" stroke="#FFD400" stroke-width="2" stroke-dasharray="6 4"/>`);
+  // loupe magnifying corner 3 (shown while dragging)
+  const c3 = P(HW, L, 0), z = 3;
+  const lp = document.createElement('div'); lp.className = 'loupe'; lp.style.left = (c3[0] + 24) + 'px'; lp.style.top = (c3[1] + 12) + 'px';
+  lp.innerHTML = `<svg width="96" height="96" viewBox="${c3[0] - 48 / z} ${c3[1] - 48 / z} ${96 / z} ${96 / z}">${R.scene(W, H, { id: 'Z' })}</svg>`;
+  st.appendChild(lp);
+
+  // guide examples
+  const ok = document.getElementById('exOk'), ng = document.getElementById('exNg');
+  ok.innerHTML = R.scene(171, 96, { id: 'O' });
+  ng.innerHTML = `<g transform="rotate(-6 85 48) translate(0 26) scale(1.25) translate(-17 0)">${R.scene(171, 96, { id: 'N' })}</g>`;
+})();
+</script>
+</body></html>
