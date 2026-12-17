@@ -21,8 +21,8 @@ export const POST = handle(async (req: Request) => {
   assertCanWrite(u);
   const input = await readJson(req, createShareSchema, MAX_BODY_BYTES);
   const isRally = input.kind === "rally";
-  // ラリー分析は試験中（CEO 決定 2026-12-17）：会員からのラリーの共有は、会員に開けるまで受け付けない
-  if (isRally && u.kind === "member" && process.env.SWINGLAB_RALLY_MEMBERS !== "on") {
+  // ラリー分析は試験中（CEO 決定 2026-12-17）：会員に開けるまで、会員からの共有もスタッフから会員への送付も受け付けない
+  if (isRally && process.env.SWINGLAB_RALLY_MEMBERS !== "on") {
     throw new ApiError(403, "rally_trial", "ラリー分析は試験中のため、いまは共有できません");
   }
   // ラリー：判定がないので件数は 0。一覧用の値は球ごとの記録から数え直す（rally-spec §6.3）

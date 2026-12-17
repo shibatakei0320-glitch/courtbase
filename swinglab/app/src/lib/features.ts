@@ -5,8 +5,8 @@
  * - 撮ったままの実動画（昼・夜）で誤った球速 0件を確かめるまでは、コーチ・スタッフだけの試験機能。
  *   会員・保護者・ジュニア・ログインなしの入口（S02 の「＋新しく解析」・「解析する」タブ・2択の画面）には出さない。
  * - 会員に開けるときは、ビルドの環境変数 EXPO_PUBLIC_RALLY_AUDIENCE=all にする（コードは変えない）。
- * - スタッフから会員への送付（S27「会員に送る」）は、既存の権限（担当クラス・受け取りの許可・保護者の同意）のまま使える。
- *   試験中に止めるときは EXPO_PUBLIC_RALLY_STAFF_SEND=off にする。
+ * - 試験中はスタッフから会員への送付（S27「会員に送る」）も止める（会員は検証前の数値を見ない）。
+ *   開けるときは EXPO_PUBLIC_RALLY_STAFF_SEND=on（サーバーも SWINGLAB_RALLY_MEMBERS=on）にする。
  */
 import type { Role } from './permissions';
 
@@ -23,7 +23,7 @@ export type RallyFlags = {
 export function rallyFlagsFrom(env: { audience?: string; staffSend?: string }): RallyFlags {
   return {
     audience: env.audience === 'all' ? 'all' : 'staff',
-    staffSend: env.staffSend !== 'off',
+    staffSend: env.staffSend === 'on',
   };
 }
 

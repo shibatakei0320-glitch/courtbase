@@ -90,21 +90,21 @@ describe('low-quality rallies on screen', () => {
 describe('rally feature flag (CEO decision: staff-only trial)', () => {
   it('defaults to staff only; members, guests and juniors do not get rally analysis', () => {
     const f = rallyFlagsFrom({});
-    expect(f).toEqual({ audience: 'staff', staffSend: true });
+    expect(f).toEqual({ audience: 'staff', staffSend: false });
     expect(rallyAvailable('staff', f)).toBe(true);
     expect(rallyAvailable('member', f)).toBe(false);
     expect(rallyAvailable('guest', f)).toBe(false);
     expect(rallyIsTrial(f)).toBe(true);
-    // 共有：スタッフ→会員だけ（会員→コーチは開けるまで止める）
-    expect(rallyShareAllowed('staff', f)).toBe(true);
+    // 共有：試験中はスタッフ→会員も止める（会員は検証前の数値を見ない）
+    expect(rallyShareAllowed('staff', f)).toBe(false);
     expect(rallyShareAllowed('member', f)).toBe(false);
   });
 
-  it('can be opened to members, and staff sending can be turned off, without code changes', () => {
+  it('can be opened to members and staff sending turned on, without code changes', () => {
     const open = rallyFlagsFrom({ audience: 'all' });
     expect(rallyAvailable('member', open)).toBe(true);
     expect(rallyShareAllowed('member', open)).toBe(true);
     expect(rallyIsTrial(open)).toBe(false);
-    expect(rallyShareAllowed('staff', rallyFlagsFrom({ staffSend: 'off' }))).toBe(false);
+    expect(rallyShareAllowed('staff', rallyFlagsFrom({ staffSend: 'on' }))).toBe(true);
   });
 });

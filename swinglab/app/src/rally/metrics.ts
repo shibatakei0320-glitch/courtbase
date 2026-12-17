@@ -377,7 +377,7 @@ export function sameSidePairs(shots: Pick<Shot, 'rally' | 'by'>[], rally: number
 
 /**
  * ラリーごとの品質（品質チェック RA-2・CEO 決定 2026-12-17）。shots・rallies は時刻順で、rally の番号が付いていること。
- * - 同じ側が続く割合（sameSidePairs）が config.quality.maxSameSideRatio を超えたラリーは 'low'：
+ * - 同じ側が続く割合（sameSidePairs）が config.quality.maxSameSideRatio 以上のラリーと、打球が1つ以下のラリーは 'low'：
  *   球に lowQuality を付け、何球目・種類・リターン・球速・コース・深い球を出さない（着地点だけ残す）。
  * - 'ok' のラリーでも、同じ側が続いた後ろの打球は「打球かどうか確かでない」として、種類・球速・コース・深い球を出さない。
  * - 何球目（playerShotNo）は 'ok' のラリーの自分の打球だけで数え直す。
@@ -388,7 +388,8 @@ export function applyRallyQuality(shots: Shot[], rallies: RallySegment[], config
   for (const r of rallies) {
     const { same, pairs } = sameSidePairs(shots, r.index);
     const ratio = pairs ? same / pairs : 0;
-    quality.set(r.index, { quality: ratio > config.quality.maxSameSideRatio ? 'low' : 'ok', ratio: Math.round(ratio * 1000) / 1000 });
+    // CEO決定：ちょうど閾値も低品質。打球が1つ以下（pairs=0）のラリーも試験中は確かめられないので低品質
+    quality.set(r.index, { quality: pairs === 0 || ratio >= config.quality.maxSameSideRatio ? 'low' : 'ok', ratio: Math.round(ratio * 1000) / 1000 });
   }
   const strip = (s: Shot, reason: MissingReason, keepNo: boolean): Shot => {
     const missing = s.missing.filter((m) => m.field !== 'speedKmh' && m.field !== 'type' && m.field !== 'course' && m.field !== 'deep');
