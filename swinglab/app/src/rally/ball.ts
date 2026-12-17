@@ -106,7 +106,19 @@ function hueSat(r: number, g: number, b: number): { h: number; s: number } {
  * 検出に使う1コマ。lum は明るさ（無ければ作る）。M は「今のコマの px → このコマの px」の射影（カメラが動いたときの位置合わせ）。
  * null なら同じ位置（固定カメラ）。
  */
-export type BallSource = { img: RgbaImage; lum?: Float32Array; M?: number[] | null };
+export type BallSource = { img: RgbaImage; lum?: Float32Array; M?: number[] | null; yel?: Float32Array };
+
+/**
+ * RGBA → 黄色み（(R+G)/2 − B）。黄緑の球は大きく、空・白・青のコートは小さい（負）。
+ * 明るい背景（空・白い壁）の前の球は前後のコマより暗く写り、明るさの増加では見つからないため、この増加も手がかりにする。
+ */
+export function yellownessOf(img: RgbaImage, out?: Float32Array): Float32Array {
+  const { width: W, height: H, data } = img;
+  const n = W * H;
+  const l = out && out.length === n ? out : new Float32Array(n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) l[i] = 0.5 * (data[p] + data[p + 1]) - data[p + 2];
+  return l;
+}
 
 /** 双線形で明るさを読む（外なら NaN） */
 function sampleL(l: Float32Array, W: number, H: number, sx: number, sy: number): number {
@@ -197,7 +209,13 @@ export function detectBalls(
   const lumOf = (s: BallSource) => s.lum ?? (s.lum = lumaOf(s.img));
   const LB = lumOf(frames.cur);
   const mB = cfg.normalizeBrightness ? meanLumaOf(LB) : 0;
-  type Side = { l: Float32Array; M: number[] | null; g: number; src: BallSource };
+  // 黄色みは昼の明るい場面だけ（夜間照明の下では色が当てにならず、照明の色の揺れを拾う）
+  const useYel = cfg.yellowGain > 0 && meanLumaOf(LB) >= cfg.yellowMinSceneLuma;
+  const yelOf = (s: BallSource) => s.yel ?? (s.yel = yellownessOf(s.img));
+  const YB = useYel ? yelOf(frames.cur) : null;
+  const yMin = cfg.yellowMinLevel;
+  const yGain = cfg.yellowGain;
+  type Side = { l: Float32Array; M: number[] | null; g: number; src: BallSource; y: Float32Array | null };
   const side = (s: BallSource | null | undefined): Side | null => {
     if (!s || s.img.width !== W || s.img.height !== H) return null;
     const l = lumOf(s);
@@ -206,7 +224,7 @@ export function detectBalls(
       const m = meanLumaOf(l);
       g = m > 1 ? mB / m : 1;
     }
-    return { l, M: s.M ?? null, g, src: s };
+    return { l, M: s.M ?? null, g, src: s, y: useYel ? yelOf(s) : null };
   };
   const A = side(frames.prev)!;
   const C = side(frames.next)!;
@@ -238,14 +256,22 @@ export function detectBalls(
       const lb = LB[i];
       let la: number;
       let lc: number;
+      let xa = x;
+      let ya = y;
+      let xc = x;
+      let yc = y;
       if (MA) {
-        la = sampleL(A.l, W, H, ua / wa, va / wa);
+        xa = ua / wa;
+        ya = va / wa;
+        la = sampleL(A.l, W, H, xa, ya);
         ua += MA[0];
         va += MA[3];
         wa += MA[6];
       } else la = A.l[i];
       if (MC) {
-        lc = sampleL(C.l, W, H, uc / wc, vc / wc);
+        xc = uc / wc;
+        yc = vc / wc;
+        lc = sampleL(C.l, W, H, xc, yc);
         uc += MC[0];
         vc += MC[3];
         wc += MC[6];
@@ -255,20 +281,45 @@ export function detectBalls(
       const t = edge ? thr + eps * edge[i] : thr;
       let da = lb - A.g * la;
       let dc = lb - C.g * lc;
-      if (da <= t && dc <= t) continue;
-      if (da <= t || dc <= t) {
-        // 片側だけ：重なった側を 2 コマ離れたコマと比べる
-        if (da <= t && A2) {
-          const v = lumAt(A2, W, H, x, y, i);
-          if (v === v) da = Math.max(da, lb - A2.g * v);
+      let s = 0;
+      if (da > t || dc > t) {
+        if (da <= t || dc <= t) {
+          // 片側だけ：重なった側を 2 コマ離れたコマと比べる
+          if (da <= t && A2) {
+            const v = lumAt(A2, W, H, x, y, i);
+            if (v === v) da = Math.max(da, lb - A2.g * v);
+          }
+          if (dc <= t && C2) {
+            const v = lumAt(C2, W, H, x, y, i);
+            if (v === v) dc = Math.max(dc, lb - C2.g * v);
+          }
         }
-        if (dc <= t && C2) {
-          const v = lumAt(C2, W, H, x, y, i);
-          if (v === v) dc = Math.max(dc, lb - C2.g * v);
-        }
-        if (da <= t || dc <= t) continue;
+        if (da > t && dc > t) s = da < dc ? da : dc;
       }
-      const s = da < dc ? da : dc;
+      // 黄色みの増加（明るい背景の前の球）：今のコマの画素がはっきり黄色く、前後どちらよりも黄色みが増えた
+      if (YB && s === 0 && YB[i] >= yMin) {
+        const yb = YB[i];
+        const va2 = MA ? sampleL(A.y!, W, H, xa, ya) : A.y![i];
+        const vc2 = MC ? sampleL(C.y!, W, H, xc, yc) : C.y![i];
+        if (va2 === va2 && vc2 === vc2) {
+          let ea = yb - va2;
+          let ec = yb - vc2;
+          const ty = t / yGain;
+          if ((ea > ty) !== (ec > ty)) {
+            // 遅い球：重なった側を 2 コマ離れたコマと比べる
+            if (ea <= ty && A2?.y) {
+              const v = lumAt({ l: A2.y, M: A2.M }, W, H, x, y, i);
+              if (v === v) ea = Math.max(ea, yb - v);
+            }
+            if (ec <= ty && C2?.y) {
+              const v = lumAt({ l: C2.y, M: C2.M }, W, H, x, y, i);
+              if (v === v) ec = Math.max(ec, yb - v);
+            }
+          }
+          if (ea > ty && ec > ty) s = yGain * (ea < ec ? ea : ec);
+        }
+      }
+      if (s <= 0) continue;
       sig[i] = s;
       const gi = gy * GW + ((x / pool) | 0);
       if (s > gsig[gi]) gsig[gi] = s;
@@ -406,6 +457,11 @@ export function detectBalls(
       const hs = hueSat(ar, ag, ab);
       if (hs.h >= cfg.hueMin && hs.h <= cfg.hueMax && hs.s >= cfg.minSaturation) color = Math.max(color, 0.9);
       else if (cfg.allowWhitish && hs.s < 0.3 && 0.299 * ar + 0.587 * ag + 0.114 * ab >= cfg.whitishMinLuma) color = Math.max(color, 0.45);
+    }
+    // 明るい背景（空・白い壁）の前の球：明るさは下がるが、青が R・G よりずっと大きく減る（黄色みが増える）
+    if (YB) {
+      const yInc = (mr + mg) / 2 - mb;
+      if (yInc >= 25 && yInc >= 0.8 * Math.abs(Math.min(mr, mg))) color = Math.max(color, 0.9);
     }
     if (mg < mr * 0.4) color *= 0.5; // 赤・橙の増加（服など）は弱める
     if (color <= 0) continue;

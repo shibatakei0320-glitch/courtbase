@@ -13,7 +13,7 @@
  */
 import { byFps, COURT, DEFAULT_RALLY_CONFIG, type RallyConfig } from './config';
 import { applyH } from './geometry';
-import { feetImage, LM, mid, point, poseFramesAround, visible, assignSides } from './persons';
+import { bodySize as bodySizeOf, feetImage, LM, mid, point, poseFramesAround, visible, assignSides } from './persons';
 import type {
   BallTrack,
   BounceEvent,
@@ -68,15 +68,43 @@ export function segmentRallies(hits: HitEvent[], track: BallTrack, fps: number, 
 }
 
 /** 打った人の骨格（打球の前後 window の骨格のうち、その側の人） */
-function hitterPoses(frames: RallyFrame[], hit: HitEvent, ctx: MetricsContext, windowSec: number): PersonPose[] {
+function hitterPoses(frames: RallyFrame[], hit: HitEvent, ctx: MetricsContext, windowSec: number): { poses: PersonPose[]; ambiguous: boolean } {
   const out: PersonPose[] = [];
+  let unclear = 0;
+  let n = 0;
   for (const f of poseFramesAround(frames, hit.t, windowSec)) {
-    const s = assignSides(f.poses, ctx.width, ctx.height, ctx.court);
+    // ダブルス：その側の人のうち球に近い人（2 人が同じくらいなら決められない）
+    const s = assignSides(f.poses, ctx.width, ctx.height, ctx.court, hit.image);
     const p = s[hit.side];
-    if (p) out.push(p);
+    if (!p) continue;
+    n++;
+    if (s.ambiguous?.[hit.side]) unclear++;
+    out.push(p);
   }
+  // 打った人が決められない（半分以上のコマで同じ側の 2 人のどちらか分からない）：骨格を使わない（種類・打った位置を出さない）
+  if (n && unclear * 2 >= n) return { poses: [], ambiguous: true };
   if (!out.length && hit.pose) out.push(hit.pose);
-  return out;
+  return { poses: out, ambiguous: false };
+}
+
+/**
+ * 打つ前に球が遠くから飛んできたか（サーブではない：スマッシュ・ボレーなど）。打つ前 config.shotType.tossWindowSec の
+ * 見えた点のうち、打点から画面の横方向に打った人の体の大きさ × tossMaxSpreadBody より離れた点があれば true。
+ * サーブのトスは打つ人の頭の上でほぼ縦に動くだけ。
+ */
+function incomingBall(track: BallTrack, hit: HitEvent, poses: PersonPose[], ctx: MetricsContext): boolean {
+  const config = ctx.config ?? DEFAULT_RALLY_CONFIG;
+  const pose = hit.pose ?? poses[0];
+  let size = pose ? bodySizeOf(pose, ctx.width, ctx.height) : null;
+  if (!size) size = ctx.height * 0.1;
+  const lim = size * config.shotType.tossMaxSpreadBody;
+  const t0 = hit.t - config.shotType.tossWindowSec;
+  for (let f = Math.max(0, hit.frame - Math.ceil(config.shotType.tossWindowSec * ctx.fps)); f < hit.frame - 1; f++) {
+    const p = track.points[f];
+    if (!p || p.interpolated || p.t < t0) continue;
+    if (Math.abs(p.x - hit.image.x) > lim) return true;
+  }
+  return false;
 }
 
 /** 打った位置（m）と不確かさ */
@@ -90,8 +118,15 @@ function hitPosition(poses: PersonPose[], hit: HitEvent, ctx: MetricsContext): {
   const pos = applyH(ctx.court.Hinv, f);
   let sigma = hit.side === 'near' ? cfg.hitPosSigmaNearM : cfg.hitPosSigmaFarM;
   // 手前の人でも足首が見えず枠の下端を使ったときは奥と同じ扱い
-  if (hit.side === 'near' && !(visible(pose, LM.lAnkle) && visible(pose, LM.rAnkle))) sigma = cfg.hitPosSigmaFarM;
-  return { pos, sigma };
+  const ankles = visible(pose, LM.lAnkle) && visible(pose, LM.rAnkle);
+  if (hit.side === 'near' && !ankles) sigma = cfg.hitPosSigmaFarM;
+  // 足元の 1px が地面で何 m か（低い位置のカメラでは奥の 1px が 0.5m を超える）× 足元の位置の不確かさ（px、640 幅）
+  const k = ctx.width / 640;
+  const ax = applyH(ctx.court.Hinv, { x: f.x + k, y: f.y });
+  const ay = applyH(ctx.court.Hinv, { x: f.x, y: f.y + k });
+  const mPer640Px = Math.max(Math.hypot(ax.x - pos.x, ax.y - pos.y), Math.hypot(ay.x - pos.x, ay.y - pos.y));
+  sigma = Math.max(sigma, mPer640Px * (ankles && hit.side === 'near' ? cfg.hitFootSigmaPx : cfg.hitBoxSigmaPx));
+  return { pos, sigma: Math.round(sigma * 1000) / 1000 };
 }
 
 /** 種類の判定（自分の打球）。決められなければ null と信頼度 */
@@ -101,13 +136,16 @@ function classifyStroke(
   ctx: MetricsContext,
   isFirstInRally: boolean,
   hitPos: Pt | null,
+  incoming = false,
 ): { type: ShotStroke | null; confidence: number | null } {
   const config = ctx.config ?? DEFAULT_RALLY_CONFIG;
   const { width: W, height: H } = ctx;
   const nearBaseline = hitPos ? Math.abs(hitPos.y) >= COURT.halfLength - config.shotType.serveBaselineWithinM : false;
+  // サーブはラリーの最初に、ベースライン付近から、トスした球を打つ。遠くから来た球を頭の上で打つのはスマッシュ（種類の候補にないので出さない）
+  const serveOk = isFirstInRally && nearBaseline && !incoming;
   if (!poses.length) {
-    // 骨格がなくても、ラリーの最初にベースライン付近から打った球はサーブ
-    if (isFirstInRally && nearBaseline) return { type: 'serve', confidence: 0.5 };
+    // 骨格がなくても、ラリーの最初にベースライン付近からトスした球を打ったらサーブ
+    if (serveOk) return { type: 'serve', confidence: 0.5 };
     return { type: null, confidence: null };
   }
   const domW = config.hand === 'right' ? LM.rWrist : LM.lWrist;
@@ -141,9 +179,12 @@ function classifyStroke(
       if (Math.hypot(off.x - wrist.x, off.y - wrist.y) / shoulderW < config.shotType.twoHandedWristRatio) votesTwo++;
     }
   }
-  if (!usable) return { type: isFirstInRally && nearBaseline ? 'serve' : null, confidence: isFirstInRally && nearBaseline ? 0.5 : null };
-  if (votesServe * 2 > usable && (isFirstInRally || nearBaseline)) return { type: 'serve', confidence: r2(votesServe / usable) };
-  if (isFirstInRally && nearBaseline && votesServe > 0) return { type: 'serve', confidence: 0.6 };
+  if (!usable) return { type: serveOk ? 'serve' : null, confidence: serveOk ? 0.5 : null };
+  if (votesServe * 2 > usable) {
+    // 手首が頭より上：サーブの条件を満たさなければスマッシュ・ハイボレー（候補にないので出さない）
+    return serveOk ? { type: 'serve', confidence: r2(votesServe / usable) } : { type: null, confidence: null };
+  }
+  if (serveOk && votesServe > 0) return { type: 'serve', confidence: 0.6 };
   if (votesFore === votesBack) return { type: null, confidence: 0.5 };
   if (votesFore > votesBack) return { type: 'forehand', confidence: r2(votesFore / usable) };
   const two = votesTwo * 2 > usable;
@@ -151,7 +192,7 @@ function classifyStroke(
 }
 
 /** 相手コートの中か（サーブはサービスボックス）。ラインの内外 nearLineM は near_line */
-export function inCourtOf(bounce: Pt, by: 'self' | 'opponent', isServe: boolean, hitPos: Pt | null, config: RallyConfig): InCourt {
+export function inCourtOf(bounce: Pt, by: 'self' | 'opponent', isServe: boolean, hitPos: Pt | null, config: RallyConfig, sigmaM = 0): InCourt {
   const targetSign = by === 'self' ? 1 : -1;
   if (Math.sign(bounce.y) !== targetSign) return 'net';
   const y = Math.abs(bounce.y);
@@ -167,7 +208,8 @@ export function inCourtOf(bounce: Pt, by: 'self' | 'opponent', isServe: boolean,
   }
   // 境界までの符号つき距離（内側が正）
   const d = Math.min(bounce.x - xMin, xMax - bounce.x, yMax - y);
-  if (Math.abs(d) <= config.depth.nearLineM) return 'near_line';
+  // 着地点の不確かさが大きい（奥のコートが潰れて写る低い位置のカメラなど）ときは、ライン際の幅をその 2 倍まで広げる
+  if (Math.abs(d) <= Math.max(config.depth.nearLineM, 2 * sigmaM)) return 'near_line';
   return d > 0 ? 'in' : 'out';
 }
 
@@ -205,19 +247,21 @@ export function computeShots(events: RallyEvent[], track: BallTrack, frames: Ral
       if (!missing.some((m) => m.field === field)) missing.push({ field, reason });
     };
 
-    const poses = hitterPoses(frames, hit, ctx, windowSec);
-    const hp = hitPosition(poses, hit, ctx);
+    const hitter = hitterPoses(frames, hit, ctx, windowSec);
+    const poses = hitter.poses;
+    // 打った人が決められない（ダブルスで同じ側の 2 人のどちらか分からない）ときは、打った位置も出さない
+    const hp = hitter.ambiguous ? null : hitPosition(poses, hit, ctx);
     const hitPos = hp ? { x: r2(hp.pos.x), y: r2(hp.pos.y) } : null;
 
     // 種類
     let type: ShotStroke | null = null;
     let typeConfidence: number | null = null;
     if (by === 'self') {
-      const c = classifyStroke(poses, hit, ctx, firstInRally, hp?.pos ?? null);
+      const c = hitter.ambiguous ? { type: null, confidence: null } : classifyStroke(poses, hit, ctx, firstInRally, hp?.pos ?? null, incomingBall(track, hit, poses, ctx));
       type = c.type;
       typeConfidence = c.confidence;
       if (!type) miss('type', 'type_unclear');
-    } else if (firstInRally && hp && Math.abs(hp.pos.y) >= COURT.halfLength - config.shotType.serveBaselineWithinM) {
+    } else if (firstInRally && hp && Math.abs(hp.pos.y) >= COURT.halfLength - config.shotType.serveBaselineWithinM && !incomingBall(track, hit, poses, ctx)) {
       type = 'serve';
       typeConfidence = 0.6;
     }
@@ -231,9 +275,19 @@ export function computeShots(events: RallyEvent[], track: BallTrack, frames: Ral
     const bounce = bounces.find((b) => b.t > hit.t && b.t <= endT) ?? null;
     const bounceT = bounce ? r2(bounce.t) : null;
     const flightSec = bounce ? r2(bounce.t - hit.t) : null;
-    const bouncePos = bounce?.court ? { x: r2(bounce.court.x), y: r2(bounce.court.y) } : null;
+    // 着地点を出すのは、カメラを追えていて、位置が確か（不確かさ・信頼度）なバウンドだけ。
+    // 品質の低いラリーでも「参考：着地点」として出るので、ここで止める（実動画 IMG_4366：追えていない区間・不確かさ 4.8m の点が出ていた）
+    let landingReason: MissingReason | null = null;
+    if (bounce?.court) {
+      if (inRanges(bounce.t, ctx.excludedRanges)) landingReason = 'camera_moved';
+      else if ((bounce.sigmaM ?? 0) > config.depth.maxLandingSigmaM || bounce.confidence < sp.minBounceConfidence) landingReason = 'low_confidence';
+    }
+    const bouncePos = bounce?.court && !landingReason ? { x: r2(bounce.court.x), y: r2(bounce.court.y) } : null;
     let bounceReason: MissingReason = 'bounce_not_seen';
-    if (!bounce) {
+    if (landingReason) {
+      miss('bounce', landingReason);
+      bounceReason = landingReason;
+    } else if (!bounce) {
       // 次の打球まで見えていたのにバウンドがない＝ボレー
       if (next) {
         let seen = 0;
@@ -292,7 +346,8 @@ export function computeShots(events: RallyEvent[], track: BallTrack, frames: Ral
     }
 
     // 着地・コース・深い球
-    const inCourt = bouncePos ? inCourtOf(bouncePos, by, isServe, hitPos, config) : null;
+    const bounceSigma = bounce?.sigmaM ?? 0;
+    const inCourt = bouncePos ? inCourtOf(bouncePos, by, isServe, hitPos, config, bounceSigma) : null;
     let course: Course | null = null;
     let deep: boolean | null = null;
     if (by === 'self' && !isServe) {
@@ -303,6 +358,10 @@ export function computeShots(events: RallyEvent[], track: BallTrack, frames: Ral
         // 相手コートに届いていない／明らかに外：コース・深い球の分母に入れない
         miss('course', 'out_of_range');
         miss('deep', 'out_of_range');
+      } else if (bounceSigma > config.depth.maxBounceSigmaM) {
+        // 着地点が確かでない（奥のコートが潰れて写る・球が小さい）：深い球・コースを出さない（実動画 IMG_4366/4367）
+        miss('course', 'low_confidence');
+        miss('deep', 'low_confidence');
       } else {
         if (!hitPos) miss('course', 'hit_unclear');
         else {
@@ -416,7 +475,16 @@ export function applyRallyQuality(shots: Shot[], rallies: RallySegment[], config
     const s = shots[i];
     const q = quality.get(s.rally)?.quality ?? 'ok';
     if (q === 'low') {
-      out.push({ ...strip(s, 'rally_unreliable', false), lowQuality: true });
+      const low: Shot = { ...strip(s, 'rally_unreliable', false), lowQuality: true };
+      // 参考の着地点は、受ける側のコートに落ちた球だけ。打った人の側の「バウンド」は打球・ボールつきの見間違いが多い
+      // （実動画 IMG_4366/4367：手前の選手の近くの折れが自陣の着地点として出ていた）
+      // 打球の信頼度が低い球（球速の条件と同じ下限）の着地点も出さない（実動画 IMG_4366：スマッシュの後の見間違いの「打球」）
+      if (low.bounce && (low.detail.hitConfidence < config.speed.minHitConfidence || (low.by === 'self' ? low.bounce.y <= 0 : low.bounce.y >= 0))) {
+        low.bounce = null;
+        low.inCourt = null;
+        low.missing = [...low.missing.filter((m) => m.field !== 'bounce' && m.field !== 'inCourt'), { field: 'bounce', reason: 'net' }];
+      }
+      out.push(low);
       continue;
     }
     const prev = shots[i - 1];

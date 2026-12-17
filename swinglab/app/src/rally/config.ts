@@ -24,7 +24,7 @@ export const COURT = {
   netHeightCenter: 0.914,
 } as const;
 
-export const RALLY_ENGINE_VERSION = 'rally-0.2.0';
+export const RALLY_ENGINE_VERSION = 'rally-0.3.0';
 export const RALLY_PARAMS_VERSION = '0.1.0-research';
 
 export type FpsDependent = { fps30: number; fps60: number };
@@ -72,6 +72,14 @@ export type RallyConfig = {
     lineHalfWidthPx: number;
     /** 彩度がこれより大きい画素は白線でない（0〜1）【開発部】 */
     maxSaturation: number;
+    /**
+     * 白線の画素の塊（8 近傍）がこれより小さい・短い（外接矩形の長い辺、px、960 幅）ものは捨てる。0 で無効。
+     * 日の当たった芝・砂の粒を白線と取り違えないため（実動画 IMG_4367 で較正）【開発部】
+     */
+    minComponentPx: number;
+    minComponentSpanPx: number;
+    /** 小さな塊を消すのは、周り（16px 升目の 3×3、960 幅）の小さな塊の画素の割合がこれ以上の所だけ【開発部】 */
+    speckleDensity: number;
     /** Hough の候補直線の数の上限（横・縦それぞれ）【開発部】 */
     maxLinesPerGroup: number;
     /** 直線として採る最低の画素数（courtWidth に対する比）【開発部】 */
@@ -115,6 +123,15 @@ export type RallyConfig = {
     normalizeBrightness: boolean;
     /** フレーム差分の閾値（輝度、0〜255）【開発部】 */
     diffThreshold: number;
+    /**
+     * 黄色み（(R+G)/2 − B）の増加も球の手がかりにする係数（0 で使わない）。増加 × これ を明るさの増加と同じ尺度で比べる。
+     * 低い位置のカメラで空・白い壁の前を飛ぶ球（明るさは前後より下がる）のため（実動画 IMG_4367 のトス）【開発部】
+     */
+    yellowGain: number;
+    /** 黄色みの手がかりを使う画素の、今のコマの黄色みの下限（芝・暗い木の葉の揺れを拾わない）【開発部】 */
+    yellowMinLevel: number;
+    /** 黄色みの手がかりを使うのは、コマの平均の明るさがこれ以上（昼）のときだけ【開発部】 */
+    yellowMinSceneLuma: number;
     /** 背景の縁でのずれの許容（px）。差分の閾値に「前のコマの勾配 × これ」を足す【開発部】 */
     edgeTolerancePx: number;
     /** カメラが動いて前後のコマを位置合わせしたとき：差分の閾値に「前後のコマの 3×3 の明るさの幅 × これ」を足す【開発部】 */
@@ -201,6 +218,8 @@ export type RallyConfig = {
     farHitMaxHeightM: number;
     /** 追跡の欠け（隠れ・小さすぎ）をまたいで折れ（バウンド）を探す最大の長さ（秒）。前後の放物線の交わりで求める【開発部】 */
     gapKinkMaxSec: number;
+    /** 奥の打球の画像の点を地面に写した位置が、ネットよりこれ（m）以上手前なら奥の打球にしない（空中の球は奥に写るため）【開発部】 */
+    farHitNearMarginM: number;
   };
   // ---- 球速 ----
   speed: {
@@ -227,6 +246,12 @@ export type RallyConfig = {
     /** 打った位置の不確かさ（1σ、m）：手前＝両足首の中点、奥＝人の枠の下端【研究部§4.2】 */
     hitPosSigmaNearM: number;
     hitPosSigmaFarM: number;
+    /**
+     * 打った位置の不確かさの下限を、足元の画素あたりの地上距離から出すときの画素数（640 幅）。足首が見えたとき・枠の下端のとき。
+     * 撮影ガイドより低い位置のカメラ（実動画 IMG_4366/4367）では奥の 1px が 0.5m を超え、固定の 1m では甘いため【開発部】
+     */
+    hitFootSigmaPx: number;
+    hitBoxSigmaPx: number;
     /** バウンド位置の不確かさの下限（px、画面上の 1σ）【開発部】 */
     bounceMinSigmaPx: number;
     /**
@@ -249,6 +274,10 @@ export type RallyConfig = {
     includeBeyondBaselineM: number;
     /** ラインの内外この距離（m）は near_line（イン・アウトを判定しない）【企画部§4.4 仮置き】 */
     nearLineM: number;
+    /** 着地点の不確かさ（1σ、m）がこれを超える球は、深い球・コースを出さない【開発部】 */
+    maxBounceSigmaM: number;
+    /** 着地点そのもの（参考の表示を含む）を出す不確かさ（1σ、m）の上限【開発部】 */
+    maxLandingSigmaM: number;
   };
   course: {
     /** センター：着地点の |x| がシングルス幅の 1/3 の半分未満（m）【企画部§4.3・研究部§9】 */
@@ -265,6 +294,12 @@ export type RallyConfig = {
     minUpperLimbConfidence: number;
     /** サーブとみなす打った位置：ベースラインからの距離（m、内側）【開発部】 */
     serveBaselineWithinM: number;
+    /**
+     * サーブの条件（トス）：打つ前 tossWindowSec 秒の球が、打点から横に「打った人の体の大きさ × tossMaxSpreadBody」より
+     * 離れていたら、遠くから来た球（スマッシュ等）なのでサーブにしない（品質部の実動画 IMG_4366 の指摘）【開発部】
+     */
+    tossWindowSec: number;
+    tossMaxSpreadBody: number;
   };
   rally: {
     /** ボールがこの時間（秒）見えなければラリーを区切る【企画部§4.1 仮置き】 */
@@ -314,6 +349,9 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     minContrast: 16,
     lineHalfWidthPx: 4,
     maxSaturation: 0.4,
+    minComponentPx: 12,
+    minComponentSpanPx: 10,
+    speckleDensity: 0.03,
     maxLinesPerGroup: 10,
     minLineVotesRatio: 0.03,
     hitTolerancePx: 2.5,
@@ -335,6 +373,9 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
   ball: {
     normalizeBrightness: true,
     diffThreshold: 12,
+    yellowGain: 0.5,
+    yellowMinLevel: 40,
+    yellowMinSceneLuma: 90,
     edgeTolerancePx: 0.35,
     warpTolerance: 0.45,
     warpLineTolerance: 1.0,
@@ -377,6 +418,7 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     farAfterNearMinSec: 0.45,
     farHitMaxHeightM: 4,
     gapKinkMaxSec: 0.4,
+    farHitNearMarginM: 0.5,
   },
   speed: {
     minTrackedPoints: { fps30: 8, fps60: 12 },
@@ -391,6 +433,8 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     plausibleKmh: { groundstroke: [20, 160], serve: [30, 230], unknown: [20, 230] },
     hitPosSigmaNearM: 0.5,
     hitPosSigmaFarM: 1.0,
+    hitFootSigmaPx: 1,
+    hitBoxSigmaPx: 1.5,
     bounceMinSigmaPx: 0.5,
     minTimeSigmaFrames: 0.5,
     minHitConfidence: 0.5,
@@ -400,6 +444,8 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     deepWithinFromBaselineM: 4.0,
     includeBeyondBaselineM: 0.3,
     nearLineM: 0.3,
+    maxBounceSigmaM: 0.75,
+    maxLandingSigmaM: 1.0,
   },
   course: {
     centreBandHalfWidthM: COURT.singlesWidth / 6,
@@ -410,6 +456,8 @@ export const DEFAULT_RALLY_CONFIG: RallyConfig = {
     impactWindowFrames: 3,
     minUpperLimbConfidence: 0.5,
     serveBaselineWithinM: 1.5,
+    tossWindowSec: 0.8,
+    tossMaxSpreadBody: 1.5,
   },
   rally: { gapSec: 2, maxFlightSec: 3 },
   quality: { maxSameSideRatio: 0.25 },

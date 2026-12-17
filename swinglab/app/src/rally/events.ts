@@ -11,7 +11,7 @@
  */
 import { COURT, DEFAULT_RALLY_CONFIG, type RallyConfig } from './config';
 import { hitBetweenBounces, projectionOfCourt } from './ballistic';
-import { applyH } from './geometry';
+import { applyH, projectsInFront } from './geometry';
 import { assignSides, bodySize, LM, nearestPoseFrame, point, poseBox } from './persons';
 import type { BallTrack, BounceEvent, CourtFit, HitEvent, PersonPose, Pt, RallyEvent, RallyFrame, Side, TrackPoint } from './types';
 
@@ -354,9 +354,9 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
   const toN = 640 / W;
   const kinks = findKinks(track, ctx);
   const poseDt = 1.5 / Math.max(1, config.frames.poseFps);
-  const sidesAt = (t: number) => {
+  const sidesAt = (t: number, ball?: Pt) => {
     const f = nearestPoseFrame(frames, t, poseDt);
-    return f ? assignSides(f.poses, W, H, ctx.court) : { near: null, far: null };
+    return f ? assignSides(f.poses, W, H, ctx.court, ball) : { near: null, far: null };
   };
   const ground = (p: Pt) => (ctx.court ? applyH(ctx.court.Hinv, p) : null);
   // 奥の打球の折れがあってよい範囲：奥のベースラインの左右（ダブルス＋余白）の、地面から farHitMaxHeightM まで（画面上の換算）
@@ -376,7 +376,7 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
   const hitCands: Cand[] = [];
   const bounceKinks: Kink[] = [];
   for (const k of kinks) {
-    const s = sidesAt(k.t);
+    const s = sidesAt(k.t, k.image);
     const g = ground(k.image);
     const nearRatio = wristRatio(s.near, k.image, W, H);
     const farRatio = wristRatio(s.far, k.image, W, H);
@@ -514,7 +514,7 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
         // 手前の打球は画面の折れが大きく時刻が確か。奥の打球は 3D の方が確か
         if (hitter === 'far' || Math.abs(existing.k.t - h3.t) > 0.15) existing.k = { ...k, kick: existing.k.kick };
       } else {
-        const s2 = sidesAt(h3.t);
+        const s2 = sidesAt(h3.t, h3.image);
         hits.push({ k, side: hitter, ratio: wristRatio(s2[hitter], h3.image, W, H), pose: s2[hitter], prio: 0 });
       }
       solved.add(i);
@@ -524,14 +524,24 @@ export function detectEvents(track: BallTrack, frames: RallyFrame[], ctx: EventC
     if (P && sorted.some((b, i) => solved.has(i) && Math.abs(b.t - g.tB - 1.5 / ctx.fps) < 1e-6)) continue;
     const cp = changePoint(track, g.tA, g.tB, ctx);
     if (!cp) continue;
-    const s = sidesAt(cp.t);
+    const s = sidesAt(cp.t, cp.image);
     const pose = s[g.side];
     const ratio = wristRatio(pose, cp.image, W, H);
     hits.push({ k: cp, side: g.side, ratio, pose, prio: 0 });
   }
 
+  // 奥の人の打球は、球がネットより奥にあるはず。空中の球を地面に写すと実際より奥に写る（カメラから遠ざかる）ので、
+  // 写した点でさえ手前側（y < -farHitNearMarginM）なら、球は確実に手前側にあり奥の打球ではない
+  // （実動画 IMG_4366：手前の選手のスイングの位置で「奥の打球」が出て、参考の着地点を作っていた）
+  const physicallyPossible = (h: Cand) => {
+    if (h.side !== 'far' || !ctx.court) return true;
+    const g = applyH(ctx.court.Hinv, h.k.image);
+    // 地平線より上の点は地面に写らない（カメラの後ろになる）ので何も言えない
+    if (!projectsInFront(ctx.court.H, g)) return true;
+    return !(g.y < -ev.farHitNearMarginM);
+  };
   const events: RallyEvent[] = [
-    ...hits.map((h) => makeHit(h.k, h.side, h.pose, h.ratio, ev.wristNearRatio, ctx)),
+    ...hits.filter(physicallyPossible).map((h) => makeHit(h.k, h.side, h.pose, h.ratio, ev.wristNearRatio, ctx)),
     ...bounces,
   ];
   events.sort((a, b) => a.t - b.t);

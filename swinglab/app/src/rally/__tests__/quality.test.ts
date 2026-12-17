@@ -101,9 +101,11 @@ const base = (o: Partial<Shot>): Shot =>
     ...o,
   }) as Shot;
 
-/** by の並び（'s' 自分・'o' 相手）からラリー r の球を作る */
+/** by の並び（'s' 自分・'o' 相手）からラリー r の球を作る。着地点は受ける側のコート（自分の球は奥、相手の球は手前） */
 function rallyOf(r: number, pattern: string, t0: number): Shot[] {
-  return [...pattern].map((c, i) => base({ rally: r, by: c === 's' ? 'self' : 'opponent', t: t0 + i, orderInRally: i + 1, playerShotNo: c === 's' ? 99 : null, type: c === 's' ? 'forehand' : null }));
+  return [...pattern].map((c, i) =>
+    base({ rally: r, by: c === 's' ? 'self' : 'opponent', t: t0 + i, orderInRally: i + 1, playerShotNo: c === 's' ? 99 : null, type: c === 's' ? 'forehand' : null, bounce: { x: 1, y: c === 's' ? 8 : -8 } }),
+  );
 }
 function segs(shots: Shot[]): RallySegment[] {
   const out: RallySegment[] = [];

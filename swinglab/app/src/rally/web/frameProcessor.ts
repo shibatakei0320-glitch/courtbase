@@ -16,7 +16,7 @@
  */
 import { DEFAULT_RALLY_CONFIG, type RallyConfig } from '../config';
 import { combineCourtSamples, detectCourt, lineAgreement } from '../court';
-import { detectBalls, lumaOf, makeEdgeMap, personBoxes, rangeMap, warpMap, type BallSource, type ToAnalysis } from '../ball';
+import { detectBalls, lumaOf, yellownessOf, makeEdgeMap, personBoxes, rangeMap, warpMap, type BallSource, type ToAnalysis } from '../ball';
 import { boostOnCourtLines, homographyDistance, relativeH, trackCourt, type CourtTrackResult } from '../courtTrack';
 import { lumaPyramid, makeRegisterRef, registerFrames, type RegisterRef, type RegisterResult } from '../register';
 import { applyH, cameraCenter, cameraFromHomography, mat3Inv, mat3Mul, median, normalizeH, scaleH } from '../geometry';
@@ -43,6 +43,8 @@ type RingItem = {
   img: RgbaImage;
   /** 明るさ（ボール検出・位置合わせで共有） */
   lum: Float32Array;
+  /** 黄色み（ボール検出、最初に要ったときに作る） */
+  yel?: Float32Array;
   /** このコマと同じ画像だったあとのコマ（動画の重複コマ）。このコマを出したあとに球なしで出す */
   dups?: RallyFrame[];
   /** 候補を出し済み */
@@ -616,7 +618,9 @@ export class RallyFrameProcessor {
     // 候補の座標は基準のコマ（ずれを戻した）の座標で返す。追跡しているときは、今のコマの座標で検出してから G で写す
     const map = following ? this.map : { ox: this.map.ox - target.shift.x * s, oy: this.map.oy - target.shift.y * s, s };
     const t0 = Date.now();
-    const src = (r: RingItem): BallSource => ({ img: r.img, lum: r.lum, M: this.alignM(r, target) });
+    const useYel = this.config.ball.yellowGain > 0;
+    const yelOf = (r: RingItem) => (useYel ? (r.yel ??= yellownessOf(r.img)) : undefined);
+    const src = (r: RingItem): BallSource => ({ img: r.img, lum: r.lum, M: this.alignM(r, target), yel: yelOf(r) });
     const sa = src(a);
     const sc = src(c);
     const sa2 = a2 ? src(a2) : null;
@@ -661,7 +665,7 @@ export class RallyFrameProcessor {
     const persons = target.poses ?? this.nearestPoses();
     const cap = this.config.frames.maxCandidatesPerFrame;
     let balls = detectBalls(
-      { cur: { img: target.img, lum: target.lum }, prev: sa, next: sc, prev2: sa2, next2: sc2 },
+      { cur: { img: target.img, lum: target.lum, yel: yelOf(target) }, prev: sa, next: sc, prev2: sa2, next2: sc2 },
       {
         config: this.config,
         persons,

@@ -76,12 +76,29 @@ export function point(pose: PersonPose, i: number, W: number, H: number): Pt | n
   return visible(pose, i) ? px(pose[i], W, H) : null;
 }
 
-export type SidedPoses = { near: PersonPose | null; far: PersonPose | null };
+export type SidedPoses = {
+  near: PersonPose | null;
+  far: PersonPose | null;
+  /**
+   * ball を渡したとき：その側に 2 人以上いて、どちらが打ったか決められない（ダブルス。球から 2 人までの距離が近い）。
+   * このときの near / far は球に近い方だが、種類の判定などには使わない
+   */
+  ambiguous?: { near: boolean; far: boolean };
+};
+
+/** 球（画像 px）から人の枠までの距離（枠の中なら 0）を、その人の大きさ（枠の高さ）で割ったもの */
+function boxDistRatio(pose: PersonPose, ball: Pt, W: number, H: number): number {
+  const b = poseBox(pose, W, H);
+  if (!b) return Infinity;
+  const dx = Math.max(0, b.x0 - ball.x, ball.x - b.x1);
+  const dy = Math.max(0, b.y0 - ball.y, ball.y - b.y1);
+  return Math.hypot(dx, dy) / Math.max(4, b.y1 - b.y0);
+}
 
 /**
  * 骨格を手前・奥に分ける。コートがあれば足元のコート座標（y < 0 が手前）、なければ足元が画面の下にある方が手前。
  */
-export function assignSides(poses: PersonPose[] | undefined, W: number, H: number, court: CourtFit | null): SidedPoses {
+export function assignSides(poses: PersonPose[] | undefined, W: number, H: number, court: CourtFit | null, ball?: Pt): SidedPoses {
   const out: SidedPoses = { near: null, far: null };
   if (!poses || !poses.length) return out;
   const items = poses
@@ -92,15 +109,26 @@ export function assignSides(poses: PersonPose[] | undefined, W: number, H: numbe
     })
     .filter((q) => q.f);
   if (court) {
-    for (const q of items) {
-      const side: Side = q.g!.y < 0 ? 'near' : 'far';
-      // 同じ側に2人いたら、ネットから遠い方（ベースライン側）をその側の人とする
-      const cur = out[side];
-      if (!cur) out[side] = q.p;
-      else {
-        const gc = applyH(court.Hinv, feetImage(cur, W, H)!);
-        if (Math.abs(q.g!.y) > Math.abs(gc.y)) out[side] = q.p;
+    const bySide: Record<Side, typeof items> = { near: [], far: [] };
+    for (const q of items) bySide[q.g!.y < 0 ? 'near' : 'far'].push(q);
+    for (const side of ['near', 'far'] as Side[]) {
+      const list = bySide[side];
+      if (!list.length) continue;
+      if (list.length === 1) {
+        out[side] = list[0].p;
+        continue;
       }
+      if (ball) {
+        // ダブルス：球に近い人を打った人とする。2 人とも同じくらい近い（遠い）なら決められない
+        const d = list.map((q) => ({ p: q.p, d: boxDistRatio(q.p, ball, W, H) })).sort((a, b) => a.d - b.d);
+        out[side] = d[0].p;
+        const clear = d[0].d <= 0.6 && d[1].d >= d[0].d + 0.5;
+        (out.ambiguous ??= { near: false, far: false })[side] = !clear;
+        continue;
+      }
+      // 球が分からなければ、ネットから遠い方（ベースライン側）をその側の人とする
+      list.sort((a, b) => Math.abs(b.g!.y) - Math.abs(a.g!.y));
+      out[side] = list[0].p;
     }
     return out;
   }

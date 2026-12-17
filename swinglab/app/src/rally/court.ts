@@ -126,6 +126,11 @@ export function extractLinePixels(img: RgbaImage, cfg: RallyConfig['court'] = DE
       }
     }
   }
+  // 芝・砂の明るい粒（日の当たった手前の地面など）は小さな塊になる。白線は長くつながるので、
+  // 小さく短い塊が密集している所だけ捨てる（実動画 IMG_4367：粒が「白線」として当てはめの一致率を水増しし、誤ったコートを合格させた）
+  const minComp = cfg.minComponentPx > 0 ? Math.max(3, Math.round(cfg.minComponentPx * (W / 960))) : 0;
+  if (minComp > 0)
+    count -= removeSmallComponents(mask, W, H, minComp, Math.max(4, Math.round(cfg.minComponentSpanPx * (W / 960))), 16 * (W / 960), cfg.speckleDensity);
   const xs = new Int32Array(count);
   const ys = new Int32Array(count);
   for (let i = 0, k = 0; i < mask.length; i++) {
@@ -138,6 +143,81 @@ export function extractLinePixels(img: RgbaImage, cfg: RallyConfig['court'] = DE
   const tol = Math.max(1, Math.round(cfg.hitTolerancePx * (W / 960)));
   const near = dilate(mask, W, H, tol);
   return { width: W, height: H, mask, near, xs, ys, count };
+}
+
+/**
+ * 8 近傍でつながった塊のうち、画素数が minPx 未満、または外接矩形の長い辺が minSpan 未満の「小さな塊」を、
+ * 小さな塊が密集している所（芝・砂の粒）でだけ消す。消した画素数を返す。
+ * 奥の細い線は点線のような小さな塊に切れるが、線に沿って並ぶだけで密集はしないので残る（合成画像の奥の線で確認）。
+ */
+function removeSmallComponents(mask: Uint8Array, W: number, H: number, minPx: number, minSpan: number, cellPx: number, denseRatio: number): number {
+  const seen = new Uint8Array(W * H);
+  const stack = new Int32Array(W * H);
+  const comps: number[][] = [];
+  const cell = Math.max(4, Math.round(cellPx));
+  const GW = Math.ceil(W / cell);
+  const GH = Math.ceil(H / cell);
+  const density = new Float32Array(GW * GH);
+  for (let s = 0; s < mask.length; s++) {
+    if (!mask[s] || seen[s]) continue;
+    let top = 0;
+    stack[top++] = s;
+    seen[s] = 1;
+    const comp: number[] = [];
+    let x0 = W;
+    let x1 = -1;
+    let y0 = H;
+    let y1 = -1;
+    while (top > 0) {
+      const i = stack[--top];
+      comp.push(i);
+      const x = i % W;
+      const y = (i - x) / W;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= H) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= W) continue;
+          const j = yy * W + xx;
+          if (mask[j] && !seen[j]) {
+            seen[j] = 1;
+            stack[top++] = j;
+          }
+        }
+      }
+    }
+    if (comp.length < minPx || Math.max(x1 - x0, y1 - y0) + 1 < minSpan) {
+      comps.push(comp);
+      for (const i of comp) {
+        const x = i % W;
+        density[(((i - x) / W / cell) | 0) * GW + ((x / cell) | 0)]++;
+      }
+    }
+  }
+  // 周り 3×3 の升目の、小さな塊の画素の割合
+  const area = cell * cell * 9;
+  let removed = 0;
+  for (const comp of comps) {
+    const i0 = comp[0];
+    const gx = (i0 % W) / cell | 0;
+    const gy = ((i0 / W) | 0) / cell | 0;
+    let sum = 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = gx + dx;
+        const yy = gy + dy;
+        if (xx >= 0 && yy >= 0 && xx < GW && yy < GH) sum += density[yy * GW + xx];
+      }
+    if (sum / area < denseRatio) continue;
+    for (const i of comp) mask[i] = 0;
+    removed += comp.length;
+  }
+  return removed;
 }
 
 function dilate(mask: Uint8Array, W: number, H: number, r: number): Uint8Array {
@@ -339,7 +419,34 @@ function plausible(H: Homography, W: number, Hh: number): boolean {
  * 手前のベースラインより手前（コートの外）に、長い横線が残っていないか。
  * サービスラインをベースラインと取り違えた当てはめでは、本当のベースラインがここに残る。
  */
-function unexplainedNearLines(Hinv: Homography, hLines: DetectedLine[], W: number): number {
+/** 直線に沿って白線の画素（上下 1px 以内）が途切れず続くいちばん長い長さ（px、2px までの切れ目は続きとみなす） */
+function longestRun(l: DetectedLine, px: LinePixels): number {
+  const { width: W, height: Hh, mask } = px;
+  if (Math.abs(l.b) < 1e-9) return 0;
+  let best = 0;
+  let run = 0;
+  let gap = 0;
+  for (let x = 0; x < W; x++) {
+    const y = Math.round(-(l.a * x + l.c) / l.b);
+    let hit = false;
+    for (let dy = -1; dy <= 1 && !hit; dy++) {
+      const yy = y + dy;
+      if (yy >= 0 && yy < Hh && mask[yy * W + x]) hit = true;
+    }
+    if (hit) {
+      run += gap + 1;
+      gap = 0;
+      best = Math.max(best, run);
+    } else if (run > 0 && gap < 2) gap++;
+    else {
+      run = 0;
+      gap = 0;
+    }
+  }
+  return best;
+}
+
+function unexplainedNearLines(H: Homography, Hinv: Homography, hLines: DetectedLine[], W: number, px?: LinePixels): number {
   if (!hLines.length) return 0;
   const maxVotes = Math.max(...hLines.map((l) => l.votes));
   let n = 0;
@@ -347,7 +454,13 @@ function unexplainedNearLines(Hinv: Homography, hLines: DetectedLine[], W: numbe
     if (l.votes < maxVotes * 0.4 || Math.abs(l.b) < 1e-9) continue;
     const x = (W - 1) / 2;
     const p = applyH(Hinv, { x, y: -(l.a * x + l.c) / l.b });
-    if (p.y < -COURT.halfLength - 1 && Math.abs(p.x) < COURT.doublesHalfWidth + 6) n++;
+    // 地平線より上の線（フェンス・建物・ネットの上の背景）は地面に写すとカメラの後ろになる。地面の線ではないので数えない
+    // （実動画 IMG_4367：低い位置のカメラで、背景の横線を「手前に残った線」と数えて正しいコートを捨てていた）
+    if (!projectsInFront(H, p)) continue;
+    if (!(p.y < -COURT.halfLength - 1 && Math.abs(p.x) < COURT.doublesHalfWidth + 6)) continue;
+    // 本物の線は画素が長く続く。日の当たった芝の粒の並びも Hough では直線になるが、続かない（実動画 IMG_4367 を WebView で縮小した画像）
+    if (px && longestRun(l, px) < W * 0.15) continue;
+    n++;
   }
   return n;
 }
@@ -581,7 +694,7 @@ export function detectCourt(
     const s = scoreH(r.H, px, FINE);
     const Hi = invertH(r.H);
     // 手前に長い横線が残る（サービスラインをベースラインと取り違えた）当てはめは採らない
-    if (!Hi || unexplainedNearLines(Hi, hLines, W) > 0) continue;
+    if (!Hi || unexplainedNearLines(r.H, Hi, hLines, W, px) > 0) continue;
     const fine = s.hits - 0.5 * s.misses + r.matched * 4;
     if (!best || fine > best.fine) best = { ...r, fine };
   }
